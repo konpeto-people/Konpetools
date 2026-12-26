@@ -3,9 +3,12 @@ package app.konpeto.konpetools.core.api
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
 import platform.posix.F_OK
+import platform.posix.__error
 import platform.posix.SEEK_END
 import platform.posix.SEEK_SET
 import platform.posix.access
@@ -20,6 +23,7 @@ import platform.posix.getenv
 import platform.posix.mkdir
 import platform.posix.remove
 import platform.posix.rename
+import platform.posix.strerror
 import platform.posix.system
 
 // macOS 側の actual 実装（D-7 境界: platform.* を import してよいのはこのソースセットだけ。
@@ -45,9 +49,9 @@ internal actual fun platformSecureBytes(count: Int): ByteArray {
     return bytes
 }
 
-/** 途中分込みでディレクトリを作る（mkdir -p 相当）。既に存在すれば成功として true。 */
+/** 途中分込みでディレクトリを作る（mkdir -p 相当）。既に存在すれば成功として true。mode は POSIX 許可ビット。 */
 @OptIn(ExperimentalForeignApi::class)
-internal actual fun makeDirectories(path: String): Boolean {
+internal actual fun makeDirectories(path: String, mode: UInt): Boolean {
     val segments = path.split("/").filter { it.isNotEmpty() }
     if (segments.isEmpty()) return pathExists(path)
     val absolute = path.startsWith("/")
@@ -55,13 +59,13 @@ internal actual fun makeDirectories(path: String): Boolean {
     val rest = if (absolute) segments else segments.drop(1)
     if (!absolute) {
         // 相対パスの先頭分（"." 等）は存在前提で素通し
-        if (!pathExists(current) && mkdir(current, 0x1FFu.convert()) != 0 && !pathExists(current)) return false
+        if (!pathExists(current) && mkdir(current, mode.convert()) != 0 && !pathExists(current)) return false
     }
     for (seg in rest) {
         current = "$current/$seg"
         if (pathExists(current)) continue
         // mkdir 失敗でも後から存在する（競合作成）なら許す
-        if (mkdir(current, 0x1FFu.convert()) != 0 && !pathExists(current)) return false
+        if (mkdir(current, mode.convert()) != 0 && !pathExists(current)) return false
     }
     return pathExists(path)
 }
@@ -88,27 +92,45 @@ internal actual fun readFileBytes(path: String): ByteArray? {
 
 /** 一時ファイルへ書いて rename（Swift `.atomic` 書き込み相当。半成品を残さない）。 */
 @OptIn(ExperimentalForeignApi::class)
-internal actual fun writeFileBytesAtomic(path: String, bytes: ByteArray): Boolean {
-    val tmp = "$path.${tmpSalt}"
-    val file = fopen(tmp, "wb") ?: return false
-    val ok = try {
-        if (bytes.isEmpty()) true
-        else {
-            val written = bytes.usePinned { fwrite(it.addressOf(0), 1.convert(), bytes.size.convert(), file) }
-            written.convert<Long>() == bytes.size.toLong()
+internal actual fun writeFileBytesAtomic(path: String, bytes: ByteArray): Boolean =
+    writeFileBytesAtomicReport(path, bytes, tmpSuffix = null) == null
+
+/**
+ * 失敗理由文言版（重複調査 #1 の集約本体・旧 shell/PresentationSupport の実装を移管）。
+ * メッセージ形式「action（errno N: 文言）」は移管元と byte 同一（運用ログの字面を変えない）。
+ * 挙動変更は 1 点だけ承認済み: fwrite 失敗時に tmp 残骸を **remove する**（旧 shell 版は残した。
+ * core 版のクリーンアップ側へ寄せた）。
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun writeFileBytesAtomicReport(
+    path: String,
+    bytes: ByteArray,
+    tmpSuffix: String?,
+): String? {
+    val tmp = if (tmpSuffix != null) "$path$tmpSuffix" else "$path.$tmpSalt"
+    val fp = fopen(tmp, "wb") ?: return posixIoError("fopen $tmp")
+    try {
+        val n = bytes.usePinned { fwrite(it.addressOf(0), 1.convert(), bytes.size.convert(), fp) }.convert<Int>()
+        if (n != bytes.size) {
+            remove(tmp) // 承認済みの挙動変更: 残骸を残さない
+            return posixIoError("fwrite $tmp")
         }
     } finally {
-        fclose(file)
-    }
-    if (!ok) {
-        remove(tmp)
-        return false
+        fclose(fp)
     }
     if (rename(tmp, path) != 0) {
         remove(tmp)
-        return false
+        return posixIoError("rename $tmp → $path")
     }
-    return true
+    return null
+}
+
+/** errno を「action（errno N: 文言）」形に（Swift の throw message 相当の調査可能性）。 */
+@OptIn(ExperimentalForeignApi::class)
+private fun posixIoError(action: String): String {
+    val e = __error()?.pointed?.value ?: 0
+    val text = strerror(e)?.toKString()
+    return "$action（errno $e${if (text != null) ": $text" else ""}）"
 }
 
 /** プロセス内で一意な tmp ファイル后缀（同パス連写でも別 tmp になる）。 */

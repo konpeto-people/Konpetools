@@ -17,8 +17,6 @@ import platform.CoreGraphics.CGEventPost
 import platform.CoreGraphics.CGEventSetFlags
 import platform.CoreGraphics.kCGEventFlagMaskCommand
 import platform.CoreGraphics.kCGHIDEventTap
-import platform.Foundation.NSRunLoop
-import platform.Foundation.NSRunLoopCommonModes
 import platform.Foundation.NSTimer
 import platform.darwin.NSObject
 import platform.darwin.dispatch_after
@@ -55,21 +53,11 @@ class ClipboardModule(
         store.load()
         lastChangeCount = bridge.changeCount
         pollOnce() // load 直後の取りこぼし防止（初回は self フラグ判定で通常 no-op）
-        val sel = installTargetAction(this, "konpeClipPoll:") { pollOnce() }
-        // 設定のポーリング間隔（散在リテラル禁止: core AppSettings.pollInterval が正）
-        // D-1 是正（2026-12-27・差分表）: scheduledTimer は default モード専用で、
-        // **メニューを開いている間ポーリングが止まる**回帰があった。正と同じく
-        // common モードへ明示登録する（正 ClipboardHistoryModule:
-        // `RunLoop.main.add(timer, forMode: .common)`）
-        val t = NSTimer.timerWithTimeInterval(
-            settings.pollInterval, // 位置引数（K/N 生成のシグネチャに合わせる）
-            this,
-            sel,
-            null,
-            true,
-        )
-        NSRunLoop.currentRunLoop.addTimer(t, NSRunLoopCommonModes) // main スレッドで install（実績ある導出形）
-        timer = t
+        installTargetAction(this, "konpeClipPoll:") { pollOnce() }
+        // 設定のポーリング間隔（散在リテラル禁止: core AppSettings.pollInterval が正）。
+        // D-1: **common モード**登録（メニュー開閉中も計時を止めない・正 ClipboardHistoryModule と同型）
+        // = 共有ヘルパへ集約（重複調査 #3）
+        timer = scheduleRepeatingCommonTimer(settings.pollInterval, this, "konpeClipPoll:")
         println("$TAG_CLIP started: store=${store.count} 件・interval=${settings.pollInterval}s")
     }
 

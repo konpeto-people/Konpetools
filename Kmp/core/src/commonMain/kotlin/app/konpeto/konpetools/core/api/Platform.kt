@@ -22,14 +22,27 @@ internal expect fun platformSecureBytes(count: Int): ByteArray
 /**
  * ディレクトリを途中分込みで作る（Swift `createDirectory(withIntermediateDirectories:)` 相当）。
  * 失敗（権限・ディスク）は false — 例外にしない（常駐は落とさない）。
+ * [mode] は POSIX 許可ビット（既定 0x1FF=0777。トークン等を含む機微ファイルの親は 0x1C0=0700 を渡す）。
  */
-internal expect fun makeDirectories(path: String): Boolean
+internal expect fun makeDirectories(path: String, mode: UInt = 0x1FFu): Boolean
 
 /** ファイルを byte 列で読む。存在しない・読めないなら null。 */
 internal expect fun readFileBytes(path: String): ByteArray?
 
 /** ファイルをアトミックに書く（途中失敗で半成品が残らない）。失敗は false。 */
 internal expect fun writeFileBytesAtomic(path: String, bytes: ByteArray): Boolean
+
+/**
+ * [writeFileBytesAtomic] の失敗理由文言版（Swift の throw 代替の調査可能性のため）。
+ * 成功で null、失敗で「action（errno N: 文言）」形的消息。
+ * [tmpSuffix] 指定時は tmp を `<path><suffix>` に固定（呼び出し側の命名契約維持）、
+ * null はプロセス内 salt 付き（連写衝突回避）。shell 側公開口は `KonpeFileIO` 経由。
+ */
+internal expect fun writeFileBytesAtomicReport(
+    path: String,
+    bytes: ByteArray,
+    tmpSuffix: String?,
+): String?
 
 /** 一意な一時ディレクトリを作り、そのパスを返す（テスト注入用。Swift テストの temporaryDirectory 相当）。 */
 internal expect fun makeTempDirectory(prefix: String): String?

@@ -21,8 +21,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.useContents
 import platform.AppKit.NSScreen
-import platform.Foundation.NSRunLoop
-import platform.Foundation.NSRunLoopCommonModes
+import app.konpeto.konpetools.shell.addCommonModeTimer
 import platform.Foundation.NSTimer
 import platform.osx.PROC_PIDTASKINFO
 import platform.osx.proc_pidinfo
@@ -252,7 +251,7 @@ class TilingModule(
         val timer = NSTimer.timerWithTimeInterval(FRAME_RETRY_DELAY_SEC, repeats = false, block = { _ ->
             frameVerifyTick(gen, handle, target, attempt)
         })
-        NSRunLoop.currentRunLoop.addTimer(timer, NSRunLoopCommonModes)
+        addCommonModeTimer(timer) // .common 共有ヘルパ（重複調査 #3）
     }
 
     /** 検証連鎖 1 発の実行側（純判定 → AX 実行）。正の asyncAfter コールバック本体相当。 */

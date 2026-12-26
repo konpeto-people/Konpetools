@@ -3,6 +3,7 @@
 // core の PasteboardBridge / HistoryStore 契約（D-5 / D-4 の写し）のシェル側実装在这里。
 package app.konpeto.konpetools.shell
 
+import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
 import app.konpeto.konpetools.core.api.PasteboardBridge
 import platform.AppKit.NSPasteboard
 
@@ -33,7 +34,7 @@ object MacPasteboardBridge : PasteboardBridge {
         if (pasteboard.availableTypeFromArray(listOf(SELF_WRITE_TYPE)) != null) return null
         // 秘匿・一時タイプ混在のコピーは記録しない
         if (pasteboard.availableTypeFromArray(skipTypes) != null) return null
-        return pasteboard.stringForType("public.utf8-plain-text")
+        return pasteboard.stringForType(PASTEBOARD_PLAIN_TEXT_UTI)
     }
 
     override fun writeForPaste(text: String) {

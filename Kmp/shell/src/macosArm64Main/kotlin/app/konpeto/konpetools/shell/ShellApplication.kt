@@ -12,6 +12,7 @@ import app.konpeto.konpetools.bind.facade.BindAccessibility
 import app.konpeto.konpetools.bind.facade.BindHotKeys
 import app.konpeto.konpetools.bind.facade.HotKeyRegisterResult
 import app.konpeto.konpetools.core.api.AppSettings
+import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
 import app.konpeto.konpetools.core.api.HistoryStore
 import app.konpeto.konpetools.core.api.Tile
 import app.konpeto.konpetools.shell.presentation.PresentationMenuSpec
@@ -51,8 +52,6 @@ import platform.AppKit.NSPasteboard
 import platform.AppKit.NSStatusItem
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNotification
-import platform.Foundation.NSRunLoop
-import platform.Foundation.NSRunLoopCommonModes
 import platform.Foundation.NSTimer
 import platform.darwin.NSObject
 import platform.darwin.dispatch_after
@@ -93,20 +92,18 @@ class ShellApplication(
     // アラート口は司会が NSAlert に差し替え（既定 println のまま据置かない）
     private val presentation = PresentationToolModule(settings).also { m ->
         m.onNotice = { message, informative ->
-            val a = NSAlert()
-            a.messageText = message
-            a.informativeText = informative
-            a.addButtonWithTitle(AlertCopy.BUTTON_OK)
-            a.runModal()
+            showNoticeAlert(message, informative) // 二択/単独の装配は共有ヘルパ（重複調査 #2）
         }
         m.onStartDialog = { d ->
             // 正「起動のしおり」NSAlert。司会 URL は出さない運用（A の KDoc 準拠）
-            val a = NSAlert()
-            a.messageText = "プレゼンツール 起動（port ${d.port}）"
-            a.informativeText = d.lines.joinToString("\n")
-            a.addButtonWithTitle("参加者 URL をコピー")
-            a.addButtonWithTitle(AlertCopy.BUTTON_OK)
-            if (a.runModal() == NSAlertFirstButtonReturn) d.copyParticipantURL()
+            if (
+                runAlertFirstChoice(
+                    "プレゼンツール 起動（port ${d.port}）",
+                    d.lines.joinToString("\n"),
+                    "参加者 URL をコピー",
+                    AlertCopy.BUTTON_OK,
+                )
+            ) d.copyParticipantURL()
         }
     }
     private var updateFirstTimer: NSTimer? = null
@@ -412,13 +409,13 @@ class ShellApplication(
             when (r) {
                 is UpdateModule.ManualCheckResult.Busy -> Unit // 正 guard !isBusy: 何も出さない
                 is UpdateModule.ManualCheckResult.Notice -> showNoticeAlert(r.messageText)
-                is UpdateModule.ManualCheckResult.ConfirmUpdate -> {
-                    val alert = NSAlert()
-                    alert.messageText = r.messageText
-                    alert.informativeText = r.informativeText
-                    alert.addButtonWithTitle(AlertCopy.BUTTON_UPDATE_NOW)
-                    alert.addButtonWithTitle(AlertCopy.BUTTON_LATER)
-                    if (alert.runModal() == NSAlertFirstButtonReturn) {
+                is UpdateModule.ManualCheckResult.ConfirmUpdate ->
+                    if (
+                        runAlertFirstChoice(
+                            r.messageText, r.informativeText,
+                            AlertCopy.BUTTON_UPDATE_NOW, AlertCopy.BUTTON_LATER,
+                        )
+                    ) {
                         // demo: 自 bundle への dryRun（本番名は BindUpdate が常時拒否）。適用結果は
                         // 正と同じ分岐で Failed/Rejected は「アップデートに失敗…」文面。
                         // busy は callback 開期中マーク→applyUpdate の handoff gate で握り継ぎ（正 U-2 と同区間）
@@ -434,17 +431,35 @@ class ShellApplication(
                     } else {
                         update.markDeclined(r.target.version) // 「あとで」= 同一プロセス中は再通知しない
                     }
-                }
             }
         }
     }
 
-    /** 単一「OK」告知（正 NSAlert runModal の対応口）。 */
-    private fun showNoticeAlert(message: String) {
+    /** 単一「OK」告知（正 NSAlert runModal の対応口・informative 付きは空なら書かない＝見かけ同一。重複調査 #2 集約）。 */
+    private fun showNoticeAlert(message: String, informative: String = "") {
         val alert = NSAlert()
         alert.messageText = message
+        if (informative.isNotEmpty()) alert.informativeText = informative
         alert.addButtonWithTitle(AlertCopy.BUTTON_OK)
         alert.runModal()
+    }
+
+    /**
+     * 二択 NSAlert。**第一ボタン選択で true**（ボタン順は第一→第二で `NSAlertFirstButtonReturn`
+     * 判定＝旧自前装配と同一。重複調査 #2 集約・文案一字不変）。
+     */
+    private fun runAlertFirstChoice(
+        message: String,
+        informative: String,
+        first: String,
+        second: String,
+    ): Boolean {
+        val alert = NSAlert()
+        alert.messageText = message
+        if (informative.isNotEmpty()) alert.informativeText = informative
+        alert.addButtonWithTitle(first)
+        alert.addButtonWithTitle(second)
+        return alert.runModal() == NSAlertFirstButtonReturn
     }
 
     /**
@@ -489,12 +504,9 @@ class ShellApplication(
      */
     private fun checkPresentationFunnelLeak() {
         val leak = presentation.funnelLeakNotice() ?: return
-        val a = NSAlert()
-        a.messageText = leak.messageText
-        a.informativeText = leak.informativeText
-        a.addButtonWithTitle("reset する")
-        a.addButtonWithTitle("あとで")
-        if (a.runModal() == NSAlertFirstButtonReturn) leak.reset()
+        if (runAlertFirstChoice(leak.messageText, leak.informativeText, "reset する", "あとで")) {
+            leak.reset()
+        }
     }
 
     /** アプリ終了（終了メニュー/⌘Qterminate: 経路）。正 applicationWillTerminate と同じ shutdown。 */
@@ -535,8 +547,8 @@ class ShellApplication(
                 }
             })
             // .common mode = Swift RunLoop.main.add(.common) と同 mode（マウストラッキング中も飛ぶ・
-            // K/N 実測効くことを B がプローブ確認）
-            NSRunLoop.currentRunLoop.addTimer(t, NSRunLoopCommonModes)
+            // K/N 実測効くことを B がプローブ確認）。登録は共有ヘルパ（重複調査 #3）
+            addCommonModeTimer(t)
             dragTimer = t
         } else if (!tiling.isDragWatchArmed() && dragTimer != null) {
             dragTimer?.invalidate()
@@ -568,19 +580,15 @@ class ShellApplication(
             if (updateDailyTimer == null) {
                 // S2（回帰レビュー 2026-12-27）: 正 Updater.swift:31-38 は first/daily とも
                 // `.common` 登録（メニュー開閉中・モーダル開期中も発火）。scheduledTimer は
-                // default mode なので ClipboardModule（D-1）と同じ明示登録形へ
-                val daily = NSTimer.timerWithTimeInterval(
-                    UpdateModule.CHECK_INTERVAL_SEC.toDouble(), this, sel_registerName(name), null, true,
+                // default mode なので ClipboardModule（D-1）と同じ明示登録形 = 共有ヘルパ（重複調査 #3）
+                updateDailyTimer = scheduleRepeatingCommonTimer(
+                    UpdateModule.CHECK_INTERVAL_SEC.toDouble(), this, name,
                 )
-                NSRunLoop.currentRunLoop.addTimer(daily, NSRunLoopCommonModes)
-                updateDailyTimer = daily
             }
         }
-        val first = NSTimer.timerWithTimeInterval(
-            UpdateModule.STARTUP_DELAY_SEC.toDouble(), this, sel_registerName(name), null, false,
+        updateFirstTimer = scheduleRepeatingCommonTimer(
+            UpdateModule.STARTUP_DELAY_SEC.toDouble(), this, name, repeats = false,
         )
-        NSRunLoop.currentRunLoop.addTimer(first, NSRunLoopCommonModes)
-        updateFirstTimer = first
         println("$TAG update checks scheduled（10s 後初回・以後 1 日。dev 版数は fetch 前に no-op）")
     }
 
@@ -606,7 +614,7 @@ class ShellApplication(
         pb.clearContents()
         pb.writeObjects(listOf(marker))
         val cc1 = pb.changeCount
-        val direct = pb.stringForType("public.utf8-plain-text")
+        val direct = pb.stringForType(PASTEBOARD_PLAIN_TEXT_UTI)
         println("$TAG clipdiag cc:$cc0->$cc1 direct=$direct record=${MacPasteboardBridge.stringForRecord()} bridgeCc=${MacPasteboardBridge.changeCount}")
         clipboard.pollOnce() // 周期を待てない場合の保険（timer 周りと二重でも add は冪等）
         val timerFired = clipboard.rowSource.rowCount()

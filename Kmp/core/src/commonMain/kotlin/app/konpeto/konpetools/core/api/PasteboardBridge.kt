@@ -1,6 +1,13 @@
 package app.konpeto.konpetools.core.api
 
 /**
+ * ペーストボード平文 UTI（読み・書き・自己判定の**単一データ源**）。
+ * 重複調査 #4（2026-12-27）: 「public.utf8-plain-text」が生リテラル 2 箇所+private const 1 個に
+ * 散在していた（AGENTS「散在リテラルは Core の既定値に集める」）。
+ */
+public const val PASTEBOARD_PLAIN_TEXT_UTI: String = "public.utf8-plain-text"
+
+/**
  * ペーストボードの抽象。**OS 差分の唯一の穴**（D-7。Swift `PasteboardBridge` の契約写し）。
  * 実装はシェル側（macOS では NSPasteboard を包った型）。Core は形だけを定義する。
  */

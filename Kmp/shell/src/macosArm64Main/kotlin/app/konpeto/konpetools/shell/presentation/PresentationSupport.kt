@@ -2,6 +2,7 @@
 
 package app.konpeto.konpetools.shell.presentation
 
+import app.konpeto.konpetools.core.api.KonpeFileIO
 import app.konpeto.konpetools.core.api.PresentationDefaults
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -22,22 +23,10 @@ import platform.darwin.ifaddrs
 import platform.posix.AF_INET
 import platform.posix.F_OK
 import platform.posix.access
-import platform.posix.fclose
-import platform.posix.fopen
-import platform.posix.fread
-import platform.posix.fseek
-import platform.posix.ftell
-import platform.posix.fwrite
 import platform.posix.getenv
-import platform.posix.SEEK_END
-import platform.posix.mkdir
-import platform.posix.rename
-import platform.posix.rewind
-import platform.posix.strerror
 import platform.posix.write
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
-import platform.posix.__error
 
 // presentation パッケージ共通の素朴ヘルパ（`--lt-serve`（PresentationServe）と常駐ランタイム
 // （PresentationRuntime）が**同じ byte 契約**で読む書き込み・パス解決・LAN IP を 1 本に集めた
@@ -56,29 +45,16 @@ internal fun presentationResolveRelative(path: String): String =
 fun presentationDefaultAutosaveFile(): String =
     presentationResolveRelative(PresentationDefaults.AUTOSAVE_RELATIVE_PATH)
 
-// MARK: - ファイル I/O（同期・atomic。core の internal はモジュール境界で跨げないため shell 側）
+// MARK: - ファイル I/O（同期・atomic。重複調査 #1（2026-12-27）で core [KonpeFileIO] へ集約。
+// ここには presentation 固有の契約だけ薄いラッパで残す: 事前 mkdir と「ディレクトリを作れない」
+// 接頭辞・tmp 名 `.tmp` 固定・mode 0700（autosave は司会トークンを含むため））
 
 /** ファイルを text で読む（存在しない・読めないなら null）。 */
 internal fun presentationReadText(path: String): String? =
     presentationReadFileBytes(path)?.decodeToString()
 
 /** ファイルを byte 列で読む（存在しない・読めないなら null）。 */
-internal fun presentationReadFileBytes(path: String): ByteArray? {
-    val fp = fopen(path, "rb") ?: return null
-    try {
-        if (fseek(fp, 0, SEEK_END) != 0) return null
-        val size = ftell(fp)
-        if (size < 0) return null
-        rewind(fp)
-        if (size == 0L) return ByteArray(0)
-        val bytes = ByteArray(size.toInt())
-        val n = bytes.usePinned { fread(it.addressOf(0), 1.convert(), size.convert(), fp) }.convert<Long>()
-        if (n != size) return null
-        return bytes
-    } finally {
-        fclose(fp)
-    }
-}
+internal fun presentationReadFileBytes(path: String): ByteArray? = KonpeFileIO.readBytes(path)
 
 /** 成功時 null、失敗時「なぜ失敗したか」（Swift の throw の代わりに文言を返す）。 */
 internal fun presentationWriteTextAtomic(path: String, text: String): String? {
@@ -86,38 +62,11 @@ internal fun presentationWriteTextAtomic(path: String, text: String): String? {
     if (dir.isNotEmpty() && access(dir, F_OK) != 0 && !presentationMkdirs(dir)) {
         return "ディレクトリを作れない: $dir"
     }
-    val tmp = "$path.tmp"
-    val bytes = text.encodeToByteArray()
-    val fp = fopen(tmp, "wb") ?: return presentationIoError("fopen $tmp")
-    try {
-        val n = bytes.usePinned { fwrite(it.addressOf(0), 1.convert(), bytes.size.convert(), fp) }.convert<Int>()
-        if (n != bytes.size) return presentationIoError("fwrite $tmp")
-    } finally {
-        fclose(fp)
-    }
-    if (rename(tmp, path) != 0) return presentationIoError("rename $tmp → $path")
-    return null
+    return KonpeFileIO.writeAtomicReport(path, text.encodeToByteArray(), tmpSuffix = ".tmp")
 }
 
 /** mkdir -p（途中分込み。mode 0700 — autosave は司会トークンを含むので他ユーザーに読ませない）。 */
-internal fun presentationMkdirs(path: String): Boolean {
-    var current = if (path.startsWith("/")) "" else "."
-    for (part in path.split("/")) {
-        if (part.isEmpty()) continue
-        current = "$current/$part"
-        if (access(current, F_OK) != 0 && mkdir(current, 0x1c0.convert()) != 0 && access(current, F_OK) != 0) {
-            return false
-        }
-    }
-    return true
-}
-
-/** errno を「action（errno N: 文言）」形に（Swift の throw message 相当の調査可能性）。 */
-internal fun presentationIoError(action: String): String {
-    val e = __error()?.pointed?.value ?: 0
-    val text = strerror(e)?.toKString()
-    return "$action（errno $e${if (text != null) ": $text" else ""}）"
-}
+internal fun presentationMkdirs(path: String): Boolean = KonpeFileIO.mkdirs(path, mode = 0x1C0u)
 
 /** stderr に直接書く（K/N の print 経路は stdout 専用。終了報告の順序保証）。 */
 internal fun presentationWriteStderr(s: String) {

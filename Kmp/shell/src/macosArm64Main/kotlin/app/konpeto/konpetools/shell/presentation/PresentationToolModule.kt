@@ -1,6 +1,7 @@
 package app.konpeto.konpetools.shell.presentation
 
 import app.konpeto.konpetools.core.api.AppSettings
+import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
 import app.konpeto.konpetools.core.api.PRESENTATION_CMD_TIMEOUT_MS
 import app.konpeto.konpetools.core.api.PresentationDefaults
 import app.konpeto.konpetools.core.api.presentationRun
@@ -19,8 +20,7 @@ import platform.AppKit.NSPasteboard
 // NSMenu への装配（MenuSubmenu 化・`menuNeedsUpdate` で [menuItems] を再取得して rebuild）は
 // 司会側の結線（ShellApplication）。このモジュールは ui/bind を import しない。
 
-/** 平文テキストのペーストボード型（MacPasteboardBridge と同じ UTI 直書き・klib 定数依存を作らない）。 */
-private const val PASTEBOARD_PLAIN_TEXT = "public.utf8-plain-text"
+// 平文テキストのペーストボード型は core 単一データ源 `PASTEBOARD_PLAIN_TEXT_UTI`（重複 #4 集約）。
 
 /// プレゼンサブメニューの 1 項目（MenuKit 非依存の素データ。司会が `MenuEntry`/`MenuDivider` へ写す）。
 sealed interface PresentationMenuSpec {
@@ -158,7 +158,7 @@ class PresentationToolModule(
         if (!runtime.isRunning) return
         val pb = NSPasteboard.generalPasteboard
         pb.clearContents()
-        pb.setString(runtime.participantURL, forType = PASTEBOARD_PLAIN_TEXT)
+        pb.setString(runtime.participantURL, forType = PASTEBOARD_PLAIN_TEXT_UTI)
     }
 
     /** メニュー「司会画面を開く」（稼働中のみ）。 */
