@@ -1,7 +1,8 @@
 # 計画: Settings のデータクラス化（K23-2・型で守る設定モデル）
 
 作成: 2026-12-27 / 背景: 「stringly-typed KeyValueStore は Swift UserDefaults 節の持ち込み」
-（2026-12-27 議論）/ 承認済（2026-12-27）
+（2026-12-27 議論）/ 承認済（2026-12-27）/ **実施済 2026-12-28（実態は型モデル既存・残 2 キーの
+codec 集約と生 store 依存除去が実際の差分。上の実施結果参照）**
 
 ## 実行形態（2026-12-27 確定）
 
@@ -11,6 +12,27 @@
 プロンプトに焼き渡し）③司会統合・ゲート ④**レビュアーサブエージェント**が diff を見て
 「キー綴り/既定値/寛容性のドリフト」を洗う。K23-3 と同一ファイルを触るため**本タスク→K23-3
 の順**（並列禁止・コンフリクト確定圏）。
+
+## 実施結果（2026-12-28・自動検証完）
+
+**実測で判明した実態**: 計画時の前提（stringly 散在）は古かった。型モデルは
+`AppSettings`（core・clamp/既定値/寛容読み込み込み）として**既に存在し**、
+SettingsModule もほぼ委譲済みだった。残っていた実体は次の 2 キー + αだけで、それを解消した:
+
+1. `loginLaunchEnabled`（旧 SettingsModule の私有キー）→ core `AppSettings.loginLaunchEnabled` へ
+   集約。**SettingsModule から生 `KeyValueStore` 引数を削除**（型のみで結線）
+2. `presentationFunnelAttempted`（旧 PresentationSupport の `NSUserDefaults` 直叩き）→
+   core `AppSettings.presentationFunnelAttempted` 経由へ。同一 plist 到達を `defaults read` で確認
+3. 金庫ピンを**動作ピン化**: `autostartEnabled=true` の実書き込みが生キー
+   `loginLaunchEnabled` に届くことを raw read で検証（定数比較より強い）
+4. **完了条件の grep ゲート実測**: 製品コード（shell/ui・demo/selftest 除く）で
+   plist キー文字列リテラルは `selftest.prefsRoundTrip`（自己検査プローブ・意図的）の 1 件だけ。
+   `shortcut.<id>.<field>` テンプレート・全素キーは core codec のみ
+
+ゲート: core 246/0（golden 表そのまま緑）・gui-selftest 22（型付き経路の往復検査含む）・
+check-api 180/0（funnel 証跡の plist 到達含む）・drift OK。
+data class 化（AppSettings のスナップショット化）は**見送り**: 現状の「読み時 live 参照」が
+件数上限の即时反映（D-37・pollOnce 反映）の仕組みそのもので、意味変更になる（据置裁定）。
 
 ## 目的
 

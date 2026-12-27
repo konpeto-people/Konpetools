@@ -4,7 +4,6 @@ package app.konpeto.konpetools.shell.uimods
 
 import app.konpeto.konpetools.bind.facade.BindHotKeys
 import app.konpeto.konpetools.core.api.AppSettings
-import app.konpeto.konpetools.core.api.KeyValueStore
 import app.konpeto.konpetools.core.api.PresentationDefaults
 import app.konpeto.konpetools.core.api.Tile
 import app.konpeto.konpetools.ui.components.HotKeyBackoff
@@ -28,21 +27,18 @@ import platform.AppKit.NSEventModifierFlagShift
  *   ここ [AppSettings.shortcutModifiers] に保存するのは **Carbon 生値**
  *   （`RegisterEventHotKey` が欲しい形・Swift 側 `HistoryToggleShortcut.carbonModifiers` と同一体系）。
  *   NSEvent→Carbon の換算は結線側（= ここ）の責務で、UI 部品も core もビットの意味を知らない（D-11）
- * - **ログイン時起動**: AppSettings にキーは無い（Swift 版も SMAppService/LaunchAgent の実体側
- *   状態が正）。実体（LaunchAgent 登録）は shell/system（B）の領域なので、ここでは
- *   **意図のフラグを [KeyValueStore] に保存するだけ**。B はこのフラグを読み実体を合わせる。
- *   AppSettings は変更禁止（冻结）のため、キー定数はここに集約する（他処に文字列を撒かない）
+ * - **ログイン時起動**: 「意図」フラグは core [AppSettings.loginLaunchEnabled]（K23-2 でキーを
+ *   core codec へ集約）。実体（LaunchAgent 登録）は shell/system（B）の領域で、**状態源は
+ *   実体（plist 実在）基準**（S4）。ここは意図の読み書きだけを型付きプロパティで行う
  *
- * @param settings 実設定（core AppSettings。穴は [store] と同じもので注入すること）
- * @param store 生ストア（autostart フラグ用。製品 = [PreferencesKeyValueStore]、
- *              自己検証 = [MemoryKeyValueStore] を注入して実設定を汚さない）
+ * @param settings 実設定（core AppSettings。穴は製品 = [PreferencesKeyValueStore]、
+ *                 自己検証 = [MemoryKeyValueStore] を注入して実設定を汚さない）
  * @param tilingRowsOverride タイル行のキー表注入（司会結線用・既定 null=内蔵ミラー表）。
  *              B の `TilingModule` 表を渡すと表示の単一データ源がそちらへ寄る（§17 の
- *              重複負債を解消する口。ShellApplication は現状 2 引数構築なので既定で作動）
+ *              重複負債を解消する口。司会結線は 1 引数構築なので既定で作動）
  */
 class SettingsModule(
     val settings: AppSettings,
-    private val store: KeyValueStore,
     private val tilingRowsOverride: List<SettingsTilingRow>? = null,
 ) : SettingsFormTarget, HotKeyBackoff {
 
@@ -81,10 +77,12 @@ class SettingsModule(
     override val shortcutDisplay: String
         get() = settings.shortcutDisplay ?: DEFAULT_SHORTCUT_DISPLAY
 
-    /// ログイン時起動の「意図」フラグ（実体適用は B。既定 OFF）。
+    /// ログイン時起動の「意図」フラグ（実体適用と状態表示は B の LaunchAgent 実体基準・既定 OFF）。
     override var autostartEnabled: Boolean
-        get() = store.boolean(forKey = KEY_LOGIN_LAUNCH) ?: false
-        set(value) = store.setBoolean(forKey = KEY_LOGIN_LAUNCH, value = value)
+        get() = settings.loginLaunchEnabled
+        set(value) {
+            settings.loginLaunchEnabled = value
+        }
 
     /// core の範囲定数を通す（下限 1・上限 2000・M3 実機で下限 10 クランプが不評だった経緯）。
     override fun clampCount(raw: Long): Long =
@@ -233,9 +231,6 @@ class SettingsModule(
     }
 
     companion object {
-        /// ログイン時起動の「意図」フラグキー（実体は B の LaunchAgent。名前だけここで保持）。
-        const val KEY_LOGIN_LAUNCH = "loginLaunchEnabled"
-
         // 表示グリフ（記号は `\u` エスケープ構築・mojibake 対策 §8 の作法に従う）
         private const val ARROW_LEFT = "\u2190"
         private const val ARROW_RIGHT = "\u2192"
@@ -292,7 +287,7 @@ class SettingsModule(
  *
  * 司会向け結線例（Main.kt・1 行級）:
  * ```kotlin
- * val module = SettingsModule(AppSettings(PreferencesKeyValueStore()), PreferencesKeyValueStore())
+ * val module = SettingsModule(AppSettings(PreferencesKeyValueStore()))
  * val settingsWindow = SettingsFormWindow(target = module, /* ... */)
  * ```
  * 検証だけ走らせるなら:
@@ -302,7 +297,7 @@ class SettingsModule(
  */
 fun settingsModuleSelfTest(): Boolean {
     val store = MemoryKeyValueStore()
-    val module = SettingsModule(AppSettings(store), store)
+    val module = SettingsModule(AppSettings(store))
     var ok = true
 
     fun check(label: String, condition: Boolean) {
@@ -312,7 +307,7 @@ fun settingsModuleSelfTest(): Boolean {
 
     // 1) 件数上限: 保存→再読込 + clamp 境界
     module.maxHistoryCount = 123L
-    val reloaded = SettingsModule(AppSettings(store), store)
+    val reloaded = SettingsModule(AppSettings(store))
     check("件数上限 保存/再読込 123", reloaded.maxHistoryCount == 123L)
     check("件数上限 clamp 0→1", reloaded.clampCount(0L) == 1L)
     check("件数上限 clamp 5000→2000", reloaded.clampCount(5000L) == 2000L)
@@ -327,23 +322,26 @@ fun settingsModuleSelfTest(): Boolean {
 
     // 3) reset で未設定 → 既定表示フォールバック
     reloaded.resetShortcut()
-    val afterReset = SettingsModule(AppSettings(store), store)
+    val afterReset = SettingsModule(AppSettings(store))
     check("reset で shortcutModifiers 消滅", afterReset.settings.shortcutModifiers == null)
     check("reset で既定表示 ⌥⌘V", afterReset.shortcutDisplay == SettingsModule.DEFAULT_SHORTCUT_DISPLAY)
 
     // 4) autostart 意図フラグ往復（実体は B。保存だけ）
     check("autostart 初期 OFF", !afterReset.autostartEnabled)
     afterReset.autostartEnabled = true
-    check("autostart ON 再読込", SettingsModule(AppSettings(store), store).autostartEnabled)
+    check("autostart ON 再読込", SettingsModule(AppSettings(store)).autostartEnabled)
     afterReset.autostartEnabled = false
-    check("autostart OFF 再読込", !SettingsModule(AppSettings(store), store).autostartEnabled)
-    // P3-S1 金庫ピン: 意図フラグのキー名は正 Swift 移行 golden 表（core
-    // `SettingsKeyGoldenTests`）に転写済みのリテラルと一字一致でなければならない
-    // （このキーは正に無い K/N 専用。名前が逸脱すると移行手順・運用 docs と食い違う）
-    check("金庫ピン loginLaunchEnabled", SettingsModule.KEY_LOGIN_LAUNCH == "loginLaunchEnabled")
+    check("autostart OFF 再読込", !SettingsModule(AppSettings(store)).autostartEnabled)
+    // P3-S1 金庫ピン（K23-2 で **動作ピン**化）: 型付きプロパティへの書き込みが
+    // 生キー `loginLaunchEnabled` に届くこと — core の golden 表転写リテラルと一字一致を
+    // 定数比較でなく**経路ごと**検証する（このキーは正に無い K/N 専用。逸脱すると
+    // 移行手順・運用 docs と食い違う）
+    afterReset.autostartEnabled = true
+    check("金庫ピン loginLaunchEnabled（型付き→生キー実書き込み）", store.boolean(forKey = "loginLaunchEnabled") == true)
+    afterReset.autostartEnabled = false
 
     // 5) P2-V: タイル per-id ユーザー上書きの保存/再読込/解除 + 表示優先順
-    val mod5 = SettingsModule(AppSettings(store), store)
+    val mod5 = SettingsModule(AppSettings(store))
     check("タイル行 12 行（Swift bindings 写し）", mod5.tilingRows.size == 12)
     check(
         "タイル既定表示 tile-left",
@@ -354,27 +352,27 @@ fun settingsModuleSelfTest(): Boolean {
     check("タイル既定キーなし行の録音保存", okCommit)
     check(
         "タイル上書き 再読込表示",
-        SettingsModule(AppSettings(store), store).tilingDisplays()["tile-left-third"] == "⌥⌘T",
+        SettingsModule(AppSettings(store)).tilingDisplays()["tile-left-third"] == "⌥⌘T",
     )
     check("タイル解除（既定なし行）", mod5.resetTilingShortcut("tile-left-third"))
     check(
         "解除で「未設定」復帰",
-        SettingsModule(AppSettings(store), store).tilingDisplays()["tile-left-third"] == "未設定",
+        SettingsModule(AppSettings(store)).tilingDisplays()["tile-left-third"] == "未設定",
     )
     check("タイル不明 id は拒否", !mod5.resetTilingShortcut("tile-nope"))
 
     // 6) P2-V: プレゼン系（core 直行）と flag 往復
     mod5.presentationPort = 9001L
-    check("プレゼンポート 再読込", SettingsModule(AppSettings(store), store).presentationPort == 9001L)
+    check("プレゼンポート 再読込", SettingsModule(AppSettings(store)).presentationPort == 9001L)
     mod5.presentationBaseURLOverride = "https://example.ts.net"
     check(
         "base URL 再読込",
-        SettingsModule(AppSettings(store), store).presentationBaseURLOverride == "https://example.ts.net",
+        SettingsModule(AppSettings(store)).presentationBaseURLOverride == "https://example.ts.net",
     )
     mod5.batteryMenuBarEnabled = false
     mod5.debugLogEnabled = true
     mod5.tilingDragRestoreEnabled = false
-    val flagsReload = SettingsModule(AppSettings(store), store)
+    val flagsReload = SettingsModule(AppSettings(store))
     check("battery/debugLog/dragRestore 往復", !flagsReload.batteryMenuBarEnabled && flagsReload.debugLogEnabled && !flagsReload.tilingDragRestoreEnabled)
     check("autosave パス注記（core 定数写し）", mod5.presentationAutosavePath.isNotEmpty())
     check("helpLines 行数>0", mod5.helpLines().isNotEmpty())

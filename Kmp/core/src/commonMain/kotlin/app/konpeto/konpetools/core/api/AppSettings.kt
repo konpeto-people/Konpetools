@@ -79,6 +79,16 @@ class AppSettings(private val store: KeyValueStore) {
         get() = store.boolean(forKey = KEY_BATTERY_MENU_BAR) ?: DEFAULT_BATTERY_MENU_BAR_ENABLED
         set(value) = store.setBoolean(forKey = KEY_BATTERY_MENU_BAR, value = value)
 
+    // MARK: - ログイン時起動（意図フラグ・実態の正は LaunchAgent 実体/P3-S4）
+
+    /**
+     * ログイン時起動の「意図」スイッチ。既定 false。**設定窓からの意図のみ**を保持する。
+     * 実際に有効か否かの状態源は LaunchAgent 実体（plist 実在）で、設定窓表示は実態優先（S4 実態基準）。
+     */
+    var loginLaunchEnabled: Boolean
+        get() = store.boolean(forKey = KEY_LOGIN_LAUNCH) ?: DEFAULT_LOGIN_LAUNCH_ENABLED
+        set(value) = store.setBoolean(forKey = KEY_LOGIN_LAUNCH, value = value)
+
     // MARK: - プレゼンツール（設定は次回起動時に効く）
 
     /** リッスンポート。既定 [PresentationDefaults.port]。[PresentationDefaults.portRange] に clamp。 */
@@ -110,6 +120,16 @@ class AppSettings(private val store: KeyValueStore) {
     var presentationAutoOpenHost: Boolean
         get() = store.boolean(forKey = KEY_PRESENTATION_AUTO_OPEN_HOST) ?: DEFAULT_PRESENTATION_AUTO_OPEN_HOST
         set(value) = store.setBoolean(forKey = KEY_PRESENTATION_AUTO_OPEN_HOST, value = value)
+
+    /**
+     * funnel を「開けた試み」の証跡（Swift `PresentationRuntime.funnelAttemptKey` と同名キー・
+     * 同一 plist。`--lt-serve` と常駐が共有）。kill -9 / クラッシュで停止経路を通しないと true が
+     * 残り、次回起動時に警告 + reset 提案の元になる**公共安全側**の値。閉じた確認が取れたときだけ
+     * false にする（レビュー#2 の契約）。既定 false。
+     */
+    var presentationFunnelAttempted: Boolean
+        get() = store.boolean(forKey = KEY_PRESENTATION_FUNNEL_ATTEMPTED) ?: false
+        set(value) = store.setBoolean(forKey = KEY_PRESENTATION_FUNNEL_ATTEMPTED, value = value)
 
     // MARK: - per-id ユーザー上書きショートカット（タイル等。生値のみ — D-11）
 
@@ -172,6 +192,8 @@ class AppSettings(private val store: KeyValueStore) {
         internal const val KEY_PRESENTATION_PORT = "presentationPort"
         internal const val KEY_PRESENTATION_BASE_URL = "presentationBaseURL"
         internal const val KEY_PRESENTATION_AUTO_OPEN_HOST = "presentationAutoOpenHost"
+        internal const val KEY_LOGIN_LAUNCH = "loginLaunchEnabled"
+        internal const val KEY_PRESENTATION_FUNNEL_ATTEMPTED = "presentationFunnelAttempted"
 
         // MARK: 既定値（プラットフォーム中立のもの。集約置き — AGENTS.md）
 
@@ -195,6 +217,9 @@ class AppSettings(private val store: KeyValueStore) {
 
         /** バッテリー稼働時間メニューバー表示の既定値。甜品として既定 ON。 */
         const val DEFAULT_BATTERY_MENU_BAR_ENABLED: Boolean = true
+
+        /** ログイン時起動「意図」フラグの既定値（状態源は LaunchAgent 実体・S4）。 */
+        const val DEFAULT_LOGIN_LAUNCH_ENABLED: Boolean = false
 
         /** プレゼンツール メニュー起動時の司会画面自動 open の既定値。 */
         const val DEFAULT_PRESENTATION_AUTO_OPEN_HOST: Boolean = true

@@ -83,7 +83,7 @@ class ShellApplication(
 
     // --- 結線するモジュール群（生成順: store → settings → 各部品） ---
     private val prefs = PreferencesKeyValueStore()
-    private val settingsModule = SettingsModule(AppSettings(prefs), prefs)
+    private val settingsModule = SettingsModule(AppSettings(prefs))
     private val settings: AppSettings get() = settingsModule.settings
     private val battery = BatteryModule()
 

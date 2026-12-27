@@ -14,6 +14,7 @@
 | 同一条件の初期値 | 起動直後 | 15MB（S6 gate 実測）→ 9 時間で ~11 倍 |
 | ディスク側履歴 | — | history.json 70KB・194 件（上限 trim 正常。**メモリ側の問題**） |
 | PowerReader（battery 1s の主 suspect 候補） | console leakcheck | **50,000 loop で resident diff -144KB**（リーク無し。CF 自動 RC の再確認） |
+| **--copy 傾斜（ユーザー GUI ターミナル・2026-12-28）**: 新ビルド demo に対し 120s 流入（~200 コピー） | CPU avg 0.76%/max 1.93% | footprint 起動時 ~16MB → **流入直後 23MB** → **5 分 idle で 19MB に回収**。= 盛った分の大半は返るが **~+3MB 残存**（コピーあたり小リーク + ヒープ高水位の合わせ技示唆） |
 
 **作動仮説**: 増加は**インタラクション相関**（コピー記録経路 / menuNeedsUpdate 再構築の
 ライブ行クロージャ / 履歴窓 / AX）。純 idle タイマー（battery 1s・poll 0.5s）はデモ実測で
