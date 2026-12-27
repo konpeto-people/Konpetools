@@ -11,6 +11,7 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 - `doc/feasibility-kotlin-native.md` — Kotlin/Native（macosArm64 単一ターゲット）再構築試算：48/48 ファイル Kotlin 化可・工数 3〜5 人月・Footprint +1.5〜2 倍
 - `doc/plan-kotlin-native-migration.md` — Kotlin/Native 再構築のサブエージェント 3 体並列 plan（P0 足場→P1 3 体並列→P2 結合→P3 切替）
 - `doc/plan-kmp-p3-cutover.md` — **P3 cutover 計画（M22・承認済）**: KonpeShell を本番 bundle ID + 正式署名 + 本番 LaunchAgent で常駐させ Swift 版のバトンを渡す（S1 キー突き合わせ**完了**→S2 署名スクリプト→S3 TCC 継承実測→S4 label 切替→S5 Swift 退役/Updater 裁定→S6 ロールバック+観測）
+- `doc/plan-kmp-swift-retire.md` — **Swift ソース退役計画（M22・承認済）**: Sources//Core//build.sh を削除しコードベースを単一真実（Kotlin のみ・元の 2.45 倍）へ着地。pbxproj は版数アンカーとして温存、rollback は git タグ再建方式へ
 - `doc/runbook-kn-rollback.md` — **K/N 本番→Swift 正のロールバック runbook**（.prev 足場・launchctl 再読込・前方復旧。実行は免除裁定・未実測の注記あり）
 - `doc/kb-kotlin-native.md` — Kotlin/Native（Kmp/）ビルド土台の落とし穴（entryPoint 2.4 変更・成果物レイアウト・テスト実行口・common stdlib 欠落・cinterop 陷阱 §7）
 - `doc/kb-kotlin-native-appkit.md` — Kotlin/Native × AppKit interop の落とし穴（target-action は class_addMethod+trampoline・bundle 化/署名・P2 shell 雛形）
