@@ -265,3 +265,28 @@ D-25/D-26/D-27 の裁定根拠（差分表 `kb-swift-kotlin-divergence.md` G-4/G
   cast が必要**（実行時は `<OS_dispatch_queue_serial: …>` が返り動作する実測済み）。キューは
   NSObject として返るため寿命は K/N GC が管理して安全。警告ゼロ方針のプロジェクトでは
   採用時にこの 1 行の扱いを明示すること。
+
+## 12. kotlinx.coroutines 導入と main queue の陷阱（K23-1・2026-12-27 実測）
+
+- **導入**: D-22 で `kotlinx-coroutines-core`（libs.versions.toml 宣言 1.10.2・解決 1.10.2、
+  推移で atomicfu 0.26.1）。純 Kotlin klib のみでネイティブ同梱なし。リンク増は
+  Release kexe **+539KB**（3.47MB→4.01MB）。
+- **`MainQueueDispatcher`（shell/system）**: coroutine の復調先を **GCD main queue** に
+  橋渡しする自作 `CoroutineDispatcher`（`dispatch_async_f` + `StableRef` + `staticCFunction`）。
+  NSApp.run が回す runloop は main queue をドレインする（Swift 時代からの実績）ので、
+  `Dispatchers.Main`（native 実装）より保証が素直。gui-selftest `coroutinesSmoke` で
+  NSApp.run 下での `delay` 発火を実測済（22 項目化）。
+- **陷阱（真因に気づくまで 3 往復）**: **main queue 上の検証は「同じコールバックの中」では
+  絶対にできない**。gui-selftest 本体が `dispatch_after(main queue)` のコールバック中に
+  走っており、main queue の drain は現コールバックに占有される。入れ子で
+  `CFRunLoopRunInMode` を回しても**新規 item は絶対に空かない**（素の `dispatch_async_f`
+  ですら ticks 満了で不発を実測）。初期観測の「Dispatchers.Main が発火しない」はこれの
+  誤診だった（コンソール probe = コールバック外では Main/dispatch_async とも即発火）。
+  → 検証は**後続の独立コールバック（二段目 dispatch_after）で判定**する構成にした。
+- **デッドロック注意**: `runBlocking` から `MainQueueDispatcher` へ `withContext` 禁止
+  （main スレッドが塞がれ復調が来ない）。launch 専用。
+- **検査台の standalone コンパイル**: `demo-update.sh` は UpdateModule.kt を kotlinc-native
+  で単独コンパイルするため、coroutines/atomicfu の klib を `-library` 追加 +
+  `MainQueueDispatcher.kt` をソースに追加済。klib の**ファイル名はキャメルケース**
+  （`kotlinx-coroutines-core-macosArm64Main-<ver>.klib`）なので find の `-name` グロブでは
+  当たらない。**ディレクトリ名**（`kotlinx-coroutines-core-macosarm64/<ver>/`）で引くこと。

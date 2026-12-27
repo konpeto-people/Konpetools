@@ -26,6 +26,9 @@ kotlin {
                 implementation(project(":core"))
                 implementation(project(":bind"))
                 implementation(project(":ui"))
+                // D-22（JetBrains 公式のみ可）で初の導入。用途は async 連鎖の直列化のみ
+                // （plan-kmp-coroutines）。core には入れない（core の軽量は境界の約束）。
+                implementation(libs.kotlinx.coroutines.core)
             }
         }
     }

@@ -110,6 +110,14 @@ log ""
 log "== 2) UpdateModule.selftest（core SelfUpdate 結線・best effort） =="
 CORE_KLIB="$KMP_DIR/core/build/classes/kotlin/macosArm64/main/klib/core"
 BIND_KLIB="$KMP_DIR/bind/build/classes/kotlin/macosArm64/main/klib/bind"
+# K23-1: UpdateModule が kotlinx.coroutines（D-22 許可）と MainQueueDispatcher（同パッケージ
+# 別ファイル）に依存 → standalone コンパイルにも coroutines klib と追加ソースが必要。
+# klib は gradle cache から自動解決（JetBrains 公式のみ・第三方は入らない）。klib ファイル名は
+# キャメルケース（kotlinx-coroutines-core-macosArm64Main-<ver>.klib）なので**ディレクトリ名**で引く。
+# 版数は libs.versions.toml の宣言と解決結果が一致している前提で、そのディレクトリを採用する。
+COROS_VER="$(grep -m1 '^kotlinx-coroutines = ' "$KMP_DIR/gradle/libs.versions.toml" | sed 's/.*"\(.*\)".*/\1/')"
+COROS_KLIB="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-core-macosarm64/$COROS_VER" -name '*.klib' 2>/dev/null | head -1 || true)"
+ATOMICFU_KLIB="$(find "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/atomicfu-macosarm64" -name '*.klib' 2>/dev/null | sort -V | tail -1 || true)"
 KONAN_DIR="$(ls -d "$HOME"/.konan/kotlin-native-prebuilt-macos-aarch64-* 2>/dev/null | tail -1 || true)"
 MS_DIR="$DEMO_ROOT/module-selftest"
 mkdir -p "$MS_DIR"
@@ -120,10 +128,12 @@ KT
 if [ -z "$KONAN_DIR" ]; then
   log "update-module-selftest: SKIP（kotlinc-native 無し）"
 elif ( cd "$KMP_DIR" && ./gradlew :core:compileKotlinMacosArm64 :bind:compileKotlinMacosArm64 --no-daemon -q ) >/dev/null 2>&1 \
-  && [ -d "$CORE_KLIB" ] && [ -d "$BIND_KLIB" ]; then
+  && [ -d "$CORE_KLIB" ] && [ -d "$BIND_KLIB" ] && [ -n "$COROS_KLIB" ] && [ -n "$ATOMICFU_KLIB" ]; then
   if ! "$KONAN_DIR/bin/kotlinc-native" -library "$CORE_KLIB" -library "$BIND_KLIB" \
+      -library "$COROS_KLIB" -library "$ATOMICFU_KLIB" \
       -produce program -o "$MS_DIR/upself" "$MS_DIR/upmain.kt" \
       "$KMP_DIR/shell/src/macosArm64Main/kotlin/app/konpeto/konpetools/shell/system/UpdateModule.kt" \
+      "$KMP_DIR/shell/src/macosArm64Main/kotlin/app/konpeto/konpetools/shell/system/MainQueueDispatcher.kt" \
       >"$MS_DIR/compile.log" 2>&1; then
     grep -E "error" "$MS_DIR/compile.log" | head -5 | tee -a "$LOG" || true
   fi

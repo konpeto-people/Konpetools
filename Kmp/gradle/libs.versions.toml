@@ -2,6 +2,11 @@
 # （`~/.konan/kotlin-native-prebuilt-macos-aarch64-2.4.21` が既にあり再ダウンロード不要）。
 [versions]
 kotlin = "2.4.21"
+# D-22 で許可された JetBrains 公式ライブラリ（第三方は禁止継続・導入ごとにゲート再実測）
+kotlinx-coroutines = "1.10.2"
+
+[libraries]
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

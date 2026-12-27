@@ -2,6 +2,20 @@
 
 作成: 2026-12-27 / 方針: D-22（JetBrains 公式ライブラリ許可・ユーザー承認済）/ **実装着手 2026-12-27（ユーザー「全部やれることはやりたい」）**
 
+## 進捗（2026-12-28 実測）
+
+- 手順 1 ✅: `libs.versions.toml` に `kotlinx-coroutines-core 1.10.2`（:shell のみ。core には入れない）。
+  新設 `shell/system/MainQueueDispatcher.kt`（GCD main queue 橋渡し dispatcher・§12 罠の実測帰結）
+- スモーク ✅: gui-selftest `coroutinesSmoke` 追加（**21→22 項目**。二段構成=独立 drain で判定）緑
+- 手順 2 ✅: `UpdateModule.checkOnceAsync` を `checkScope.launch { withContext(Dispatchers.Default){fetch} … }`
+  へ直列化。busy/handoff span・再トリガー無視の**意味は不変**（demo-update 34/0 で D-4 構造契約維持を確認）。
+  `cancelPendingChecks()` を `applicationWillTerminate` に結線。**NSTimer(.common) 群は不触（据置線遵守）**
+- ゲート: core 246/0・gui 22・clip 2・check-api 180/0・demo-update 34/0・drift OK・
+  **サイズ**: Release kexe 3.47MB→4.01MB（**+539KB**）・idle CPU 0.08%・footprint 16-18MB（gate 内）
+- 残: 手順 3（SIGTERM autosave 直列化）・手順 4（⌘V 小遅延経路）・手順 5（scope 寿命の最終確認）
+- 副産物として発覚した長時間稼働 footprint 増加は **M24 として独立調査**（`doc/plan-kn-memory-growth.md`。
+  coroutine 導入前のビルドでも発生 = 本ラウンドの退行ではない）
+
 ## 実行形態（2026-12-27 確定）
 
 **司会直**。理由は「新種の陷阱（coroutine の Main dispatcher × NSApplication.run・NSMenu

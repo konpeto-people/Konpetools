@@ -6,16 +6,18 @@ import app.konpeto.konpetools.bind.facade.BindUpdate
 import app.konpeto.konpetools.core.api.ReleaseInfo
 import app.konpeto.konpetools.core.api.SelfUpdate
 import app.konpeto.konpetools.core.api.Utility
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.concurrent.AtomicInt
 import kotlin.system.exitProcess
 import kotlin.time.TimeSource
 import platform.CoreFoundation.CFRunLoopRunInMode
 import platform.CoreFoundation.kCFRunLoopDefaultMode
-import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
-import platform.darwin.dispatch_async
-import platform.darwin.dispatch_get_global_queue
-import platform.darwin.dispatch_get_main_queue
 
 /// 自己アップデートモジュール（P2-R3・B 領域 `shell/system`）。Swift `Updater.swift` の
 /// 確認→判定→適用 の対応物。**UI（NSAlert）と起動 tying は司会/C**、ここは同期の判断・適用口。
@@ -35,8 +37,9 @@ import platform.darwin.dispatch_get_main_queue
 /// 周期（Swift と同じ設計値・**Timer 結線は司会**）:
 /// 起動 10s 後に 1 回、以後 `CHECK_INTERVAL_SEC`（1 日）ごと。K/N 側の実装は
 /// shell main の NSApp(.accessory) run loop に NSTimer（`.common` mode）を載せる形を推奨
-/// （Swift の Timer+RunLoop と同型・report §F）。モジュールは同期 [checkOnce] だけ提供し、
-/// スレッド境界（バックグラウンド実行→メイン復帰）は呼び出し側の並行戦略に委ねる。
+/// （Swift の Timer+RunLoop と同型・report §F）。同期 [checkOnce] は selftest/診断専用で、
+/// 本番結線は [checkOnceAsync] 系を使う — スレッド境界（背景 fetch→メイン復帰）は
+/// K23-1 以降モジュール内 coroutine（`withContext(Default)` → [MainQueueDispatcher]）が担う。
 class UpdateModule(
     /** 確認先 URL（既定は本番 GitHub API。テスト/デモはフェイクサーバーの互換エンドポイントを渡す）。 */
     private val apiBase: String = RELEASES_LATEST_URL,
@@ -255,9 +258,12 @@ class UpdateModule(
 
     // ==== D-4 バックグラウンド化（メインスレッドで curl を待たない）====
     //
-    // 方式は実績どうり: プレゼンの funnel 待ちと同じ **GCD グローバルキュー → メインキューへ戻す**
-    // （PresentationRuntime.kt:389-397 実測済み・`dispatch_async` + lambda は bind デモで実証済）。
-    // 正の「Task.detached で背景 → 結果だけ MainActor へ戻す」（Updater.swift:13,61）と同型。
+    // K23-1（D-22・2026-12-27）: 自前 GCD 二段 dispatch（global queue → main queue）を
+    // **coroutine の `withContext(Dispatchers.Default)` 1 本**へ直列化した。復調側は
+    // [MainQueueDispatcher]（GCD main queue 橋渡し）で、旧実装の `dispatch_async(main)` と
+    // **同じ配送先**（NSApp.run が回す runloop が main queue をドレインする事実が土台・
+    // gui-selftest `coroutinesSmoke` 実測済）。正の「Task.detached で背景 → 結果だけ
+    // MainActor へ戻す」（Updater.swift:13,61）と同型のまま、コールバック嵌套が消えた。
     //
     // busy の握り span（正 U-2 に寄せた・同期版の「ダイアログ開期中は握らない」差分を解消）:
     // 開始（guard）→ 背景 fetch/decide → メイン復帰 → **握ったまま** onResult（司会の runModal は
@@ -267,6 +273,10 @@ class UpdateModule(
     // **再トリガーの扱い=無視（正 `check`/`checkFromMenu` の `guard !isBusy` と同一）**: 実行中の
     // 再要求は callback を呼ばずに silent return（正も何も出さない＝ユーザー可視挙動一致）。
     // 排队/置換は作らない（正にない挙動を作らない方針）。
+
+    /** チェック連鎖の coroutine scope（メイン準拠 [MainQueueDispatcher]・launch 専用。
+     *  アプリ終端で [cancelPendingChecks]。`SupervisorJob` で失敗が兄弟を巻き込まない）。 */
+    private val checkScope = CoroutineScope(SupervisorJob() + MainQueueDispatcher)
 
     /** manualCheckAsync の callback 開期中マーク（メインスレッドのみで触る・applyUpdate への handoff 合図）。 */
     private var checkBusyHeldInCallback = false
@@ -279,18 +289,25 @@ class UpdateModule(
     fun checkOnceAsync(auto: Boolean, onResult: (CheckResult) -> Unit) {
         if (busy.getAndSet(1) != 0) return // 正 guard !isBusy return と同一（無視・無音）
         val declinedSnapshot = declinedVersion // 背景でメモリのみ field を読まない（データ競合を作らない）
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0uL)) {
-            val r = checkOnceInternal(auto, declinedSnapshot)
-            dispatch_async(dispatch_get_main_queue()) {
-                checkBusyHeldInCallback = true
-                try {
-                    onResult(r)
-                } finally {
-                    if (checkBusyHeldInCallback) busy.value = 0 // applyUpdate へ handoff されていれば 1 のまま
-                    checkBusyHeldInCallback = false
-                }
+        // 注意: ここから runBlocking してはいけない（main queue を塞ぎ復調が死ぬ）。launch 専用。
+        checkScope.launch {
+            // fetch（curl max-time 30s の同期ブロッキング）だけ Default（ワーカー）へ退避。
+            // withContext 復帰はこの scope = MainQueueDispatcher = main queue 上。
+            val r = withContext(Dispatchers.Default) { checkOnceInternal(auto, declinedSnapshot) }
+            checkBusyHeldInCallback = true
+            try {
+                onResult(r)
+            } finally {
+                if (checkBusyHeldInCallback) busy.value = 0 // applyUpdate へ handoff されていれば 1 のまま
+                checkBusyHeldInCallback = false
             }
         }
+    }
+
+    /** 終了時に取り越し中のチェックを破棄する（applicationWillTerminate 結線・D-4 後片付け）。
+     *  破棄された coroutine は onResult を呼ばない（terminate 後なので表示先も無い）。 */
+    fun cancelPendingChecks() {
+        checkScope.cancel()
     }
 
     /** 自動確認（`startUpdateChecks` の日次タイマー結線用・正 check(auto:true) の対応）。無音運用可。 */

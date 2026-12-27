@@ -19,6 +19,7 @@ import app.konpeto.konpetools.shell.presentation.PresentationMenuSpec
 import app.konpeto.konpetools.shell.presentation.PresentationToolModule
 import app.konpeto.konpetools.shell.system.AlertCopy
 import app.konpeto.konpetools.shell.system.BatteryModule
+import app.konpeto.konpetools.shell.system.MainQueueDispatcher
 import app.konpeto.konpetools.shell.system.TilingModule
 import app.konpeto.konpetools.shell.system.UpdateModule
 import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
@@ -38,7 +39,14 @@ import app.konpeto.konpetools.ui.components.SettingsFormWindow
 import app.konpeto.konpetools.ui.components.StatusItemHost
 import app.konpeto.konpetools.ui.components.TileIcons
 import app.konpeto.konpetools.ui.components.installTargetAction
+// K23-1: coroutine 導入（D-22）。スコープ拡張形しか通らない（全局 launch(scope) は deprecated 実測）。
+// Dispatchers.Main は不使用（NSApplication 手起動で発火しない実測 → MainQueueDispatcher を使う）
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.asStableRef
 import platform.AppKit.NSAlert
 import platform.AppKit.NSAlertFirstButtonReturn
 import platform.AppKit.NSApplication
@@ -519,6 +527,7 @@ class ShellApplication(
 
     /** アプリ終了（終了メニュー/⌘Qterminate: 経路）。正 applicationWillTerminate と同じ shutdown。 */
     override fun applicationWillTerminate(notification: NSNotification) {
+        update.cancelPendingChecks() // K23-1: 取り越し中の更新チェック coroutine を破棄（scope 収束）
         presentation.shutdown() // 稼働中なら 保存→停止→funnel 閉じ確認（有界・A の契約）
     }
 
@@ -790,12 +799,32 @@ class ShellApplication(
                 auto.label.startsWith("app.konpeto.konpetools."),
             "label=${auto.label ?: "-"} installed=${auto.installed} ${auto.note}",
         )
-        val failed = results.count { !it.second }
-        if (failed == 0 && launchError == null) {
-            println("$TAG shell-gui: PASS (${results.size} 項目)")        } else {
-            println("$TAG shell-gui: FAIL failed=$failed")
+        // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
+        // coroutine を launch し、**別の** main queue コールバック（400ms 後の dispatch_after）
+        // で判定する。
+        // 【実測陷阱 2026-12-27】同期ポンプでは検証不能 — 本 selftest 自身が
+        // dispatch_after(main queue) のコールバック中に走っており、main queue の drain は
+        // 現在のコールバックに占有される。入れ子の CFRunLoopRunInMode では新規 item が
+        // 絶対に空かない（素の dispatch_async_f ですら ticks 満了で false 実測）。
+        // コンソール probe（切り分け後・用済みで削除）ではコールバック外なので
+        // MainQueueDispatcher も Dispatchers.Main も即発火した（切り分けの証）。
+        // 教訓: **main queue 上の検証は「同じコールバックの中」では絶対にできない**。
+        // 判定は必ず後続の独立コールバックに譲る（kb-kotlin-native §12）。
+        var smokeRan = false
+        CoroutineScope(MainQueueDispatcher).launch {
+            delay(20)
+            smokeRan = true
         }
-        fflush(null)
-        quit()
+        dispatch_after(dispatch_time(0uL, 400_000_000L), dispatch_get_main_queue()) {
+            check("coroutinesSmoke", smokeRan, "phase2@400ms（独立 drain 下の GCD 橋渡し）")
+            val failed = results.count { !it.second }
+            if (failed == 0 && launchError == null) {
+                println("$TAG shell-gui: PASS (${results.size} 項目)")
+            } else {
+                println("$TAG shell-gui: FAIL failed=$failed")
+            }
+            fflush(null)
+            quit() // 判定は独立コールバックの中完結（run() に戻らない terminate 経路）
+        }
     }
 }
