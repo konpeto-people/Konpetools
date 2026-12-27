@@ -12,7 +12,17 @@
   `cancelPendingChecks()` を `applicationWillTerminate` に結線。**NSTimer(.common) 群は不触（据置線遵守）**
 - ゲート: core 246/0・gui 22・clip 2・check-api 180/0・demo-update 34/0・drift OK・
   **サイズ**: Release kexe 3.47MB→4.01MB（**+539KB**）・idle CPU 0.08%・footprint 16-18MB（gate 内）
-- 残: 手順 3（SIGTERM autosave 直列化）・手順 4（⌘V 小遅延経路）・手順 5（scope 寿命の最終確認）
+- 手順 3 **据置裁定 2026-12-28**: `PresentationServe` の SIGTERM 終了経路は実体が
+  signal 輪番→**直列 1 本**（stop→save→funnel 確認→exit）でコールバック連鎖が存在しない。
+  coroutine 化の收益ゼロ・check-start 52 の検査契約に触るリスクのみ。据置が正
+- 手順 4 **adopt 見送り 2026-12-28**: ⌘V 送出は単発 `dispatch_after(60ms)`（正と同値 golden）で
+  嵌套なし。coroutine 化は配送 hop を 1 個足すだけで表现收益なし・実機確認済みの経路を
+  勝手に動かすことになる。リスク表の「実機で先に検証して adopt/yield 判断」の **yield 側**に確定
+- 手順 5 ✅: 現スコープの scope は UpdateModule.checkScope 1 個のみ・`applicationWillTerminate`
+  で cancel 結線済（`cancelPendingChecks`）。取り越し coroutine は terminate 後に display 先が
+  なく、check-start 52 の終了系回帰で挙動不変を確認
+- **K23-1 自動検証完（残=ユーザー実機: 更新メニュー「アップデートを確認…」NSAlert と
+  手動チェックの普段動作。⌥⌘V 貼り出しは手順 4 見送りで変更なし）**
 - 副産物として発覚した長時間稼働 footprint 増加は **M24 として独立調査**（`doc/plan-kn-memory-growth.md`。
   coroutine 導入前のビルドでも発生 = 本ラウンドの退行ではない）
 
