@@ -89,17 +89,28 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
   K/N パスに差し替わり（Swift 版 plist は `.prev` に退避）、ログアウト/再ログイン後も
   K/N 版が常駐してホットキーが効くことを確認。**これで常駐も K/N 生産に交接済み**
 
-### P3-S5 Swift 版の役割整理と退役手順
+### P3-S5 Swift 版の役割整理と退役手順 🚧 手順整備完了・次リリースで本番適用
 
 - 退役: Swift 版 KonpeTools は常駐を解く（S4 で plist は上書き済み）。
   `.app` 実体と Swift ソースは**正としてリポジトリ/リポジトリ外アーカイブに保持**
+- **実施記録（2026-12-27）**: 常駐解隊は S4 で実現済み（label=dist/ K/N・Swift plist は
+  `.prev` 退避）。Swift ソースは読み取り専用の正として不変。`build/Release/KonpeTools.app`
+  実体はロールバック比較用として保持（**LaunchAgent を build/ へ戻さない**約束を AGENTS 明記）
 - Updater 続投案（既定）: Swift Updater は Swift バイナリの中に生き続けるため、
   K/N 版が自己更新するには「次 zip を K/N 産に差し替える」運用になる。
   **裁定ポイント**: ①当面は Releases 画面から人が zip を差し替える手運用（Updater は
   最新版を拾ってスワップし、中身が K/N になる）②K/N 側に適用経路を作る（B の
   dry-run 設計決定 21ed1fd の改訂）。既定は ①（作らない）
+- **裁定①確定（2026-12-27）**: K/N 側に適用経路は作らない。安全側は手順遵守 —
+  Releases 添付 zip は必ず K/N 産（Swift 産が最新になると本番 K/N が拾って逆戻りする）。
+  AGENTS「リリース」/ README「リリースの流儀」に注意書き明記
 - リリース手順（README/AGENTS の更新）: `./scripts/kn-release.sh` → gh release upload
   （zip 名はタグと一致・pbxproj bump は現行 Release workflow のまま流用）
+- **手順更新完了（2026-12-27）**: AGENTS.md「ビルド/テスト」本番ビルド=K/N 産
+  `scripts/kn-release.sh`（Swift build.sh は比較・ロールバック用に残存、LaunchAgent を
+  build/ に戻さない禁止線明記）・「リリース」step4=kn-release.sh+Updater 裁定①・
+  「署名と権限」=LaunchAgent ProgramArguments は dist/ K/N 産（.prev 足場）。
+  README も同旨更新（状態=P3 cutover 済み・TCC 継承・ビルド=K/N 産）
 - 完了条件: 次リリース 1 本が「K/N 産 zip で」手順どおり出せる
 
 ### P3-S6 ロールバックと観測ウィンドウ

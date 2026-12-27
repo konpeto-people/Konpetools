@@ -13,9 +13,17 @@
 
 # ビルド / テスト
 
-- 運用ビルド（**正式署名**）: **GUI セッション（Terminal.app）で `./scripts/build.sh`**。
-  開発シェルは login 鍵束を使えないので正式署名ができない（知見: `doc/kb-signing-tcc.md`）。
-  成果物は `build/Build/Products/Debug/KonpeTools.app`
+- **本番ビルド（正式署名・P3 cutover 2026-12-27 以降は K/N 産）**: **GUI セッション
+  （Terminal.app）で `bash scripts/kn-release.sh`**。成果物 `dist/KonpeTools.app`
+  （本番 ID・TeamIdentifier アサート済み）+ `dist/KonpeTools-X.Y.Z-Release.zip`
+  （版数の単一ソースは pbxproj `MARKETING_VERSION`。同名 zip が既存なら `-kn` 退避名）。
+  開発シェルでは署名 identity が無いため即停止する（罠は `doc/kb-signing-tcc.md` §5 §6）。
+  K/N 側ゲート: `cd Kmp && ./gradlew :core:macosArm64Test --no-daemon`（**K/N の唯一の
+  ユニットテスト口**）・gui-selftest は `open <バンドル> --args --gui-selftest`
+- Swift 正の運用ビルド（**比較・ロールバック用**に存続）: GUI セッションで `./scripts/build.sh`
+  （成果物 `build/Build/Products/Debug/KonpeTools.app`）。**本番 LaunchAgent は dist/ の
+  K/N 産を指す（S4 交接済み・Swift 版 plist は `.plist.prev` 退避）。ラベルを build/ に
+  戻さない**（ロールバックは plan-kmp-p3-cutover の S6 手順どおり行う）
 - コンパイル検証のみ（開発シェルで可。ad-hoc オーバーライド。
   **必ず `-derivedDataPath build-check`** で `build/` の正式署名ビルドを上書きしない）:
   `xcodebuild -project KonpeTools.xcodeproj -scheme KonpeTools -configuration Debug -derivedDataPath build-check CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" build`
@@ -44,8 +52,13 @@ main 直 push も「外部変更」として採番に数えられる（kb-releas
 1. （作成時）PR に採番根拠のラベル。無いと `PR Labels` check が赤くなる
 2. merge → `Release` workflow が pbxproj bump + ドラフト更新（ビルドはしない）
 3. **人が** Releases 画面で Publish（ここでタグ `vX.Y.Z` 確定）
-4. GUI ターミナルで `./scripts/build.sh Release`（zip 名は pbxproj の版数＝タグと一致）
+4. GUI ターミナルで `bash scripts/kn-release.sh`（zip 名は pbxproj の版数＝タグと一致・**K/N 産**）
 5. `gh release upload vX.Y.Z dist/KonpeTools-X.Y.Z-Release.zip --clobber`
+
+**Updater 裁定①（P3-S5 既定・2026-12-27）**: 自己更新の適用機構は Swift Updater 続投
+（K/N 側に適用経路を作らない・B の dry-run 設計決定 `21ed1fd` まま）。したがって **Releases に
+添付する zip は必ず K/N 産に差し替えること**。Swift 産 zip が最新として添付されると
+本番 K/N がそれを拾って**中身が Swift に逆戻り**する（手順の遵守が安全側）
 
 ビルドが GitHub Actions でできないのは正式署名が login 鍵束を要するため（kb-signing-tcc）。
 `CURRENT_PROJECT_VERSION` は bump しない（App Store 配布なし）。
@@ -71,9 +84,13 @@ main 直 push も「外部変更」として採番に数えられる（kb-releas
   pbxproj は Automatic + Apple Development。**ad-hoc (`"-"`) へ戻したビルドで上書きしない**
   （権限が切れる）。制約と経緯は `doc/kb-signing-tcc.md`
 - 開発シェル（launchd System domain）は login 鍵束を使えないため、**署名を伴うビルドは
-  GUI セッションで `./scripts/build.sh`**。開発シェル側の `xcodebuild` は署名なし通るだけ
+  GUI セッションで**（K/N 産 `scripts/kn-release.sh`・Swift 正 `./scripts/build.sh`）。
+  開発シェル側の `xcodebuild` は署名なし通るだけ
 - 常駐化は LaunchAgent: `~/Library/LaunchAgents/app.konpeto.konpetools.plist`
-  （`~/github/local-agent` / `~/github/installer/vnc-lookback` と同形式の plist 運用）
+  （`~/github/local-agent` / `~/github/installer/vnc-lookback` と同形式の plist 運用）。
+  **P3-S4（2026-12-27）以降ここの ProgramArguments は dist/ の K/N 産**。Swift 版からの
+  切替で旧 plist は同ディレクトリの `.plist.prev` に退避済み（ロールバックの足場）。
+  **本番 ID・署名 team を変えたら TCC 権限が消える**ため K/N 産も同じ ID/team で出す（D-2）
 
 # コメント規則
 
