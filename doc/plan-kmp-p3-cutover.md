@@ -56,7 +56,7 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 - 完了条件: demo ID で署名込みバンドルが通り、`codesign` 検証緑（開発シェルでは
   ad-hoc オーバーライドで機構検証、正式署名自体は次段の GUI セッション実測）
 
-### P3-S3 TCC 継承の実機確認（**要ユーザー・1 回だけ許可が動く可能性あり**）🚧 1 個目の陷阱是正済
+### P3-S3 TCC 継承の実機確認（**要ユーザー・1 回だけ許可が動く可能性あり**）**✅ 完了 2026-12-27**
 
 - 本番 ID + 正式署名の K/N .app を**手動起動**（LaunchAgent はまだ切り替えない）。
   Swift 版 KonpeTools は終了させた状態で
@@ -167,3 +167,12 @@ gui-selftest に `uimodsSelfTest` 項目として組み込み（**20 項目**・
 - **GUI セッション実測完了（2026-12-27）**: 正式署名成功（`Identifier=app.konpeto.konpetools`
   `TeamIdentifier=5VYPKFVQYU` flags=runtime・zip は退避名 `-kn` で出力）。初走りで
   bash 3.2+ja locale と鍵ラベルの 2 陷阱を踏んで是正（`kb-signing-tcc` §5 §6）
+
+### S3 完了（2026-12-27・ユーザー実機確認 OK）✅ — **TCC 継承: 再許可なしでそのまま有効**
+
+- 本番 ID + 正式署名の K/N 版（dist/）を手動起動して実機 1 周: **⌥⌘V 履歴窓・選択→自動 ⌘V
+  貼り出し・タイルショートカット・設定値の表示（Swift 版からの plist 引き継ぎ）すべて OK**
+  = bundle ID + team 不変ならバイナリ差し替え（Swift→K/N）でもアクセシビリティ許可が
+  **維持される**ことが実証された（P3 の最大の賭け所だった項目）
+- 発覚した陷阱 1 件を是正済み: `NSUserDefaults(suiteName:)` が自己 bundle ID で nil に
+  → `konpePreferences()` 共通口 + 回帰 `prefsRoundTrip`（`kb-kotlin-native-appkit` §7・`8603093`）
