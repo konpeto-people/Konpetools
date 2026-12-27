@@ -170,12 +170,23 @@ object BindHotKeys {
      */
     @OptIn(ExperimentalForeignApi::class)
     fun suspendAll() {
-        if (suspended) return
+        // 実機不良調査（2026-12-27 録音退避不発）: 発火の可否を実機 log で追えるように
+        // 退避の実働数を常時ログする（失敗は FAIL 行で Unregister の OSStatus まで出す）。
+        var unregistered = 0
+        if (suspended) {
+            println("konpe-bind: suspendAll skipped（既に退避中）entries=${entries.size}")
+            return
+        }
         suspended = true
         for (e in entries.values) {
-            e.ref?.let { platform.carbon.UnregisterEventHotKey(it) }
+            e.ref?.let {
+                val st = platform.carbon.UnregisterEventHotKey(it)
+                if (st != 0) println("konpe-bind: FAIL suspendAll id=${e.id} UnregisterEventHotKey=$st")
+                unregistered++
+            }
             e.ref = null
         }
+        println("konpe-bind: suspendAll unregister=$unregistered/${entries.size}")
     }
 
     /** 退避から復帰。再登録に失敗した id を返す（他所に取られた分・衝突表示用）。 */
@@ -193,8 +204,12 @@ object BindHotKeys {
             }
         }
         suspended = false
+        println("konpe-bind: resumeAll failed=${failedNow.size}（再登録失敗 id: ${failedNow.joinToString(",")}）")
         return failedNow
     }
+
+    /// 退避中かどうか（`--gui-selftest` の結線検査用読み取り口。状態は変えない）。
+    fun isSuspended(): Boolean = suspended
 
     // ---- 内部 ----
 

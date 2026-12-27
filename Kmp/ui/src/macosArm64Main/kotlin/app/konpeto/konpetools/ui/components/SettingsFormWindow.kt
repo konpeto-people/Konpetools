@@ -991,6 +991,36 @@ class SettingsFormWindow(
             "新ラッパ=${fresh != null && freshIsTrap} 新ラッパ適用=$appliedFresh($afterFresh) pass=$pass"
     }
 
+    /// `--gui-selftest` 検査（実機不良②調査・2026-12-27）: 件数欄へ 5000 を入れて
+    /// **実 AppKit の Enter と同形の `sendAction` 経路**（target-action ラッパが Enter で
+    /// 黙って死んでいないか）を叩き、clamp 確定がフィールドへ戻るか検証する。
+    /// 戻り値は確定後の欄表示（期待 "2000"）。検査後は refreshFromTarget で実設定へ復元。
+    fun selfTestCountEnter(): String {
+        val field = countField ?: return ""
+        field.stringValue = "5000"
+        val a = field.action
+        val t = field.target
+        if (a != null && t != null) field.sendAction(a, t)
+        val shown = field.stringValue
+        refreshFromTarget() // 検査の書き込みを残さない
+        return shown
+    }
+
+    /// `--gui-selftest` 検査（実機不良①調査・2026-12-27）: 録音ボタンを
+    /// **実クリックと同形の `sendAction` 経路**で発火させ、録音状態機械が動くか
+    /// （= `beginRecording` → `KeyRecorder.start()` → backoff の suspendAll まで到達）を
+    /// 返す。退避の実体は bind facade なので、状態確認は呼び出し側（shell）の責務
+    /// （ui は bind を import しない・D-7 境界）。呼び出し側は必ず
+    /// `KeyRecorder.cancelActiveRecording()` で後始末すること（monitor 張りっぱなし防止）。
+    fun selfTestRecorderClick(): Boolean {
+        val btn = recButton ?: return false
+        val a = btn.action
+        val t = btn.target
+        if (a == null || t == null) return false
+        btn.sendAction(a, t)
+        return recorder?.isRecording == true
+    }
+
     /// 件数フィールド Enter / フォーカスアウト（clamp 結果をフィールドと stepper へ戻す）。
     private fun onCountFieldChanged(sender: Any?) {
         val raw = countField?.integerValue ?: return

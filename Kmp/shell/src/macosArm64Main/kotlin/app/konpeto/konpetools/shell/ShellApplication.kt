@@ -25,6 +25,7 @@ import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
 import app.konpeto.konpetools.shell.uimods.SettingsModule
 import app.konpeto.konpetools.ui.components.BatteryIcon
 import app.konpeto.konpetools.ui.components.HistoryPanel
+import app.konpeto.konpetools.ui.components.KeyRecorder
 import app.konpeto.konpetools.ui.components.MenuController
 import app.konpeto.konpetools.ui.components.MenuDivider
 import app.konpeto.konpetools.ui.components.MenuEntry
@@ -673,6 +674,20 @@ class ShellApplication(
         val sv = settingsWindow.isVisible()
         settingsWindow.toggle()
         check("settingsOpenClose", sv && !settingsWindow.isVisible())
+        // 実機不良調査（2026-12-27）①録音退避: 結線の各段を実アプリの窓で sendAction 実経路
+        // ごと検証する — SettingsModule 構築で backoff 登録済み → 録音ボタン発火 → 録音状態
+        // → facade suspend（Carbon 全解除）→ cancel で resume（全数再登録）。
+        check("backoffWired", KeyRecorder.backoff != null, "backoff=${KeyRecorder.backoff != null}")
+        val recording = settingsWindow.selfTestRecorderClick()
+        val suspended = recording && BindHotKeys.isSuspended()
+        KeyRecorder.cancelActiveRecording()
+        check(
+            "recorderBackoff", suspended && !BindHotKeys.isSuspended() && BindHotKeys.registeredCount == 8,
+            "recording=$recording suspended=$suspended after=${BindHotKeys.statusSummary()}",
+        )
+        // 実機不良調査②件数 Enter: sendAction（実 Enter 同形）で clamp 確定が欄へ戻るか
+        val entered = settingsWindow.selfTestCountEnter()
+        check("countEnterClamp", entered == "2000", "欄表示=$entered（期待 2000）")
         check("clipboardRunning", clipboard.isRunning, "store=${clipboard.rowSource.rowCount()}件 file=${clipboardStoreFileNote()}")
         historyPanel.toggle()
         val hv = historyPanel.isVisible()
