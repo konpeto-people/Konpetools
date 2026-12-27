@@ -43,27 +43,41 @@ object KonpeAutostart {
     }
 
     /**
-     * ON/OFF を実体化する。返り値はユーザー向け結果文言（null = 成功相当）。
-     * 設定窓の即時反映（OK ボタン無し）から呼ばれることを想定。
+     * 実体化の結果（K23-3・null=成功の反 Kotlin 節をやめ、意図を型にする）。
+     * [Failed.message] は**ユーザー向け文言**（設定窓/ログにそのまま出せる）。
      */
-    fun apply(enabled: Boolean): String? {
-        val label = currentLabel() ?: return "この起動では利用できません（.app にして起動してください）"
+    sealed interface ApplyResult {
+        /** 実体化完了（ON: bootstrap 済み / OFF: bootout+削除済み）。 */
+        data object Success : ApplyResult
+
+        /** 適用失敗（理由文言付き）。 */
+        data class Failed(val message: String) : ApplyResult
+    }
+
+    /**
+     * ON/OFF を実体化する。設定窓の即時反映（OK ボタン無し）から呼ばれることを想定。
+     */
+    fun apply(enabled: Boolean): ApplyResult {
+        val label = currentLabel()
+            ?: return ApplyResult.Failed("この起動では利用できません（.app にして起動してください）")
         val allowProd = allowProduction()
         if (enabled) {
             val exe = NSBundle.mainBundle.executablePath
-                ?: return "実行ファイルのパスを取得できませんでした"
+                ?: return ApplyResult.Failed("実行ファイルのパスを取得できませんでした")
             val spec = LaunchAgentSpec(label = label, programArguments = listOf(exe))
             val res = BindLaunchAgent.install(spec, dryRun = false, allowProduction = allowProd)
-            if (!res.ok) return res.problems.joinToString(" / ")
+            if (!res.ok) return ApplyResult.Failed(res.problems.joinToString(" / "))
             // 再インストールに備え既存登録は先に外す（Swift と同じ・失敗無視）
             runLaunchctl(BindLaunchAgent.launchctlBootoutArgs(label))
             val out = runLaunchctl(BindLaunchAgent.launchctlBootstrapArgs(res.plistPath))
-            if (out.first != 0) return "launchctl bootstrap 失敗 (status ${out.first}): ${out.second}"
-            return null
+            if (out.first != 0) {
+                return ApplyResult.Failed("launchctl bootstrap 失敗 (status ${out.first}): ${out.second}")
+            }
+            return ApplyResult.Success
         }
         runLaunchctl(BindLaunchAgent.launchctlBootoutArgs(label))
         val res = BindLaunchAgent.uninstall(label, dryRun = false, allowProduction = allowProd)
-        return if (res.ok) null else res.problems.joinToString(" / ")
+        return if (res.ok) ApplyResult.Success else ApplyResult.Failed(res.problems.joinToString(" / "))
     }
 
     /**

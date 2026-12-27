@@ -162,8 +162,9 @@ class ShellApplication(
             }
             set(value) {
                 settingsModule.autostartEnabled = value // 意図フラグは先に保存（Swift と同じ）
-                val msg = KonpeAutostart.apply(value)
-                println("$TAG autostart apply enabled=$value -> ${msg ?: "ok"}（label=${KonpeAutostart.currentState().label ?: "-"}）")
+                val result = KonpeAutostart.apply(value)
+                val note = if (result is KonpeAutostart.ApplyResult.Failed) result.message else "ok"
+                println("$TAG autostart apply enabled=$value -> $note（label=${KonpeAutostart.currentState().label ?: "-"}）")
                 fflush(null)
             }
     }
