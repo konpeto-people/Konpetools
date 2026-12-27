@@ -39,14 +39,35 @@ APP="$DIST_DIR/$APP_NAME.app"
 
 # --- 0a) release モードは署名 identity を先に確認（見つからないなら**本番 ID の無署名
 # バンドルをディスクに残さず**早期停止。LaunchServices/TCC 解決の汚染防止）---
+# 実測教訓（2026-12-27・GUI ターミナル初走）: 鍵のラベルは
+# `Apple Development: <AppleIDメール> (<個人ID>)` で **team ID はラベルに入らない**
+# （team は証明書の OU 欄。Xcode の Automatic 署名はそこで照合している）。
+# therefore ラベルからは "Apple Development" だけ照会し、team 正しさは
+# 署名後の `codesign -dv` TeamIdentifier アサートで保証する。
+# 複数あるとき/別種鍵は KN_SIGN_IDENTITY=... で明示上書きできる。
 IDENTITY=""
 if [ "$MODE" = "release" ]; then
-  IDENTITY="$(security find-identity -p codesigning -v 2>/dev/null \
-    | grep -E '"Apple Development: .*\('"$TEAM_ID"'\)"' | head -1 \
-    | sed -E 's/^.*[0-9A-F]{40} (.*)$/\1/' || true)"
+  if [ -n "${KN_SIGN_IDENTITY:-}" ]; then
+    IDENTITY="$KN_SIGN_IDENTITY"
+  else
+    IDENTITY="$(security find-identity -p codesigning -v 2>/dev/null \
+      | grep '"Apple Development:' | head -1 \
+      | sed -E 's/^.*[0-9A-F]{40} "(.*)"$/\1/' || true)"
+  fi
   if [ -z "$IDENTITY" ]; then
-    echo "FAIL: 署名 identity が見つからない（開発シェルでは login 鍵束が見えない想定・kb-signing-tcc）。" >&2
-    echo "      まず 'bash scripts/kn-release.sh --check'（検査専用 ID で組立検証）→ 正式署名は GUI セッションで" >&2
+    echo "FAIL: codesigning 用 identity が見つからない（開発シェルでは login 鍵束が見えない想定・kb-signing-tcc）。" >&2
+    # 鍵束が見えていて「証明書はあるのに identity に出ない」= 秘密鍵切れ/失効の可能性。
+    # 証明書ラベルはパス明示 find-certificate でも見えるので切り分けヒントを出す
+    CERTS="$(security find-certificate -a -c 'Apple Development' ~/Library/Keychains/login.keychain-db 2>/dev/null \
+      | grep '"labl"' | sed 's/.*=//' || true)"
+    if [ -n "$CERTS" ]; then
+      echo "      証明書ラベルは見えるのに identity に出ない = 秘密鍵が見えない/失効の確認が必要:" >&2
+      echo "$CERTS" | sed 's/^/        /' >&2
+      echo "      （'security find-identity -p codesigning' で -v 無しも試す。鍵自体は Xcode 再発行 or .p12 インポート）" >&2
+    else
+      echo "      login 鍵束自体が見えていない可能性（このスクリプトを GUI ターミナルで実行中か確認）" >&2
+    fi
+    echo "      鍵ラベルの team 表記に依存したくないとき: KN_SIGN_IDENTITY=\"Apple Development: …\" bash scripts/kn-release.sh" >&2
     exit 1
   fi
 fi
@@ -58,7 +79,7 @@ if [ -z "$VER" ]; then
   echo "FAIL: pbxproj から MARKETING_VERSION を読めない" >&2
   exit 1
 fi
-echo "-- version=$VER（pbxproj MARKETING_VERSION）"
+echo "-- version=${VER}（pbxproj MARKETING_VERSION）"
 
 # --- 1) kexe（Release を**必ず再リンク**・教訓: kn-bundle-shell は Debug kexe を積む）---
 ( cd "$KMP_DIR" && ./gradlew ":shell:linkKonpeShellReleaseExecutableMacosArm64" --no-daemon -q )
@@ -105,11 +126,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
-echo "-- bundled: $APP（CFBundleShortVersionString=$VER）"
+echo "-- bundled: ${APP}（CFBundleShortVersionString=${VER}）"
 
 # --- 3) 署名（identity は 0a で解決済み。check モードでは署名しない）---
 if [ "$MODE" = "check" ]; then
-  echo "OK(--check): バンドル組立まで成功（検査専用 ID $BUNDLE_ID・署名・zip は未実施）"
+  echo "OK(--check): バンドル組立まで成功（検査専用 ID ${BUNDLE_ID}・署名・zip は未実施）"
   echo "   正式署名: bash scripts/kn-release.sh   # GUI セッション（Terminal.app）・zip まで"
   exit 0
 fi
@@ -129,7 +150,7 @@ ZIP="$DIST_DIR/$APP_NAME-$VER-Release.zip"
 if [ -e "$ZIP" ]; then
   # Swift 産の過去 zip を上書きしない（S5 の人運用で正式差し替えするまで退避名で出す）
   ZIP="$DIST_DIR/$APP_NAME-$VER-Release-kn.zip"
-  echo "-- 同名 zip が既存のため退避名: $ZIP（正式な差し替えは S5 の手順で）"
+  echo "-- 同名 zip が既存のため退避名: ${ZIP}（正式な差し替えは S5 の手順で）"
 fi
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "OK: $ZIP"
