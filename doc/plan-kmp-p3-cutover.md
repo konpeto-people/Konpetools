@@ -113,10 +113,13 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
   README も同旨更新（状態=P3 cutover 済み・TCC 継承・ビルド=K/N 産）
 - 完了条件: 次リリース 1 本が「K/N 産 zip で」手順どおり出せる
 
-### P3-S6 ロールバックと観測ウィンドウ
+### P3-S6 ロールバックと観測ウィンドウ 🚧 観測稼働中（〜2027-01-03 頃）
 
 - ロールバック手順を md 化して実測: Swift 版 plist 復元 → `launchctl` 再読込 →
   Swift .app 起動（設定・履歴は同一 plist/同一 store なのでどちらの版でも読める）
+- **手順 md 化完了・実測免除（ユーザー裁定 2026-12-27）**: `doc/runbook-kn-rollback.md`
+  （.prev 復元 → bootout/bootstrap → 確認項目 → 実体消失時の再ビルド経路 → 前方復旧=
+  設定窓 OFF→ON）。**実行はしない**。未実行経路である旨と TCC 逆方向未実測の注記を明記
 - 1 週間ほど demo/Swift 併走なしで本番常駐を観測（クラッシュ・メモリ・ホットキー）。
   measure-load の gate（Footprint ≤35MB・CPU idle ≤0.2%）を本番ビルドでも再実測
 - **本番ビルド gate 再実測（2026-12-27・司会）**: 同一セッション・同一条件（Release 署名・
