@@ -115,6 +115,14 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
   K/N は CPU が正の半分・RSS も下回り、footprint のみ +2MB（ゲート余裕は十分）。
   単発 1 回・アイドルのみの比較。クリップボード流入負荷（`--copy`）は pbcopy が開発シェル
   から GUI ペースボードへ届かないため未測（GUI ターミナル実行が必要・kb-residency）
+- **`--copy` 流入負荷ラウンド追測（2026-12-27・GUI ターミナル・スワップ込み 1 本脚本）**:
+  0.6s 間隔 pbcopy 流入下で **K/N = cpu_avg 0.61%（max 0.97）・footprint 24MB・RSS avg
+  75.0MB** / **Swift = cpu_avg 0.61%（max 2.89）・footprint 13MB・RSS avg 69.3MB**。
+  CPU avg は並び、**max は K/N が 1/3（Swift はスパイク 2.89%）**。メモリは対照的:
+  Swift は流入でも footprint 横ばい（13MB）、K/N は稼働で 15→24MB へ膨らむ
+  （JSON 記録の作業セット + GC ヒープ保持か）。いずれも gate（≤35MB/≤0.2% アイドル）緑。
+  **K/N の「流入時に +9MB 膨らむ」性質は S6 の 1 週間観測で追跡する項目に明記**
+  （長時間で頭打ちか増続かの確認）
 - 完了条件: 観測期間にクラッシュ 0・gate 緑 → **P3 クローズ = M22 クローズ**
 
 ## 完了条件（全体）
