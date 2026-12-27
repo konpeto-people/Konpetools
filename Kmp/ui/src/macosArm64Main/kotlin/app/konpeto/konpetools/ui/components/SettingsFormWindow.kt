@@ -1001,9 +1001,11 @@ class SettingsFormWindow(
         val a = field.action
         val t = field.target
         if (a != null && t != null) field.sendAction(a, t)
+        // 確定フィードバック（D-37・正超越）: 状態行の確定文言も同じ発火で出るはず
+        val status = statusLabel?.stringValue ?: ""
         val shown = field.stringValue
         refreshFromTarget() // 検査の書き込みを残さない
-        return shown
+        return "$shown|$status"
     }
 
     /// `--gui-selftest` 検査（実機不良①調査・2026-12-27）: 録音ボタンを
@@ -1027,6 +1029,10 @@ class SettingsFormWindow(
         val value = target.clampCount(raw)
         target.maxHistoryCount = value
         refreshFromTarget()
+        // 正超越の意図的改善（D-37・ユーザー実機要求 2026-12-27）: 正（Swift）は件数確定時
+        // 欄の正規化のみで状態行を出さないが、「確定した旨」を状態行に出す。
+        // 文案は既存状態行（「ポート N：…」等）の文体に合わせた。
+        statusLabel?.stringValue = "履歴の件数上限を ${value} 件にしました"
     }
 
     /// stepper 上下。selector: `konpeSettingsStepperChanged…`

@@ -685,9 +685,13 @@ class ShellApplication(
             "recorderBackoff", suspended && !BindHotKeys.isSuspended() && BindHotKeys.registeredCount == 8,
             "recording=$recording suspended=$suspended after=${BindHotKeys.statusSummary()}",
         )
-        // 実機不良調査②件数 Enter: sendAction（実 Enter 同形）で clamp 確定が欄へ戻るか
+        // 実機不良調査②件数 Enter: sendAction（実 Enter 同形）で clamp 確定が欄へ戻るか +
+        // 確定文言が状態行へ出るか（D-37・正超越の改善。期待 "2000|履歴の件数上限を 2000 件にしました"）
         val entered = settingsWindow.selfTestCountEnter()
-        check("countEnterClamp", entered == "2000", "欄表示=$entered（期待 2000）")
+        check(
+            "countEnterClamp", entered == "2000|履歴の件数上限を 2000 件にしました",
+            "結果=$entered（期待 2000|確定文言）",
+        )
         check("clipboardRunning", clipboard.isRunning, "store=${clipboard.rowSource.rowCount()}件 file=${clipboardStoreFileNote()}")
         historyPanel.toggle()
         val hv = historyPanel.isVisible()
