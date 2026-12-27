@@ -161,6 +161,6 @@ gui-selftest に `uimodsSelfTest` 項目として組み込み（**20 項目**・
   `app.konpeto.konpetools.check` / `KonpeToolsCheck.app` で組む（本番 ID の無署名バンドルを
   ディスクに残さず LaunchServices/TCC 解決を汚さない）②release モードは署名 identity を
   **組立前に**確認して開発シェルでは即停止（実測: 本番 ID 残骸 0）③同名 zip が有れば
-  停止（dist/ の Swift 産過去 zip を壊さない）
+  退避名 `-kn` 付きで出す（dist/ の Swift 産過去 zip を壊さない・正式差し替えは S5 の人運用）
 - 注意（S5 で扱う）: `dist/KonpeTools-0.7.0-Release.zip`（Swift 産）が既に存在。
   K/N 産 zip は新バージョン（PR merge で bump）で上げる

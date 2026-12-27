@@ -127,10 +127,9 @@ echo "$INFO" | grep -q "Identifier=app.konpeto.konpetools.shell.demo" && { echo 
 # --- 5) 配布 zip（ditto — zip/Finder 圧縮は署名・メタデータを壊す・build.sh と同じ作法）---
 ZIP="$DIST_DIR/$APP_NAME-$VER-Release.zip"
 if [ -e "$ZIP" ]; then
-  echo "FAIL: $ZIP が既に有る（Swift 産の同名 zip を壊さないこと）。" >&2
-  echo "      新バージョンでリリースする（PR merge で MARKETING_VERSION bump 後）か、" >&2
-  echo "      S5 の「人が zip を差し替える」運用でやる場合は手元でリネームして退避してから再実行" >&2
-  exit 1
+  # Swift 産の過去 zip を上書きしない（S5 の人運用で正式差し替えするまで退避名で出す）
+  ZIP="$DIST_DIR/$APP_NAME-$VER-Release-kn.zip"
+  echo "-- 同名 zip が既存のため退避名: $ZIP（正式な差し替えは S5 の手順で）"
 fi
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "OK: $ZIP"
