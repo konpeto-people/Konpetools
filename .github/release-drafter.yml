@@ -77,5 +77,5 @@ template: |
 
   ---
   このドラフトは main へのマージごとに自動更新されます（Publish するまでバージョンは動き続ける）。
-  Publish 後は GUI ターミナルで `./scripts/build.sh Release` → `gh release upload v<版数> dist/KonpeTools-<版数>-Release.zip --clobber`
+  Publish 後は GUI ターミナルで `bash scripts/kn-release.sh`（K/N 産）→ `gh release upload v<版数> dist/KonpeTools-<版数>-Release.zip --clobber`
   で配布 zip を添付する（署名ビルドはローカルのみ・D-14）。

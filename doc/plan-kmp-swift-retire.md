@@ -59,6 +59,23 @@
 - AGENTS/README/runbook に退役後の運用が正しい（build.sh 参照が残っていない）
 - **✅ はユーザーの実機/PR 数字確認を受けてから**
 
+## 実行記録（2026-12-27・司会）
+
+- 削除実行: `git rm -r Sources Core scripts/build.sh`（Swift 47 ファイル 9,016 行 + build.sh）
+- 文言追随: release.yml / release-drafter.yml の guidance を `kn-release.sh` へ、
+  measure-load.sh usage、check-start.ts コメント
+- AGENTS.md（配置表 Kmp 化・退役注記・ビルド/テストから xcodebuild/swift test 削除・
+  Updater 裁定①を「チェックまで/適用は人運用」へ更新・設計規則を Kmp モジュール表現へ）・
+  README（構成/状態/リリース）更新
+- runbook: 「git タグ v0.7.0 再建」を主経路に昇格（`git worktree add … v0.7.0` から
+  `./scripts/build.sh Release`。タグに脚本ごと存在すること確認済）
+- **ゲート全緑**: core **246/0**・gui-selftest **21**・clip-selftest **2**・check-api **180/0**・
+  `kn-release.sh --check` 緑（pbxproj 版数アンカー + Resources/Info.plist 生存実証）・
+  serve-drift OK。`.swift` 残存は検査台 `check-qr-decode.swift` 1 個のみ（設計どおり）
+- 本番（dist/ K/N・LaunchAgent・TCC）には本変更は触れない。観測ウィンドウ継続
+
+**ステータス: 実行完了・✅ はユーザー確認（PR 数字・実機は無変更のはず）待ち**
+
 ## リスク
 
 | リスク | 緩和 |

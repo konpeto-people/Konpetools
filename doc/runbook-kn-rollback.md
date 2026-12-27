@@ -1,12 +1,15 @@
 # ロールバック runbook: K/N 本番 → Swift 正（P3-S6）
 
-**状態（2026-12-27 基準）**: 本番常駐は K/N 産。
+**状態（2026-12-27 更新）**: 本番常駐は K/N 産。**リポジトリから Swift ソースは退役済み**
+（`doc/plan-kmp-swift-retire.md`）で、再建は git タグ `v0.7.0` から行う。本機には運良く
+実体が残っている:
 
 - LaunchAgent: `~/Library/LaunchAgents/app.konpeto.konpetools.plist` →
   `/Users/konpeto/github/konpetools/dist/KonpeTools.app/Contents/MacOS/KonpeTools`
 - 旧 Swift 版 plist: 同ディレクトリの **`app.konpeto.konpetools.plist.prev`**（S4 切替時に
   facade が自動退避。ProgramArguments は `build/Build/Products/Release/KonpeTools.app/...`）
-- Swift .app 実体: `build/Build/Products/Release/KonpeTools.app`（正式署名・同 bundle ID/team）
+- Swift .app 実体（本機のみ）: `build/Build/Products/Release/KonpeTools.app`（正式署名・
+  同 bundle ID/team）
 - 設定・履歴は**同一 plist / 同一 store** にあるため版をまたいでそのまま読める
   （引き継ぎ作業は不要・S1/S3 で実証済み）
 
@@ -38,14 +41,21 @@ pgrep -xl KonpeTools
 **確認項目**: メニューバーに出る / ⌥⌘V で履歴窓（中身は之前的そのまま）/ タイルショートカット
 / 設定値が Swift 版時代どおり。剥がれていたら TCC 再許可（システム設定 > プライバシーとセキュリティ > アクセシビリティ）。
 
-### Swift .app 実体が無いとき（別機械・build/ を消した）
+### Swift .app 実体が無いとき（別機械・本機の build/ を消した）— **主経路: git タグ再建**
 
-GUI ターミナルで正を再ビルドしてから上記 1)〜3):
+Swift ソースは退役したので、正式署名付き Swift 版の再生成はタグ `v0.7.0`（退役前の最終
+状態・`scripts/build.sh` もタグ側に存在）から行う。**GUI ターミナル**で:
 
 ```bash
-cd ~/github/konpetools && git checkout main && git pull
-./scripts/build.sh Release   # 正式署名（GUI セッション必須・kb-signing-tcc）
+cd ~/github/konpetools
+git worktree add ../konpetools-v070 v0.7.0   # タグから退役前ツリーを展開
+cd ../konpetools-v070 && ./scripts/build.sh Release
+# → build/Build/Products/Release/KonpeTools.app（同 ID/team なので TCC は維持される見込み）
 ```
+
+このパスを LaunchAgent の ProgramArguments に設定して（上記 1)〜3)、plist のパスを実態に
+合わせる）、`launchctl bootstrap` で反映。plist.prev が無い機械では新規 plist を書く
+（Label=`app.konpeto.konpetools`・RunAtLoad=true・KeepAlive なし・D-12）。
 
 ## 前方復旧（Swift → K/N に戻す）
 

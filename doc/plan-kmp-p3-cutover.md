@@ -94,8 +94,10 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 - 退役: Swift 版 KonpeTools は常駐を解く（S4 で plist は上書き済み）。
   `.app` 実体と Swift ソースは**正としてリポジトリ/リポジトリ外アーカイブに保持**
 - **実施記録（2026-12-27）**: 常駐解隊は S4 で実現済み（label=dist/ K/N・Swift plist は
-  `.prev` 退避）。Swift ソースは読み取り専用の正として不変。`build/Release/KonpeTools.app`
-  実体はロールバック比較用として保持（**LaunchAgent を build/ へ戻さない**約束を AGENTS 明記）
+  `.prev` 退避）。~~Swift ソースは読み取り専用の正として不変~~ →**後続で退役実施**
+  （`doc/plan-kmp-swift-retire.md`・2026-12-27: Sources//Core//build.sh 削除、履歴はタグ
+  `v0.7.0` に保持）。`build/Release/KonpeTools.app` 実体はロールバック比較用として保持
+  （**LaunchAgent を build/ へ戻さない**約束を AGENTS 明記）
 - Updater 続投案（既定）: Swift Updater は Swift バイナリの中に生き続けるため、
   K/N 版が自己更新するには「次 zip を K/N 産に差し替える」運用になる。
   **裁定ポイント**: ①当面は Releases 画面から人が zip を差し替える手運用（Updater は

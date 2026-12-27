@@ -4,8 +4,8 @@
 #
 # **GitHub Release でビルドはしない**（正式署名は login 鍵束が要るため Actions で
 # ビルドできない — doc/kb-signing-tcc.md / doc/DESIGN.md D-14）。
-# Publish 後に人がローカルで `./scripts/build.sh Release` → `gh release upload` で
-# 配布 zip を添付する。手順: AGENTS.md「リリース」
+# Publish 後に人がローカルで `bash scripts/kn-release.sh`（K/N 産・GUI セッション）→
+# `gh release upload` で配布 zip を添付する。手順: AGENTS.md「リリース」
 name: Release
 
 on:
