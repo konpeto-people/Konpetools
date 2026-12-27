@@ -44,7 +44,7 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
   selftest に追加（golden キー表）。不一致はここで K/N 側を是正
 - 完了条件: 検査緑 + 不一致 0 件（不一致が出たら是正コミットを挟む）
 
-### P3-S2 本番 bundling / 正式署名スクリプト（`scripts/kn-release.sh` 新設）🚧 機構検証緑
+### P3-S2 本番 bundling / 正式署名スクリプト（`scripts/kn-release.sh` 新設）**✅ 完了 2026-12-27**
 
 - `kn-bundle-shell.sh` を本番版に拡張したリリーススクリプト:
   bundle ID `app.konpeto.konpetools` / `MARKETING_VERSION` 由来の版数 /
@@ -56,7 +56,7 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 - 完了条件: demo ID で署名込みバンドルが通り、`codesign` 検証緑（開発シェルでは
   ad-hoc オーバーライドで機構検証、正式署名自体は次段の GUI セッション実測）
 
-### P3-S3 TCC 継承の実機確認（**要ユーザー・1 回だけ許可が動く可能性あり**）
+### P3-S3 TCC 継承の実機確認（**要ユーザー・1 回だけ許可が動く可能性あり**）🚧 1 個目の陷阱是正済
 
 - 本番 ID + 正式署名の K/N .app を**手動起動**（LaunchAgent はまだ切り替えない）。
   Swift 版 KonpeTools は終了させた状態で
@@ -164,3 +164,6 @@ gui-selftest に `uimodsSelfTest` 項目として組み込み（**20 項目**・
   退避名 `-kn` 付きで出す（dist/ の Swift 産過去 zip を壊さない・正式差し替えは S5 の人運用）
 - 注意（S5 で扱う）: `dist/KonpeTools-0.7.0-Release.zip`（Swift 産）が既に存在。
   K/N 産 zip は新バージョン（PR merge で bump）で上げる
+- **GUI セッション実測完了（2026-12-27）**: 正式署名成功（`Identifier=app.konpeto.konpetools`
+  `TeamIdentifier=5VYPKFVQYU` flags=runtime・zip は退避名 `-kn` で出力）。初走りで
+  bash 3.2+ja locale と鍵ラベルの 2 陷阱を踏んで是正（`kb-signing-tcc` §5 §6）

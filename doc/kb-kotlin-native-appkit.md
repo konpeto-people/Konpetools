@@ -97,3 +97,21 @@ Kmp で AppKit（ステータスメニュー・窓・TableView 等）を書く�
 - **一般則**: 「ObjC オブジェクトの同一性比較を K/N で書かないといけない場面」は
   全て `==`。`===` が意味を持つのは **Kotlin 側で定義したクラス**（KotlinObjCClass）の
   インスタンスだけ（こちらは関連付けで同一性が保たれる）
+
+## 7. `NSUserDefaults(suiteName:)` は自分の bundle ID を渡すと nil（2026-12-27 実機陷阱・P3-S3）
+
+- 「Swift 版の本番 plist（`app.konpeto.konpetools`）を demo ID から読む」ために
+  `NSUserDefaults(suiteName = "app.konpeto.konpetools")` を使っていたが、
+  **同じ bundle ID のアプリとして起動した瞬間にこの constructor は nil を返す**
+  （Apple の実行時警告 "Using your own bundle identifier as an NSUserDefaults suite
+  name does not make sense and will not work"）。K/N では nil が non-null 型に流れ込み
+  **起動直後に NullPointerException で abort**（demo 稼働では絶対に出ず、
+  本番 ID の正式署名ビルドを初めて起動した S3 で発覚。`Uncaught Kotlin exception` と
+  `DiagnosticReports/*.ips` の `ShellApplication#<init>` スタックが手がかり）
+- **対策**（`konpePreferences()` 共通口・shell/uimods/PreferencesStore.kt）:
+  `NSBundle.mainBundle.bundleIdentifier == suite 名` なら `NSUserDefaults.standardUserDefaults`
+  （bundle ID アプリの standard はまさに同一 plist `~/Library/Preferences/app.konpeto.konpetools.plist`）、
+  それ以外は suite 解決（demo ID・kexe 直実行の従来経路）。funnel 証跡も同じ解決口へ寄せる
+- **教訓**: 「他所の plist を suiteName で読む」設計は**その plist の持ち主として起動したとき
+  の分岐を必ず書く**。gui-selftest の `prefsRoundTrip`（実ストア往復・稼働 bundle ID を詳細出力）
+  がどちらの経路でも暴れる

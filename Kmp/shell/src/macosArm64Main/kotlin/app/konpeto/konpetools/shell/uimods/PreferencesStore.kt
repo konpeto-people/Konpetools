@@ -17,8 +17,23 @@ import platform.Foundation.NSUserDefaults
 /// （契約は core 側ドキュメント準守）。整数は NSNumber 経由の 64bit で保持する
 /// （`setInteger:` は 32bit なので通さない）。
 class PreferencesKeyValueStore(
-    private val defaults: NSUserDefaults = NSUserDefaults(suiteName = SUITE_NAME),
+    private val defaults: NSUserDefaults = konpePreferences(),
 ) : KeyValueStore {
+
+    /// 稼働 bundle ID に応じて本番設定 plist へ届く NSUserDefaults を解決する（P3-S3 実測の陷阱）。
+    ///
+    /// `NSUserDefaults(suiteName:)` は **自分の bundle ID を suiteName に渡すと nil を返す**
+    /// （Apple が "Using your own bundle identifier as an NSUserDefaults suite name does not
+    /// make sense and will not work" と明示警告）。demo ID（`…shell.demo`）稼働時は「他所の ID」
+    /// なので通るが、本番 ID 稼働時は suite == 自分自身で nil → 起動直後に NullPointerException
+    /// （S3 実測: dist/ 本番署名ビルドが起動即クラッシュ）。
+    /// よって **稼働 bundle ID が suite 名と同じなら standard を直接使う**
+    /// （bundle ID アプリの standard はまさに同じ plist `~/Library/Preferences/app.konpeto.konpetools.plist`）。
+    /// kexe 直実行（bundle なし・own=null）は従来どおり suite 解決で同一 plist に届く。
+    companion object {
+        /// suite 名 = 本番 bundle ID（Swift 版 standard UserDefaults と同一 plist に一致）。
+        const val SUITE_NAME = "app.konpeto.konpetools"
+    }
 
     /// 64bit 整数。NSNumber でない値・欠損なら null。
     override fun integer(forKey: String): Long? =
@@ -64,10 +79,18 @@ class PreferencesKeyValueStore(
         defaults.removeObjectForKey(forKey)
         defaults.synchronize()
     }
+}
 
-    companion object {
-        /// suite 名 = 本番 bundle ID（Swift 版 standard UserDefaults と同一 plist に一致）。
-        const val SUITE_NAME = "app.konpeto.konpetools"
+/// 稼働 bundle ID に応じて本番設定 plist へ届く NSUserDefaults を解決する
+/// （`PreferencesKeyValueStore` の KDoc のとおり、**自分の bundle ID を suiteName に渡すと
+/// nil** になるため standard へ切り替える。P3-S3 実測の陷阱・2026-12-27）。
+/// funnel 証跡など「同一 plist を指す」すべての口で共通の解決口として使う。
+fun konpePreferences(): NSUserDefaults {
+    val own = platform.Foundation.NSBundle.mainBundle.bundleIdentifier
+    return if (own == PreferencesKeyValueStore.SUITE_NAME) {
+        NSUserDefaults.standardUserDefaults
+    } else {
+        NSUserDefaults(suiteName = PreferencesKeyValueStore.SUITE_NAME) ?: NSUserDefaults.standardUserDefaults
     }
 }
 

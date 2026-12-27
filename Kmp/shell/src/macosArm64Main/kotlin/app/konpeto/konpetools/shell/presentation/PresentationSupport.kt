@@ -129,14 +129,17 @@ object PresentationFunnelEvidence {
     /** 証跡キー（Swift と同名。`--lt-serve` と常駐が同じ plist を読む）。 */
     private const val KEY = "presentationFunnelAttempted"
 
-    /** 証跡の置き先。Swift 版 `UserDefaults.standard`（= bundle ID ドメイン）と同じ plist。 */
-    private const val SUITE = "app.konpeto.konpetools"
+    /** 証跡の置き先。Swift 版 `UserDefaults.standard`（= bundle ID ドメイン）と同じ plist。
+     *  解決口は `konpePreferences()` 共通（**自分の bundle ID を suiteName に渡すと nil** のため
+     *  本番 ID 稼働時は standard 経路に切り替わる・P3-S3 実測）。 */
+    private fun defaults(): NSUserDefaults =
+        app.konpeto.konpetools.shell.uimods.konpePreferences()
 
     /** funnel を開いた試みが閉じられずに残っているか（起動時 checkFunnelLeak の読み取り）。 */
-    fun leaked(): Boolean = NSUserDefaults(suiteName = SUITE).boolForKey(KEY)
+    fun leaked(): Boolean = defaults().boolForKey(KEY)
 
     /** 証跡を付ける/消す。消すのは**閉じた確認が取れたときだけ**（閉じ損ないで消すと取り残しが無監視になる）。 */
     fun mark(tried: Boolean) {
-        NSUserDefaults(suiteName = SUITE).setBool(tried, forKey = KEY)
+        defaults().setBool(tried, forKey = KEY)
     }
 }

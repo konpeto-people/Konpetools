@@ -675,6 +675,17 @@ class ShellApplication(
         val sv = settingsWindow.isVisible()
         settingsWindow.toggle()
         check("settingsOpenClose", sv && !settingsWindow.isVisible())
+        // P3-S3 陷阱回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
+        // （本番 ID 起動で起動直 NPE した実測・2026-12-27）。実ストアに自己テストキー
+        // 往復 — demo ID 稼働では suite 経路、本番稼働では standard 経路。どちらでも捕まえる
+        val prefsProbe = PreferencesKeyValueStore()
+        prefsProbe.setInteger(forKey = "selftest.prefsRoundTrip", value = 7L)
+        val prefsOk = prefsProbe.integer(forKey = "selftest.prefsRoundTrip") == 7L
+        prefsProbe.remove(forKey = "selftest.prefsRoundTrip")
+        check(
+            "prefsRoundTrip", prefsOk,
+            "bundle=${platform.Foundation.NSBundle.mainBundle.bundleIdentifier}（nil store ならここで落ちる）",
+        )
         // uimods selftest（MemoryKeyValueStore 基・実設定を汚さない）— 設定保存/clamp/
         // Carbon 換算/タイル上書き/P3-S1 金庫ピンまで一括。従来司会の手動口だったものを
         // gate に組み込み（ピンを発火させる口を持つ意味を持たせる）
