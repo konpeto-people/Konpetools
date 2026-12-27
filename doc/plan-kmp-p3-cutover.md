@@ -37,7 +37,7 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 
 ## 手順（P3-S1〜S6・この順。各段の緑を実測してから次へ）
 
-### P3-S1 設定キー全数突き合わせ検査（開発シェルで可・リスクなし）
+### P3-S1 設定キー全数突き合わせ検査（開発シェルで可・リスクなし）**✅ 完了 2026-12-27**
 
 - Swift `AppSettings`（`Core/` 含む）の全キー・型・既定値を表にし、
   K/N `SettingsModule`/`bind` facade の読み書きキーと照合する検査を core か shell の
@@ -123,3 +123,24 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 - iPad シェル（D-7 の境界が生きるための構造は P0〜P2 で作り済み・今回触らない）
 - funnel/serve の本番設定変更（drift 検査で無傷を継続確認するのみ）
 - GitHub Actions でのアプリビルド（正式署名が login 鍵束を要するため不変・kb-signing-tcc）
+
+## 実施記録
+
+### S1 完了（2026-12-27・自動検証）— 設定キー全数突合: 不一致 0 件
+
+正 Swift 側（`Core/Sources/KonpeToolsCore/AppSettings.swift` の `Key` enum・
+`"shortcut.\(id).\(field)"` フォーマット・`PresentationRuntime.swift:193`・
+`LaunchAgent.isInstalled`）と K/N 側を全数突合した。結果:
+
+| 領域 | 結果 |
+|---|---|
+| 素のキー 11 種（maxHistoryCount/pollInterval/shortcut×3/tilingDragRestore/debugLog/batteryMenuBar/presentation×3） | **一字一致**。core `SettingsKeyGoldenTests`（golden キー表検査・実書き込みでストアに届くキー名を固定）で常設化 |
+| per-id タイルキー `shortcut.<id>.keyCode\|modifiers\|display` | **形式一致**（tile id 集合も 12 行 bindings 写しで一致済）。golden 検査に含む |
+| funnel 証跡 `presentationFunnelAttempted` | 両側同キー（ソース grep 突合。`PresentationSupport.kt:130` ⇔ `PresentationRuntime.swift:193`） |
+| 履歴ストア/autosave 格納先 | 一致（`~/Library/Application Support/KonpeTools/history.json` / `lt/autosave.json`） |
+| `loginLaunchEnabled` | **K/N 専用キー**（正に無く衝突しない）。ただし正のチェック状態源は `LaunchAgent.isInstalled`（実体）で、K/N は意図フラグ読み — **S4 で状態を実態基準へ寄せる**（本番 plist 実体があるのに ON 表示が OFF になり得る差分） |
+
+検査の口の改善: `settingsModuleSelfTest()` がどこからも呼ばれていない司会手動口だったため、
+gui-selftest に `uimodsSelfTest` 項目として組み込み（**20 項目**・金庫ピン
+`SettingsModule.KEY_LOGIN_LAUNCH == "loginLaunchEnabled"` が gate で発火するようになった）。
+検証: core **246/0**（+3）・gui-selftest **20 項目**・clip 2・check-api **180/0**・drift OK。

@@ -14,6 +14,9 @@ class InMemoryKeyValueStore : KeyValueStore {
         values[key] = value
     }
 
+    /** 格納済みのキー集合（P3-S1 golden キー表検証用 — 正 Swift が書くキー名と突合する）。 */
+    fun keys(): Set<String> = values.keys.toSet()
+
     override fun integer(forKey: String): Long? = when (val v = values[forKey]) {
         is Long -> v
         is Int -> v.toLong()

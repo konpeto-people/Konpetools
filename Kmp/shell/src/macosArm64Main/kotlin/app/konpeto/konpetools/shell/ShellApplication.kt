@@ -23,6 +23,7 @@ import app.konpeto.konpetools.shell.system.TilingModule
 import app.konpeto.konpetools.shell.system.UpdateModule
 import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
 import app.konpeto.konpetools.shell.uimods.SettingsModule
+import app.konpeto.konpetools.shell.uimods.settingsModuleSelfTest
 import app.konpeto.konpetools.ui.components.BatteryIcon
 import app.konpeto.konpetools.ui.components.HistoryPanel
 import app.konpeto.konpetools.ui.components.KeyRecorder
@@ -674,6 +675,10 @@ class ShellApplication(
         val sv = settingsWindow.isVisible()
         settingsWindow.toggle()
         check("settingsOpenClose", sv && !settingsWindow.isVisible())
+        // uimods selftest（MemoryKeyValueStore 基・実設定を汚さない）— 設定保存/clamp/
+        // Carbon 換算/タイル上書き/P3-S1 金庫ピンまで一括。従来司会の手動口だったものを
+        // gate に組み込み（ピンを発火させる口を持つ意味を持たせる）
+        check("uimodsSelfTest", settingsModuleSelfTest())
         // 実機不良調査（2026-12-27）①録音退避: 結線の各段を実アプリの窓で sendAction 実経路
         // ごと検証する — SettingsModule 構築で backoff 登録済み → 録音ボタン発火 → 録音状態
         // → facade suspend（Carbon 全解除）→ cancel で resume（全数再登録）。

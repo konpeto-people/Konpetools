@@ -337,6 +337,10 @@ fun settingsModuleSelfTest(): Boolean {
     check("autostart ON 再読込", SettingsModule(AppSettings(store), store).autostartEnabled)
     afterReset.autostartEnabled = false
     check("autostart OFF 再読込", !SettingsModule(AppSettings(store), store).autostartEnabled)
+    // P3-S1 金庫ピン: 意図フラグのキー名は正 Swift 移行 golden 表（core
+    // `SettingsKeyGoldenTests`）に転写済みのリテラルと一字一致でなければならない
+    // （このキーは正に無い K/N 専用。名前が逸脱すると移行手順・運用 docs と食い違う）
+    check("金庫ピン loginLaunchEnabled", SettingsModule.KEY_LOGIN_LAUNCH == "loginLaunchEnabled")
 
     // 5) P2-V: タイル per-id ユーザー上書きの保存/再読込/解除 + 表示優先順
     val mod5 = SettingsModule(AppSettings(store), store)
