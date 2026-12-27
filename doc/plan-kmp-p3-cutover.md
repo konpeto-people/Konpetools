@@ -44,7 +44,7 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
   selftest に追加（golden キー表）。不一致はここで K/N 側を是正
 - 完了条件: 検査緑 + 不一致 0 件（不一致が出たら是正コミットを挟む）
 
-### P3-S2 本番 bundling / 正式署名スクリプト（`scripts/kn-release.sh` 新設）
+### P3-S2 本番 bundling / 正式署名スクリプト（`scripts/kn-release.sh` 新設）🚧 機構検証緑
 
 - `kn-bundle-shell.sh` を本番版に拡張したリリーススクリプト:
   bundle ID `app.konpeto.konpetools` / `MARKETING_VERSION` 由来の版数 /
@@ -144,3 +144,23 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 gui-selftest に `uimodsSelfTest` 項目として組み込み（**20 項目**・金庫ピン
 `SettingsModule.KEY_LOGIN_LAUNCH == "loginLaunchEnabled"` が gate で発火するようになった）。
 検証: core **246/0**（+3）・gui-selftest **20 項目**・clip 2・check-api **180/0**・drift OK。
+
+### S2 進行中（2026-12-27）— `scripts/kn-release.sh` 新設・機構検証緑
+
+- 版数=pbxproj `MARKETING_VERSION` 単一ソース（実測 0.7.0 を読取）・Release kexe を**必ず再リンク**
+  （教訓: `kn-bundle-shell.sh` は Debug kexe を積むのでバンドル古着化に注意）
+- バンドル組立→本番 ID/版数の Info.plist→（identity が見つかるときだけ）正式署名→
+  `Identifier`/`TeamIdentifier=5VYPKFVQYU` アサート→`ditto` zip（build.sh と同じ作法）。
+  成果物は `dist/` のみ・**スクリプト自体は起動しない**（実機確認は S3）
+- GUI セッションガードは「`security find-identity -p codesigning` で本番 team の鍵が
+  見えるときだけ署名を進める」自然判定（開発シェルは login 鍵束が見えないので 0 個で落ちる）。
+  `--check` モードは開発シェルで組立+検証まで通る（実測緑）
+- 機構検証: `--check` 緑 + **Release kexe を demo バンドルで gui-selftest 20 項目緑**
+  （`CONFIG=Release bash scripts/kn-bundle-shell.sh`）。**残=GUI セッションでの正式署名実測**
+- 安全 refinement（レビュー反映）: ①`--check` は**検査専用 ID**
+  `app.konpeto.konpetools.check` / `KonpeToolsCheck.app` で組む（本番 ID の無署名バンドルを
+  ディスクに残さず LaunchServices/TCC 解決を汚さない）②release モードは署名 identity を
+  **組立前に**確認して開発シェルでは即停止（実測: 本番 ID 残骸 0）③同名 zip が有れば
+  停止（dist/ の Swift 産過去 zip を壊さない）
+- 注意（S5 で扱う）: `dist/KonpeTools-0.7.0-Release.zip`（Swift 産）が既に存在。
+  K/N 産 zip は新バージョン（PR merge で bump）で上げる

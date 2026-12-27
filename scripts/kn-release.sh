@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# kn-release.sh — K/N 産 KonpeShell を**本番 bundle ID + 正式署名**でバンドルし、
+# 配布 zip まで作る（P3-S2・doc/plan-kmp-p3-cutover.md）。
+#
+# ══ 使い方 ══
+#   bash scripts/kn-release.sh --check     # 開発シェルで可: リンク+バンドル組立+検証のみ（署名しない）
+#   bash scripts/kn-release.sh             # **GUI セッション（Terminal.app）でのみ可**: 正式署名 + dist/ zip
+#
+# ══ 不変の約束 ══
+# - 版数は pbxproj の `MARKETING_VERSION` を単一ソースに読む（散在リテラル禁止・タグ/zip 名と一致させる）
+# - 正式署名は login 鍵束の鍵が要る → 開発シェル（launchd System domain）では鍵束が見えないため
+#   **署名 identity が見つかったときだけ署名を進める**（見つからなければ --check 相当で停止・
+#   doc/kb-signing-tcc.md）。GUI セッションで再実行させる
+# - 署名後は TeamIdentifier=5VYPKFVQYU / Identifier=app.konpeto.konpetools を**アサート**して
+#   間違えた署名・ID のまま zip 化することを防ぐ
+# - 成果物は dist/ のみ（`build/` の Swift 正式署名ビルドと demo バンドルには触れない）
+# - このスクリプト自体はアプリを**起動しない**（本番 ID の実機確認は plan S3 の手順でやる）
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
+KMP_DIR="$REPO/Kmp"
+
+BUNDLE_ID="app.konpeto.konpetools"          # 本番 ID（demo `…shell.demo` とは別物）
+TEAM_ID="5VYPKFVQYU"
+APP_NAME="KonpeTools"                        # 配布 .app 名は正と同じ（LaunchAgent は S4 でパス差し替え）
+DIST_DIR="$REPO/dist"
+
+MODE="release"
+[ "${1:-}" = "--check" ] && MODE="check"
+
+# --check は**検査専用 ID/名**で組む（本番 ID の無署名バンドルをディスクに残さないため。
+# LaunchServices / TCC の解決を汚すと事故りがち — 実機確認は署名済み実体でのみ S3 で行う）
+if [ "$MODE" = "check" ]; then
+  BUNDLE_ID="app.konpeto.konpetools.check"
+  APP_NAME="KonpeToolsCheck"
+fi
+APP="$DIST_DIR/$APP_NAME.app"
+
+# --- 0a) release モードは署名 identity を先に確認（見つからないなら**本番 ID の無署名
+# バンドルをディスクに残さず**早期停止。LaunchServices/TCC 解決の汚染防止）---
+IDENTITY=""
+if [ "$MODE" = "release" ]; then
+  IDENTITY="$(security find-identity -p codesigning -v 2>/dev/null \
+    | grep -E '"Apple Development: .*\('"$TEAM_ID"'\)"' | head -1 \
+    | sed -E 's/^.*[0-9A-F]{40} (.*)$/\1/' || true)"
+  if [ -z "$IDENTITY" ]; then
+    echo "FAIL: 署名 identity が見つからない（開発シェルでは login 鍵束が見えない想定・kb-signing-tcc）。" >&2
+    echo "      まず 'bash scripts/kn-release.sh --check'（検査専用 ID で組立検証）→ 正式署名は GUI セッションで" >&2
+    exit 1
+  fi
+fi
+
+# --- 0) 版数: pbxproj MARKETING_VERSION を単一ソースに ---
+VER="$(grep -m1 'MARKETING_VERSION = ' "$REPO/KonpeTools.xcodeproj/project.pbxproj" \
+  | sed -E 's/.*MARKETING_VERSION = ([^;]+);.*/\1/' | tr -d ' ')"
+if [ -z "$VER" ]; then
+  echo "FAIL: pbxproj から MARKETING_VERSION を読めない" >&2
+  exit 1
+fi
+echo "-- version=$VER（pbxproj MARKETING_VERSION）"
+
+# --- 1) kexe（Release を**必ず再リンク**・教訓: kn-bundle-shell は Debug kexe を積む）---
+( cd "$KMP_DIR" && ./gradlew ":shell:linkKonpeShellReleaseExecutableMacosArm64" --no-daemon -q )
+KEXE="$KMP_DIR/shell/build/bin/macosArm64/konpeShellReleaseExecutable/konpeShell.kexe"
+[ -x "$KEXE" ] || { echo "FAIL: kexe が無い: $KEXE" >&2; exit 1; }
+
+# --- 2) バンドル骨格（Info.plist キー構成は本番 Resources/Info.plist / demo と踏襲）---
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$DIST_DIR"
+cp "$KEXE" "$APP/Contents/MacOS/$APP_NAME"
+chmod +x "$APP/Contents/MacOS/$APP_NAME"
+# プレゼン前端（無いと --lt-serve の /p /m /d /h が 501 になる・署名前にコピー）
+[ -d "$REPO/Resources/PresentationWeb" ] && ditto "$REPO/Resources/PresentationWeb" "$APP/Contents/Resources/PresentationWeb"
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>ja</string>
+	<key>CFBundleExecutable</key>
+	<string>${APP_NAME}</string>
+	<key>CFBundleIdentifier</key>
+	<string>${BUNDLE_ID}</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>${APP_NAME}</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>${VER}</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>
+PLIST
+plutil -lint "$APP/Contents/Info.plist" >/dev/null
+printf 'APPL????' > "$APP/Contents/PkgInfo"
+echo "-- bundled: $APP（CFBundleShortVersionString=$VER）"
+
+# --- 3) 署名（identity は 0a で解決済み。check モードでは署名しない）---
+if [ "$MODE" = "check" ]; then
+  echo "OK(--check): バンドル組立まで成功（検査専用 ID $BUNDLE_ID・署名・zip は未実施）"
+  echo "   正式署名: bash scripts/kn-release.sh   # GUI セッション（Terminal.app）・zip まで"
+  exit 0
+fi
+
+# --- 4) 正式署名 + アサート ---
+echo "-- codesign: $IDENTITY"
+codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+codesign --verify --strict "$APP"
+INFO="$(codesign -dv "$APP" 2>&1)"
+echo "$INFO" | grep -E "Identifier=|TeamIdentifier=|flags=" | sed 's/^/   /'
+echo "$INFO" | grep -q "Identifier=$BUNDLE_ID" || { echo "FAIL: Identifier が本番 ID でない" >&2; exit 1; }
+echo "$INFO" | grep -q "TeamIdentifier=$TEAM_ID" || { echo "FAIL: TeamIdentifier が本番 team でない" >&2; exit 1; }
+echo "$INFO" | grep -q "Identifier=app.konpeto.konpetools.shell.demo" && { echo "FAIL: demo ID が混入" >&2; exit 1; } || true
+
+# --- 5) 配布 zip（ditto — zip/Finder 圧縮は署名・メタデータを壊す・build.sh と同じ作法）---
+ZIP="$DIST_DIR/$APP_NAME-$VER-Release.zip"
+if [ -e "$ZIP" ]; then
+  echo "FAIL: $ZIP が既に有る（Swift 産の同名 zip を壊さないこと）。" >&2
+  echo "      新バージョンでリリースする（PR merge で MARKETING_VERSION bump 後）か、" >&2
+  echo "      S5 の「人が zip を差し替える」運用でやる場合は手元でリネームして退避してから再実行" >&2
+  exit 1
+fi
+ditto -c -k --keepParent "$APP" "$ZIP"
+echo "OK: $ZIP"
+echo "次の手（S3 実機確認 → S4 LaunchAgent → S5 添付）:"
+echo "  1) 実機確認: open \"$APP\"（本番 ID・**Swift 版は先に終了**・TCC 継承の観察）"
+echo "  2) tag 確定後: gh release upload v$VER \"$ZIP\" --clobber"
