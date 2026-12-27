@@ -16,10 +16,11 @@ import platform.posix.popen
 
 /// ログイン時起動の実体化（Swift `Sources/LaunchAgent.swift` の K/N 側・D-12）。
 ///
-/// plist の生成/削除は B の `bind.facade.BindLaunchAgent`（**本番 label は常に拒否**）、
+/// plist の生成/削除は B の `bind.facade.BindLaunchAgent`（既定は本番 label 拒否・
+/// **P3-S4 で本番 ID としての稼働時だけ `allowProduction=true` を渡して通す**）、
 /// `launchctl bootstrap/bootout` の実行はここでやる（facade は引数生成まで・実行しない）。
-/// Swift と同じ順序: 書く → bootout（既存登録、失敗無視）→ bootstrap。外すときは
-/// bootout → plist 削除。RunAtLoad=true / KeepAlive なし（落ちていたら止まる）。
+/// Swift と同じ順序: 書く（既存 plist は facade が `.prev` に退避）→ bootout（既存登録、
+/// 失敗無視）→ bootstrap。外すときは bootout → plist 削除。RunAtLoad=true / KeepAlive なし。
 ///
 /// **ラベルは実行中バンドルの bundle ID と同値**（Swift の `AppIdentity.bundleID` と同じ思想）。
 /// .app 外（kexe 直実行）では bundle ID が取れないので適用不可とみなし、保存された
@@ -29,12 +30,11 @@ object KonpeAutostart {
     /** 現在の状態説明（selftest・ログ用）。 */
     data class State(val label: String?, val installed: Boolean, val note: String)
 
-    /** 実行中バンドルの label（.app 外実行なら null）。本番 ID は facade と同じ理由で弾く。 */
-    fun currentLabel(): String? {
-        val id = NSBundle.mainBundle.bundleIdentifier ?: return null
-        if (id == PRODUCTION_LAUNCH_LABEL) return null // 本番差し替え（P3）まで demo 側のみ
-        return id
-    }
+    /** 実行中バンドルの label（.app 外実行なら null）。本番 ID は本番そのものなのでそのまま通す。 */
+    fun currentLabel(): String? = NSBundle.mainBundle.bundleIdentifier
+
+    /** 稼働 bundle ID == 本番 ID のときだけ facade の本番許可を有効にする（P3-S4 の門番）。 */
+    private fun allowProduction(): Boolean = currentLabel() == PRODUCTION_LAUNCH_LABEL
 
     /** 現状スナップショット（ファイル実在基準 = Swift `isInstalled` と同じ定義）。 */
     fun currentState(): State {
@@ -48,11 +48,12 @@ object KonpeAutostart {
      */
     fun apply(enabled: Boolean): String? {
         val label = currentLabel() ?: return "この起動では利用できません（.app にして起動してください）"
+        val allowProd = allowProduction()
         if (enabled) {
             val exe = NSBundle.mainBundle.executablePath
                 ?: return "実行ファイルのパスを取得できませんでした"
             val spec = LaunchAgentSpec(label = label, programArguments = listOf(exe))
-            val res = BindLaunchAgent.install(spec, dryRun = false)
+            val res = BindLaunchAgent.install(spec, dryRun = false, allowProduction = allowProd)
             if (!res.ok) return res.problems.joinToString(" / ")
             // 再インストールに備え既存登録は先に外す（Swift と同じ・失敗無視）
             runLaunchctl(BindLaunchAgent.launchctlBootoutArgs(label))
@@ -61,7 +62,7 @@ object KonpeAutostart {
             return null
         }
         runLaunchctl(BindLaunchAgent.launchctlBootoutArgs(label))
-        val res = BindLaunchAgent.uninstall(label, dryRun = false)
+        val res = BindLaunchAgent.uninstall(label, dryRun = false, allowProduction = allowProd)
         return if (res.ok) null else res.problems.joinToString(" / ")
     }
 

@@ -139,13 +139,19 @@ class ShellApplication(
     private val statusHost = StatusItemHost()
 
     /**
-     * 設定窓から見た結線先。SettingsModule へ全部委譲するが、**ログイン時起動の
-     * set だけ LaunchAgent 実体化（KonpeAutostart）を走らせる**（Swift と同じ「切ったら効く」
-     * 即時反映。facade が本番 label を常に拒否するので demo ID のみ実体化される）。
+     * 設定窓から見た結線先。SettingsModule へ全部委譲するが、**ログイン時起動は
+     * 状態源も適用も実体に寄せる**（P3-S4・S1 送り分）:
+     * - getter: .app 稼働時は **plist 実在（LaunchAgent 実体）** を返す（正
+     *   `LaunchAgent.isInstalled` と同じ基準。意図フラグは .app 外実行のフォールバック）
+     * - setter: 意図フラグ保存 → KonpeAutostart.apply（本番 ID 稼働時だけ facade の
+     *   allowProduction が有効になり、本番 label に bootout→書込→bootstrap する）
      */
     private val settingsFormTarget = object : SettingsFormTarget by settingsModule {
         override var autostartEnabled: Boolean
-            get() = settingsModule.autostartEnabled
+            get() {
+                val st = KonpeAutostart.currentState()
+                return if (st.label != null) st.installed else settingsModule.autostartEnabled
+            }
             set(value) {
                 settingsModule.autostartEnabled = value // 意図フラグは先に保存（Swift と同じ）
                 val msg = KonpeAutostart.apply(value)
@@ -774,11 +780,14 @@ class ShellApplication(
                 check("selectorReuse", sel1 != null && sel1 == sel2, "sel再利用=${sel1 != null && sel1 == sel2}")
             }
         }
-        // ログイン時起動: 読み取りのみ（実体化はしない）。本番 label が混ざっていないこと +
-        // .app 起動なら demo label が見えること（kexe 直実行は label=null = noop の証）
+        // ログイン時起動: 読み取りのみ（実体化はしない）。.app 起動なら label が見えること
+        // （demo ラベル or **本番 label = 本番 ID 稼働の証拠・P3-S4**）。
+        // kexe 直実行は label=null = noop の証
         val auto = KonpeAutostart.currentState()
         check(
-            "autostartState", auto.label == null || auto.label.startsWith("app.konpeto.konpetools."),
+            "autostartState",
+            auto.label == null || auto.label == app.konpeto.konpetools.bind.facade.PRODUCTION_LAUNCH_LABEL ||
+                auto.label.startsWith("app.konpeto.konpetools."),
             "label=${auto.label ?: "-"} installed=${auto.installed} ${auto.note}",
         )
         val failed = results.count { !it.second }

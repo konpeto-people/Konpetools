@@ -65,13 +65,25 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 - 完了条件: 本番 ID K/N 版でタイル/自動 ⌘V/ホットキーが実機動作。結果（継承/再許可）を
   `doc/kb-signing-tcc.md` に追記
 
-### P3-S4 LaunchAgent 本番 label への切替
+### P3-S4 LaunchAgent 本番 label への切替 🚧 コード側完了・実機切替待ち
 
 - `LaunchAgent.kt` の「本番 label 常に拒否」を**撤去するのではなく段階化する**:
   `install/uninstall` は本番 label を `allowProduction=true` の明示引数のときだけ許可
   （既定は拒否のまま。呼び出し側=移行手順からのみ通す）。デモ運用の事故防止は不変
 - plist の `ProgramArguments` が K/N .app を指すこと、`launchctl bootstrap` で
   常駐確認。Swift 版の既存 plist は**同一 label を上書き**する（退避コピーを残す）
+- **実装記録（2026-12-27）**: facade `validate/install/uninstall` に `allowProduction`
+  （既定 false=従来どおり拒否）追加。実書き込み直前に既存 plist を `<label>.plist.prev` へ
+  1 世代退避（S6 ロールバックの足場）。shell `KonpeAutostart` が「稼働 bundle ID == 本番 ID」
+  のときだけ true を渡す門番（demo ID・kexe 直実行は従来どおり通らない）。
+  設定窓の**状態源を実態基準へ**（S1 送り分）: .app 稼働時は plist 実在 = 正
+  `LaunchAgent.isInstalled` と同じ基準、意図フラグは .app 外実行のフォールバック。
+  FacadeSelfTest に「本番既定拒否 + allowProduction dry-run 通過」検査追加（PASS）。
+  gui-selftest `autostartState` は本番 label を正当値として許可（21 項目緑）
+- **実機切替手順（ユーザー）**: dist/ の本番 K/N 版を起動 → 設定窓のログイン時起動を
+  **OFF→ON**（OFF で Swift 版登録の bootout+削除、ON で K/N パスを書き直し bootstrap。
+  OFF に見えるときは ON だけでも可=上書き経路）→ `launchctl print gui/$(id -u)/app.konpeto.konpetools`
+  とログアウト/再ログインで確認
 - 完了条件:再起動/ログアウト後も K/N 版が常駐し、ホットキーが効く
 
 ### P3-S5 Swift 版の役割整理と退役手順

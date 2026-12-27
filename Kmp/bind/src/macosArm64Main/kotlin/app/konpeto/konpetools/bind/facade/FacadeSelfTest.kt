@@ -130,10 +130,15 @@ fun main(args: Array<String>) {
         val preDry = BindLaunchAgent.isInstalled(demoSpec.label)
         val dry = BindLaunchAgent.install(demoSpec)
         val wroteDespiteDryRun = !preDry && BindLaunchAgent.isInstalled(demoSpec.label)
-        // 本番 ID は dry-run でも実インストールでも常に拒否（実ファイルを残さない）。
+        // 本番 ID は dry-run でも実インストールでも**既定は常に拒否**（実ファイルを残さない）。
         val prodDry = BindLaunchAgent.install(prodSpec)
         val prodHard = BindLaunchAgent.install(prodSpec, dryRun = false)
-        println("$TAG LA dryRun path=${dry.plistPath} wroteDespiteDryRun=$wroteDespiteDryRun 本番拒否(dry=${!prodDry.ok},hard=${!prodHard.ok})")
+        val prodUninstallDefault = BindLaunchAgent.uninstall(PRODUCTION_LAUNCH_LABEL)
+        // P3-S4 段階化: allowProduction=true 明示なら **dry-run で通る**（selftest では
+        // 本番 plist を絶対に書かない・uninstall も dry-run のみ）
+        val prodAllowDry = BindLaunchAgent.install(prodSpec, dryRun = true, allowProduction = true)
+        val prodAllowUninstall = BindLaunchAgent.uninstall(PRODUCTION_LAUNCH_LABEL, dryRun = true, allowProduction = true)
+        println("$TAG LA dryRun path=${dry.plistPath} wroteDespiteDryRun=$wroteDespiteDryRun 本番拒否(dry=${!prodDry.ok},hard=${!prodHard.ok},uninstall=${!prodUninstallDefault.ok}) 本番許可dry-run(ok=${prodAllowDry.ok},xml=${prodAllowDry.plistXml != null},uninstallDry=${prodAllowUninstall.ok})")
         if (dry.ok) println("$TAG LA plistXml(dry-run 先頭)\n${dry.plistXml?.lines()?.take(6)?.joinToString("\n")}")
         println("$TAG LA bootstrapArgs=${BindLaunchAgent.launchctlBootstrapArgs(dry.plistPath)}")
 
@@ -152,8 +157,10 @@ fun main(args: Array<String>) {
         }
 
         val ok = demoProblems.isEmpty() && prodProblems.isNotEmpty() && kaProblems.isNotEmpty() &&
-            argProblems.isNotEmpty() && !wroteDespiteDryRun && !prodDry.ok && !prodHard.ok && roundtripOk
-        println("$TAG LAUNCHAGENT: ${if (ok) "PASS" else "FAIL"}（校验/dry-run/本番ID拒否${if (args.contains("--write-demo-plist") || args.contains("--uninstall-demo-plist")) "+demo往返" else ""}）")
+            argProblems.isNotEmpty() && !wroteDespiteDryRun && !prodDry.ok && !prodHard.ok &&
+            !prodUninstallDefault.ok && prodAllowDry.ok && prodAllowDry.plistXml != null &&
+            prodAllowUninstall.ok && roundtripOk
+        println("$TAG LAUNCHAGENT: ${if (ok) "PASS" else "FAIL"}（校验/dry-run/本番ID既定拒否+allowProduction段階化${if (args.contains("--write-demo-plist") || args.contains("--uninstall-demo-plist")) "+demo往返" else ""}）")
         if (ok) pass++ else fail++
         fflush(null)
     }

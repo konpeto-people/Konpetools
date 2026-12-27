@@ -3,10 +3,14 @@
 package app.konpeto.konpetools.bind.facade
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fputs
+import platform.posix.fread
+import platform.posix.fwrite
 import platform.posix.getenv
 import platform.posix.getuid
 import platform.posix.mkdir
@@ -23,11 +27,12 @@ import platform.posix.unlink
 /// - 実ファイルを書くのは `dryRun=false` を**明示したときだけ**。
 ///
 /// ══ TCC / 常駐安全の絶対ガード（本タスクの约束）══
-/// 本 facade は**本番 ID `app.konpeto.konpetools` の plist を生成/インストールしない**。
-/// [validate]/[install]/[uninstall] は本番 label を**常に拒否**する（コードとして書かない指令を含む）。
-/// 本番の常駐化は、正式署名 .app 同梱で司会が P2-R2/P3 で行う（そのとき本 facade の
-/// ガードを外す設計変更は司会承認の下・本番経路を分離して行うこと）。
-/// デモで書いてよいのは **demo label（例 `app.konpeto.konpetools.axdemo`）だけ**。
+/// 本 facade は既定で**本番 ID `app.konpeto.konpetools` の plist を生成/インストールしない**
+/// （[validate]/[install]/[uninstall] は本番 label を拒否 = demo ラウンドまでの約束）。
+/// **P3-S4（2026-12-27・司会承認済）で段階化**: `allowProduction=true` を明示した呼び出しだけ
+/// 本番 label を通す。既定は false（= 従来どおり拒否）で、許可する呼び出し側は
+/// 「稼働 bundle ID == 本番 ID」を自分で確認してから渡すこと（shell `KonpeAutostart` がやる）。
+/// デモは従来どおり demo label のみ。
 ///
 /// launchctl 実行は本 facade では**しない**（[launchctlBootstrapArgs] が引数列を返すだけ）。
 /// 実際の `launchctl bootstrap/bootout gui/<uid>` 実行は呼び出し側（シェル）の判断に委ねる
@@ -73,11 +78,15 @@ object BindLaunchAgent {
         return true
     }
 
-    /** 静的校验のみ（ファイルも launchctl も触らない）。問題一覧を返す（空 = OK）。 */
-    fun validate(spec: LaunchAgentSpec): List<String> {
+    /**
+     * 静的校验のみ（ファイルも launchctl も触らない）。問題一覧を返す（空 = OK）。
+     * 本番 label は [allowProduction]=false のときだけ問題になる（既定 false = 従来の絶対拒否。
+     * P3-S4 段階化・呼び出し側は稼働 bundle ID が本番 ID であることを確認して true を渡す）。
+     */
+    fun validate(spec: LaunchAgentSpec, allowProduction: Boolean = false): List<String> {
         val problems = mutableListOf<String>()
-        if (spec.label == PRODUCTION_LAUNCH_LABEL) {
-            problems += "本番 ID $PRODUCTION_LAUNCH_LABEL の plist は生成/インストール不可（demo ID のみ可）"
+        if (spec.label == PRODUCTION_LAUNCH_LABEL && !allowProduction) {
+            problems += "本番 ID $PRODUCTION_LAUNCH_LABEL の plist は allowProduction 明示時のみ（既定拒否）"
         }
         if (spec.label.isBlank() || !spec.label.matches(Regex("[A-Za-z0-9.-]+(\\.[A-Za-z0-9-]+)+"))) {
             problems += "label が reverse-DNS 形式ではない: '${spec.label}'"
@@ -111,12 +120,16 @@ object BindLaunchAgent {
      * plist を「インストール」する。**既定 dry-run**（[LaunchAgentResult] にレンダリング結果と
      * 置き場所だけ返し、ファイルは触らない）。[dryRun]=false のときだけ実ファイルを書く。
      *
-     * 本番 label は [validate] 経由で**常に拒否**（dry-run でも problems に入る）。
+     * 本番 label は [allowProduction]=true のときだけ通る（既定は拒否。P3-S4 段階化）。
      * launchctl 登録は行わない（[launchctlBootstrapArgs] 参照）。
      */
-    fun install(spec: LaunchAgentSpec, dryRun: Boolean = true): LaunchAgentResult {
+    fun install(
+        spec: LaunchAgentSpec,
+        dryRun: Boolean = true,
+        allowProduction: Boolean = false,
+    ): LaunchAgentResult {
         val path = plistPath(spec.label)
-        val problems = validate(spec).toMutableList()
+        val problems = validate(spec, allowProduction).toMutableList()
         if (problems.isNotEmpty()) {
             return LaunchAgentResult(dryRun, path, null, problems)
         }
@@ -129,6 +142,9 @@ object BindLaunchAgent {
             ?: return LaunchAgentResult(false, path, xml, listOf("HOME が取れない"))
         mkdir("$home/Library", 0x1EDu)          // 0755
         mkdir("$home/Library/LaunchAgents", 0x1EDu)
+        // 上書き保護: 既存 plist は 1 世代 `.prev` に退避してから書く（P3-S4 移行で
+        // Swift 版 plist を同一 label が上書きするため。ロールバックは呼び出し側の責任）
+        backupIfExists(path)
         val file = fopen(path, "w")
             ?: return LaunchAgentResult(false, path, xml, listOf("plist の書き込みに失敗: $path"))
         fputs(xml, file)
@@ -138,12 +154,13 @@ object BindLaunchAgent {
 
     /**
      * plist を「アンインストール」する。**既定 dry-run**（存在確認のみ・削除しない）。
-     * 本番 label は常に拒否。launchctl bootout は実行しない（[launchctlBootoutArgs] 参照）。
+     * 本番 label は [allowProduction]=true のときだけ通る（既定は拒否）。
+     * launchctl bootout は実行しない（[launchctlBootoutArgs] 参照）。
      */
-    fun uninstall(label: String, dryRun: Boolean = true): LaunchAgentResult {
+    fun uninstall(label: String, dryRun: Boolean = true, allowProduction: Boolean = false): LaunchAgentResult {
         val path = plistPath(label)
-        if (label == PRODUCTION_LAUNCH_LABEL) {
-            return LaunchAgentResult(dryRun, path, null, listOf("本番 ID の LaunchAgent 操作は不可"))
+        if (label == PRODUCTION_LAUNCH_LABEL && !allowProduction) {
+            return LaunchAgentResult(dryRun, path, null, listOf("本番 ID の LaunchAgent 操作は allowProduction 明示時のみ（既定拒否）"))
         }
         if (!isInstalled(label)) {
             return LaunchAgentResult(dryRun, path, null, emptyList()) // 無い = 目的達成（冪等）
@@ -163,6 +180,25 @@ object BindLaunchAgent {
     /// `launchctl bootout` の引数列（同上・実行しない）。
     fun launchctlBootoutArgs(label: String): List<String> =
         listOf("bootout", "gui/${getuid()}", label)
+
+    /// 既存 plist を `.prev` へ 1 世代退避（install 実書き込み直前のみ・dry-run では触らない）。
+    private fun backupIfExists(path: String) {
+        val src = fopen(path, "r") ?: return
+        val dst = fopen("$path.prev", "w")
+        if (dst != null) {
+            val buf = ByteArray(4096)
+            buf.usePinned { pin ->
+                val p = pin.addressOf(0)
+                while (true) {
+                    val n = fread(p, 1u, buf.size.toULong(), src).toInt()
+                    if (n <= 0) break
+                    fwrite(p, 1u, n.toULong(), dst)
+                }
+            }
+            fclose(dst)
+        }
+        fclose(src)
+    }
 
     private fun xmlEscape(s: String): String = s
         .replace("&", "&amp;")
