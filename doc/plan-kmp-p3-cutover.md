@@ -65,7 +65,7 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
 - 完了条件: 本番 ID K/N 版でタイル/自動 ⌘V/ホットキーが実機動作。結果（継承/再許可）を
   `doc/kb-signing-tcc.md` に追記
 
-### P3-S4 LaunchAgent 本番 label への切替 🚧 コード側完了・実機切替待ち
+### P3-S4 LaunchAgent 本番 label への切替 **✅ 完了 2026-12-27（ユーザー実機 OK）**
 
 - `LaunchAgent.kt` の「本番 label 常に拒否」を**撤去するのではなく段階化する**:
   `install/uninstall` は本番 label を `allowProduction=true` の明示引数のときだけ許可
@@ -85,6 +85,9 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
   OFF に見えるときは ON だけでも可=上書き経路）→ `launchctl print gui/$(id -u)/app.konpeto.konpetools`
   とログアウト/再ログインで確認
 - 完了条件:再起動/ログアウト後も K/N 版が常駐し、ホットキーが効く
+- **実機完了（2026-12-27・ユーザー確認 OK）**: 設定窓 OFF→ON の切替で本番 label が
+  K/N パスに差し替わり（Swift 版 plist は `.prev` に退避）、ログアウト/再ログイン後も
+  K/N 版が常駐してホットキーが効くことを確認。**これで常駐も K/N 生産に交接済み**
 
 ### P3-S5 Swift 版の役割整理と退役手順
 
@@ -105,6 +108,13 @@ Updater の続投は本 plan の裁定 2 で決める**（既定案: Updater は
   Swift .app 起動（設定・履歴は同一 plist/同一 store なのでどちらの版でも読める）
 - 1 週間ほど demo/Swift 併走なしで本番常駐を観測（クラッシュ・メモリ・ホットキー）。
   measure-load の gate（Footprint ≤35MB・CPU idle ≤0.2%）を本番ビルドでも再実測
+- **本番ビルド gate 再実測（2026-12-27・司会）**: 同一セッション・同一条件（Release 署名・
+  1 本ずつ起動・30s サンプリング）で **K/N 本番 dist/ = CPU idle avg 0.09%（max 0.89）・
+  phys_footprint 15MB（peak 16）・RSS avg 63.8MB** / **Swift 正 build/Release = CPU idle
+  avg 0.18%（max 1.76）・phys_footprint 13MB・RSS avg 68.5MB**。**両者 gate 緑**。
+  K/N は CPU が正の半分・RSS も下回り、footprint のみ +2MB（ゲート余裕は十分）。
+  単発 1 回・アイドルのみの比較。クリップボード流入負荷（`--copy`）は pbcopy が開発シェル
+  から GUI ペースボードへ届かないため未測（GUI ターミナル実行が必要・kb-residency）
 - 完了条件: 観測期間にクラッシュ 0・gate 緑 → **P3 クローズ = M22 クローズ**
 
 ## 完了条件（全体）
