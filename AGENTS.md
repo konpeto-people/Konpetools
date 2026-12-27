@@ -68,8 +68,11 @@ Swift 産 zip が最新として残ると、過去の実体が拾ってしまう
 - **依存方向は shell → ui/bind → core の一方向だけ**（旧 D-7 の境界を Kmp モジュールで
   継承）。core は platform.* を import しない（将来の iPad シェルが同じ core を引くための
   境界。崩したら境界が死ぬ）
-- **外部依存は原則入れない**。macOS / システムのネイティブ API を先に当たる
-  （D-1 / D-4 / D-5 / D-6 の却下理由は `doc/DESIGN.md` にある。自作 cinterop は Carbon 1 個までと実測済み）
+- **外部依存は JetBrains 公式ライブラリのみ可**（D-22・2026-12-27 に「原則入れない」から
+  緩和。例: `kotlinx.coroutines`）。システム API は `platform.*` klib / 既存の facade を先に
+  当たる。導入は 1 ライブラリごとに評価し footprint/CPU ゲート再実測を必須とする
+  （第三方・ネイティブバイナリ同梱物は依然禁止。D-1 / D-4 / D-5 / D-6 の却下理由は
+  `doc/DESIGN.md` にある。自作 cinterop は Carbon 1 個までと実測済み）
 - 新しい機能はモジュール単位で出す（メニュー・ホットキー・設定の出稿単位）。
   既存モジュール同士は direct import せず core の型 / protocol 経由でやり取りする
   （D-9 のクラッシュ波及緩和）
