@@ -104,7 +104,14 @@ class ShellApplication(
     // 本番版数での実行は当面 Swift Updater 続投（K/N 側に本番書き換え経路なし・21ed1fd の設計決定）。
     // 同期 checkOnce をメイン RunLoop で呼ぶのは dev で no-op のため当面可（UI ストールしうる
     // 本番運用時はスレッド境界を R4/本番結線で分離 — B report §F の推奨どおり）。
-    private val update = UpdateModule()
+    /** 更新確認（P3-S5 裁定: チェックまで）。現行版数は Bundle の CFBundleShortVersionString
+     *  を供給する（既定 provider は "development" のまま構築すると、本番ビルドでも永久に
+     *  「dev=fetch 前 no-op」で手動確認が失敗ダイアログになっていた・2026-12-28 実機で露見）。
+     *  バンドル外 kexe 実行はBundle 版数が読めず "development" のまま=正しく更新対象外。 */
+    private val update = UpdateModule(currentVersionProvider = {
+        NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String
+            ?: "development"
+    })
 
     // プレゼンツール常駐操作盤（A の PresentationToolModule・正 PresentationModule 対応）。
     // アラート口は司会が NSAlert に差し替え（既定 println のまま据置かない）
