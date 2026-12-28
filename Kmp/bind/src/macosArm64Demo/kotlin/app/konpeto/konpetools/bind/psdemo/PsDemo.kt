@@ -48,10 +48,11 @@ import platform.posix.getpid
 /// 「バッテリー無し経路」（blob は取れる・list 空・TimeRemaining は kIOPSUnknownTime）が
 /// 正しく取れることを green とする（kb-battery-menubar の落とし穴の裏側検証）。
 ///
-/// メモリ管理（K/N の罠）: K/N の CoreFoundation バインディングには `CFRelease` /
-/// `CFRetain` が**生成されない**（ランタイムが CFTypeRef の参照カウントを自動管理）。
-/// 手動解放は不要かつ不可能なので、リーク検査は「GC.collect 前後の resident size 増分」で
-/// 実測検証する（leakLoop）。
+/// メモリ管理（M24-c 訂正・2026-12-28）: 旧記述「CFRelease/CFRetain は生成されない
+/// （ランタイムが CFTypeRef を自動管理）」は**誤り**（本番 leaks 実測で反証・kb-kotlin-native §13）。
+/// platform klib（CoreFoundationBase 由来・package platform.CoreFoundation）に存在し、
+/// 製品側の Copy/Create +1 は手動解放が要る。本デモは素の CF 参照を作らない経路のため
+/// そのまま動く。リーク検査は引き続き resident 増分実測で（失敗 path 清白≠成功 path 清白）。
 private const val TAG = "bind-ps-demo"
 
 @OptIn(ExperimentalForeignApi::class, NativeRuntimeApi::class)
@@ -150,7 +151,8 @@ private fun residentSize(): Long = memScoped {
 }
 
 /// 同一読み取りを loops 回くり返し、GC.collect 前後の resident size 増分をログする。
-/// 増分がほぼ 0 なら CFTypeRef のリーク無し（自動 RC の実証）。
+/// 増分がほぼ 0 ならこの経路のリーク無し（**注意**: 自動 RC の実証ではない・M24-c 訂正。
+/// 空振り/KB 台は解像度外になりうる — kb-kotlin-native §13 罠②）。
 @OptIn(ExperimentalForeignApi::class, NativeRuntimeApi::class)
 private fun leakLoop(loops: Int) {
     repeat(50) { readOnce(quiet = true) } // 常駐域への暖機

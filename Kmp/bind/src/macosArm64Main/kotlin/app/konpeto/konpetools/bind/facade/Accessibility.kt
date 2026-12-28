@@ -33,6 +33,8 @@ import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreFoundation.CFBooleanGetValue
 import platform.CoreFoundation.CFDictionaryAddValue
 import platform.CoreFoundation.CFDictionaryCreateMutable
+import platform.CoreFoundation.CFRelease
+import platform.CoreFoundation.CFRetain
 import platform.CoreFoundation.CFStringCreateWithCString
 import platform.CoreFoundation.CFStringGetCStringPtr
 import platform.CoreFoundation.CFStringRef
@@ -65,7 +67,11 @@ import app.konpeto.konpetools.bind.appservices.kAXTrustedCheckTargetAllApplicati
 ///
 /// K/N 罠（実測済み・再現勿れ）: `kAX*Attribute`（CFSTR マクロ）は Kotlin String に畳まれる
 /// → `CFStringCreateWithCString` で CFStringRef に変換して渡す。`CFDictionaryRef as? NSDictionary`
-/// は不可（常に null）→ 辞書は素の CF API で組む/読む。AX/CF 参照の解放は K/N 自動 RC に任せる。
+/// は不可（常に null）→ 辞書は素の CF API で組む/読む。**Create/Copy ルールの CF 参照は K/N 自動 RC
+/// の管理外**（M24-c leaks 実測で従来コメントの誤り確定）→ +1 を 1 個ずつ `CFRelease` で対応解放する。
+/// 所有権契約: [copyAttr] 系は返り値 +1 を**呼出元が所有**（値抽出後即解放、またはハンドルへ移譲し
+/// `dispose()` で解放）。保持ハンドル（`AxWindowHandle`/`AxAppHandle`）は +1 を内部に移譲受け取り、
+/// 使い捨てるとき必ず `dispose()`（over-release は即クラッシュ・1 参照 1 解放）。
 /// 座標系: **AX の position は左上原点**（kb-window-tiling）。
 
 /// ウィンドウ矩形（AX 左上原点座標系）。
@@ -123,7 +129,9 @@ object BindAccessibility {
             kCFTypeDictionaryValueCallBacks.ptr,
         )
         if (prompt) CFDictionaryAddValue(options, kAXTrustedCheckOptionPrompt, kCFBooleanTrue)
-        return AXIsProcessTrustedWithOptions(options)
+        val trusted = AXIsProcessTrustedWithOptions(options)
+        CFRelease(options) // Create ルール（M24-c）
+        return trusted
     }
 
     /// 27.3 の**ターゲット単位**信頼: [bundleIds] の全アプリに対して今このプロセスが
@@ -144,9 +152,9 @@ object BindAccessibility {
                     platform.CoreFoundation.kCFTypeArrayCallBacks.ptr,
                 ) ?: return null
                 for (b in bundleIds) {
-                    platform.CoreFoundation.CFArrayAppendValue(
-                        arr, CFStringCreateWithCString(null, b, kCFStringEncodingUTF8)
-                    )
+                    val s = CFStringCreateWithCString(null, b, kCFStringEncodingUTF8) ?: continue
+                    platform.CoreFoundation.CFArrayAppendValue(arr, s)
+                    CFRelease(s) // 配列が callbacks で retain 済み。ローカルの +1 は即解放（M24-c）
                 }
                 arr
             }
@@ -158,7 +166,10 @@ object BindAccessibility {
         )
         CFDictionaryAddValue(options, kAXTrustedCheckOptionPrompt, kCFBooleanTrue)
         CFDictionaryAddValue(options, key, value)
-        return AXIsProcessTrustedWithOptions(options)
+        CFRelease(value) // 辞書が callbacks で retain 済み（M24-c）
+        val trusted = AXIsProcessTrustedWithOptions(options)
+        CFRelease(options) // Create ルール（M24-c）
+        return trusted
     }
 
     /// 「全アプリ対象」のターゲット単位信頼（27.3・kAXTrustedCheckTargetAllApplications）。
@@ -174,7 +185,9 @@ object BindAccessibility {
         )
         CFDictionaryAddValue(options, kAXTrustedCheckOptionPrompt, kCFBooleanTrue)
         CFDictionaryAddValue(options, key, all)
-        return AXIsProcessTrustedWithOptions(options)
+        val trusted = AXIsProcessTrustedWithOptions(options)
+        CFRelease(options) // Create ルール（M24-c）
+        return trusted
     }
 
     /// 最前面アプリ（許可なしでも取れる — NSWorkspace 側）。取れなければ null。
@@ -192,6 +205,7 @@ object BindAccessibility {
         val app = AXUIElementCreateApplication(pid)
             ?: return AxFocusedWindowResult.Error(Int.MIN_VALUE, "AXUIElementCreateApplication -> null")
         val result = readFocusedWindow(app)
+        CFRelease(app) // Create ルール（M24-c）
         return when {
             result.window.rect != null -> AxFocusedWindowResult.Ok(result.window)
             result.status == -25211 || result.status == -25204 && !isTrusted() ->
@@ -205,17 +219,21 @@ object BindAccessibility {
     @OptIn(ExperimentalForeignApi::class)
     fun windows(pid: Int): List<AxWindow> {
         val app = AXUIElementCreateApplication(pid) ?: return emptyList()
-        val arrayRef = copyAttributeValue(app, kAXWindowsAttribute) ?: return emptyList()
+        val arrayRef = copyAttributeValue(app, kAXWindowsAttribute)
+        CFRelease(app) // Create ルール（M24-c）
+        arrayRef ?: return emptyList()
         @Suppress("UNCHECKED_CAST")
-        val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef? ?: return emptyList()
+        val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef?
+            ?: run { CFRelease(arrayRef); return emptyList() }
         val out = mutableListOf<AxWindow>()
         val count = CFArrayGetCount(windowsArray)
         for (i in 0 until count) {
-            val element = CFArrayGetValueAtIndex(windowsArray, i) ?: continue
+            val element = CFArrayGetValueAtIndex(windowsArray, i) ?: continue // Get ルール（配列所有を借用読み）
             @Suppress("UNCHECKED_CAST")
             val win = element as AXUIElementRef? ?: continue
             out += readWindow(win)
         }
+        CFRelease(windowsArray) // Copy ルール。要素は配列所有分としてまとめて解放（M24-c）
         return out
     }
 
@@ -223,17 +241,22 @@ object BindAccessibility {
     @OptIn(ExperimentalForeignApi::class)
     fun windowHandles(pid: Int): List<AxWindowHandle> {
         val app = AXUIElementCreateApplication(pid) ?: return emptyList()
-        val arrayRef = copyAttributeValue(app, kAXWindowsAttribute) ?: return emptyList()
+        val arrayRef = copyAttributeValue(app, kAXWindowsAttribute)
+        CFRelease(app) // Create ルール（M24-c）
+        arrayRef ?: return emptyList()
         @Suppress("UNCHECKED_CAST")
-        val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef? ?: return emptyList()
+        val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef?
+            ?: run { CFRelease(arrayRef); return emptyList() }
         val out = mutableListOf<AxWindowHandle>()
         val count = CFArrayGetCount(windowsArray)
         for (i in 0 until count) {
             val element = CFArrayGetValueAtIndex(windowsArray, i) ?: continue
             @Suppress("UNCHECKED_CAST")
             val win = element as AXUIElementRef? ?: continue
+            CFRetain(win) // 要素は配列所有 → ハンドール保持用に自前 +1 を取る（M24-c）
             out += AxWindowHandle(win)
         }
+        CFRelease(windowsArray) // Copy ルール（M24-c・retain 済み要素は生き残る）
         return out
     }
 
@@ -245,11 +268,12 @@ object BindAccessibility {
     @OptIn(ExperimentalForeignApi::class)
     fun focusedWindowHandle(pid: Int): AxWindowHandle? {
         val app = AXUIElementCreateApplication(pid) ?: return null
-        copyAttributeValue(app, kAXFocusedWindowAttribute)?.let {
-            @Suppress("UNCHECKED_CAST")
-            val win = it as AXUIElementRef?
-            if (win != null) return AxWindowHandle(win)
-        }
+        val winRef = copyAttributeValue(app, kAXFocusedWindowAttribute)
+        CFRelease(app) // Create ルール（M24-c）
+        @Suppress("UNCHECKED_CAST")
+        val win = winRef as AXUIElementRef?
+        if (win != null) return AxWindowHandle(win) // +1 の所有はハンドルへ移譲（dispose で解放）
+        winRef?.let { CFRelease(it) } // cast 落ち（非 AX 値）はここで消す
         // 代用: windows 先頭（Swift と同じフォールバック）。
         return windowHandles(pid).firstOrNull()
     }
@@ -259,6 +283,7 @@ object BindAccessibility {
      * Swift `TileRecord.appElement` の対応物 — 毎ティック `AXUIElementCreateApplication` し直すと
      * 要素プロキシの同一性（CFEqual）が安定せず追跡窓の照合がこわれる（kb-window-tiling の実測教訓）。
      * 監視中はこのハンドルを持ち回り、[focusedWindowHandle] で焦点窓だけ再取得し続ける。
+     * 所有: `AXUIElementCreateApplication` の +1 をハンドルが受け取る（使い捨てたら `dispose()`）。
      */
     fun appHandle(pid: Int): AxAppHandle? =
         AXUIElementCreateApplication(pid)?.let { AxAppHandle(it) }
@@ -326,11 +351,14 @@ object BindAccessibility {
             ?: return FocusedRead(AxWindow(null, true, null, lastStatus), lastStatus)
         @Suppress("UNCHECKED_CAST")
         val win = ref as AXUIElementRef?
-            ?: return FocusedRead(AxWindow(null, true, null, null), null)
-        return FocusedRead(readWindow(win, focused = true), null)
+        val read = win?.let { FocusedRead(readWindow(it, focused = true), null) }
+            ?: FocusedRead(AxWindow(null, true, null, null), null)
+        CFRelease(ref) // 値を Kotlin へ抽出し終えた +1 を解放（M24-c・保持しない）
+        return read
     }
 
     /// ウィンドウ要素 1 枚から title/focused/position/size を読む。
+    /// 各属性の Copy 返り値（+1）は抽出後すぐここで解放する（M24-c・呼出元へ CF を渡さない）。
     @OptIn(ExperimentalForeignApi::class)
     private fun readWindow(win: AXUIElementRef, focused: Boolean? = null): AxWindow {
         val titleRef = copyAttributeValue(win, kAXTitleAttribute)
@@ -338,11 +366,15 @@ object BindAccessibility {
             @Suppress("UNCHECKED_CAST")
             cfToKString(it as CFStringRef?)
         }
-        val focusedValue = focused ?: copyAttributeValue(win, kAXFocusedAttribute)?.let {
+        titleRef?.let { CFRelease(it) }
+        val focusedRef = if (focused != null) null else copyAttributeValue(win, kAXFocusedAttribute)
+        val focusedValue = focused ?: focusedRef?.let {
             @Suppress("UNCHECKED_CAST")
             CFBooleanGetValue(it as platform.CoreFoundation.CFBooleanRef?)
         } ?: false
-        val pos = copyAttributeValue(win, kAXPositionAttribute)?.let {
+        focusedRef?.let { CFRelease(it) }
+        val posRef = copyAttributeValue(win, kAXPositionAttribute)
+        val pos = posRef?.let {
             @Suppress("UNCHECKED_CAST")
             val v = it as AXValueRef?
             memScoped {
@@ -350,7 +382,9 @@ object BindAccessibility {
                 if (v != null && AXValueGetValue(v, kAXValueTypeCGPoint, p.ptr)) p.x to p.y else null
             }
         }
-        val size = copyAttributeValue(win, kAXSizeAttribute)?.let {
+        posRef?.let { CFRelease(it) }
+        val sizeRef = copyAttributeValue(win, kAXSizeAttribute)
+        val size = sizeRef?.let {
             @Suppress("UNCHECKED_CAST")
             val v = it as AXValueRef?
             memScoped {
@@ -358,12 +392,15 @@ object BindAccessibility {
                 if (v != null && AXValueGetValue(v, kAXValueTypeCGSize, s.ptr)) s.width to s.height else null
             }
         }
+        sizeRef?.let { CFRelease(it) }
         val rect = if (pos != null && size != null) AxRect(pos.first, pos.second, size.first, size.second) else null
         return AxWindow(title, focusedValue, rect, if (rect == null) lastStatus else null)
     }
 
     /** 属性値の読み出し。失敗時 [lastStatus] に AXError を残す（simple but explicit な理由:
-     * facade の各戻り値に status を行き渡らせず簡潔に保つため、最後の失敗を参照できる形にする）。 */
+     * facade の各戻り値に status を行き渡らせず簡潔に保つため、最後の失敗を参照できる形にする）。
+     * 所有権（M24-c）: attr 名 CFString は内部で消費・解放。**返り値は +1 の所有参照なので
+     * 呼出元が解放責任を持つ**（値抽出後即解放、または AxWindowHandle/AxAppHandle へ移譲して dispose）。 */
     @OptIn(ExperimentalForeignApi::class)
     private fun copyAttributeValue(element: AXUIElementRef, attrName: String): platform.CoreFoundation.CFTypeRef? {
         return memScoped {
@@ -371,6 +408,7 @@ object BindAccessibility {
                 ?: run { lastStatus = Int.MIN_VALUE; return@memScoped null }
             val out = alloc<CFTypeRefVar>()
             val st = AXUIElementCopyAttributeValue(element, attr, out.ptr)
+            CFRelease(attr) // attr 名の +1 はここで消費済み（M24-c）
             lastStatus = st
             if (st == 0) out.value else null
         }
@@ -426,6 +464,20 @@ data class AxFrameApply(
 @OptIn(ExperimentalForeignApi::class)
 class AxWindowHandle internal constructor(private val element: AXUIElementRef) {
 
+    private var disposed = false // 二重 dispose=over-release 即クラッシュのため idempotent 化（M24-c）
+
+    /**
+     * 保持する AX 要素の +1 を解放する（M24-c・所有権契約）。**使い捨てた所有者だけが 1 回**呼ぶ。
+     * TilingModule は追跡窓の乗り換え/監視解除の直後、検査ループは読み終わったら呼ぶ。
+     * 解放後の frame()/set 系使用は use-after-free になるため禁止（dispose 済みは二度と触らない）。
+     */
+    fun dispose() {
+        if (!disposed) {
+            disposed = true
+            CFRelease(element)
+        }
+    }
+
     /**
      * 同一ウィンドウ要素か（ドラッグ監視の同一性ゲート・P2-R4）。
      * **CFEqual の直輸入は K/N で不可**（`platform.CoreFoundation.CFEqual` が
@@ -448,7 +500,9 @@ class AxWindowHandle internal constructor(private val element: AXUIElementRef) {
     fun isFullScreen(): Boolean {
         val v = copyAttr(element, FULLSCREEN_ATTR) ?: return false
         @Suppress("UNCHECKED_CAST")
-        return CFBooleanGetValue(v as platform.CoreFoundation.CFBooleanRef?)
+        val full = CFBooleanGetValue(v as platform.CoreFoundation.CFBooleanRef?)
+        CFRelease(v) // Copy ルールの +1 を抽出後解放（M24-c）
+        return full
     }
 
     /** position のみ AX set（ドラッグ中サイズ戻し等、位置だけ触らない場面の逆用あり）。 */
@@ -511,25 +565,43 @@ class AxWindowHandle internal constructor(private val element: AXUIElementRef) {
 
 /// アプリ AX 要素の保持ハンドル（P2-R4・[BindAccessibility.appHandle] で作る）。
 /// 持ち回りで焦点窓だけ再取得する用途用（同一性安定の意図は [BindAccessibility.appHandle] の説明どおり）。
+/// 所有: 生成元 Create ルールの +1 を受け取る。見捨てたら `dispose()`（M24-c）。
 class AxAppHandle internal constructor(private val app: AXUIElementRef) {
+
+    private var disposed = false // idempotent（over-release 防止・M24-c）
+
+    /** 保持する +1 を解放する（使い捨てた所有者が 1 回だけ・解放後の再使用禁止・M24-c）。 */
+    fun dispose() {
+        if (!disposed) {
+            disposed = true
+            CFRelease(app)
+        }
+    }
 
     /** 焦点ウィンドウハンドル（取れなければ windows 先頭代用・Swift focusedWindow(of:) と同形）。 */
     fun focusedWindowHandle(): AxWindowHandle? {
-        copyAttr(app, platform.ApplicationServices.kAXFocusedWindowAttribute)?.let {
+        val focused = copyAttr(app, platform.ApplicationServices.kAXFocusedWindowAttribute)
+        if (focused != null) {
             @Suppress("UNCHECKED_CAST")
-            val win = it as AXUIElementRef?
-            if (win != null) return AxWindowHandle(win)
+            val win = focused as AXUIElementRef?
+            if (win != null) return AxWindowHandle(win) // +1 の所有はハンドルへ移譲（M24-c）
+            CFRelease(focused)
         }
         val arrayRef = copyAttr(app, platform.ApplicationServices.kAXWindowsAttribute) ?: return null
         @Suppress("UNCHECKED_CAST")
-        val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef? ?: return null
+        val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef?
+            ?: run { CFRelease(arrayRef); return null }
+        var out: AxWindowHandle? = null
         for (i in 0 until CFArrayGetCount(windowsArray)) {
             val element = CFArrayGetValueAtIndex(windowsArray, i) ?: continue
             @Suppress("UNCHECKED_CAST")
             val win = element as AXUIElementRef? ?: continue
-            return AxWindowHandle(win)
+            CFRetain(win) // 配列所有の要素 → ハンドル保持用に自前 +1（M24-c）
+            out = AxWindowHandle(win)
+            break
         }
-        return null
+        CFRelease(arrayRef) // Copy ルール（M24-c・retain 済み要素は生き残る）
+        return out
     }
 }
 
@@ -542,12 +614,14 @@ private val ATTR_SIZE_NAME = platform.ApplicationServices.kAXSizeAttribute
 /** Swift が属性名リテラルで読んでいたフルスクリーン属性（kAXFullScreenAttribute は導出されない）。 */
 private const val FULLSCREEN_ATTR = "AXFullScreen"
 
+/** [copyAttributeValue] と同じ所有権契約（M24-c）: attr 名は内部解放、返り値 +1 は呼出元が解放責任。 */
 @OptIn(ExperimentalForeignApi::class)
 private fun copyAttr(element: AXUIElementRef, attrName: String): platform.CoreFoundation.CFTypeRef? {
     return memScoped {
         val attr = CFStringCreateWithCString(null, attrName, kCFStringEncodingUTF8) ?: return@memScoped null
         val out = alloc<CFTypeRefVar>()
         val st = AXUIElementCopyAttributeValue(element, attr, out.ptr)
+        CFRelease(attr) // attr 名の +1 はここで消費済み（M24-c）
         BindAccessibility.markStatus(st)
         if (st == 0) out.value else null
     }
@@ -557,22 +631,26 @@ private fun copyAttr(element: AXUIElementRef, attrName: String): platform.CoreFo
 private fun readAxValuePoint(element: AXUIElementRef, attrName: String): Pair<Double, Double>? {
     val v = copyAttr(element, attrName) ?: return null
     @Suppress("UNCHECKED_CAST")
-    val axv = v as AXValueRef? ?: return null
-    return memScoped {
+    val axv = v as AXValueRef?
+    val out = if (axv == null) null else memScoped {
         val p = alloc<CGPoint>()
         if (AXValueGetValue(axv, platform.ApplicationServices.kAXValueTypeCGPoint, p.ptr)) p.x to p.y else null
     }
+    CFRelease(v) // AXValue の +1 は抽出後解放（M24-c・10Hz ホット経路）
+    return out
 }
 
 @OptIn(ExperimentalForeignApi::class)
 private fun readAxValueSize(element: AXUIElementRef, attrName: String): Pair<Double, Double>? {
     val v = copyAttr(element, attrName) ?: return null
     @Suppress("UNCHECKED_CAST")
-    val axv = v as AXValueRef? ?: return null
-    return memScoped {
+    val axv = v as AXValueRef?
+    val out = if (axv == null) null else memScoped {
         val s = alloc<CGSize>()
         if (AXValueGetValue(axv, platform.ApplicationServices.kAXValueTypeCGSize, s.ptr)) s.width to s.height else null
     }
+    CFRelease(v) // AXValue の +1 は抽出後解放（M24-c・10Hz ホット経路）
+    return out
 }
 
 /** 一時的書込経路デバッグフラグ（P2-R2 罠調査用・デモが true にして使う。既定 false）。 */
@@ -581,8 +659,9 @@ internal var axWriteDebug = false
 /**
  * AXValue 作って set（Swift `AXValueCreate(.cgPoint/.cgSize, &v)` の対応物）。
  * 座標/サイズは Double 2 成分共通のシグネチャにまとめた（point/size 両対応）。
- * 生成された AXValueRef の解放は K/N 自動 RC（`CFRelease` 生成されず・AXValueCreate は
- * GetRule 系でないが K/N が CFTypeRef として管理 — リーク検査 loops=200 で実測）。
+ * **M24-c 訂正**: 従来コメント「解放は K/N 自動 RC」は**誤診**（v0.8.0 本番 leaks 実測で
+ * AXValue 14K 個の置き忘れが反証。kb-kotlin-native §13 と同じ落とし穴）。AXValueCreate は
+ * Create ルールの +1 → set 呼び出し後に attr 名 CFString とともに明示 `CFRelease` する。
  */
 @OptIn(ExperimentalForeignApi::class)
 private fun writeAxValue(
@@ -606,10 +685,15 @@ private fun writeAxValue(
     } ?: return AxWriteResult.Error(Int.MIN_VALUE, "AXValueCreate -> null")
     return memScoped {
         val attr = CFStringCreateWithCString(null, attrName, kCFStringEncodingUTF8)
-            ?: return@memScoped AxWriteResult.Error(Int.MIN_VALUE, "attr CFString 生成失敗")
+            ?: run {
+                CFRelease(value)
+                return@memScoped AxWriteResult.Error(Int.MIN_VALUE, "attr CFString 生成失敗")
+            }
         if (axWriteDebug) println("axdbg calling SetAttributeValue")
         @Suppress("UNCHECKED_CAST")
         val st = AXUIElementSetAttributeValue(element, attr, value as platform.CoreFoundation.CFTypeRef)
+        CFRelease(attr)
+        CFRelease(value) // Create ルールの +1 を set 後解放（M24-c）
         if (axWriteDebug) println("axdbg SetAttributeValue returned st=$st")
         BindAccessibility.markStatus(st)
         when {

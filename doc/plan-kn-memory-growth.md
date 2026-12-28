@@ -13,7 +13,7 @@
 | 新 demo バンドル（現 HEAD・Release kexe・coroutine 込み・idle のみ） | ~10 分 | 16→18MB でほぼ横ばい |
 | 同一条件の初期値 | 起動直後 | 15MB（S6 gate 実測）→ 9 時間で ~11 倍 |
 | ディスク側履歴 | — | history.json 70KB・194 件（上限 trim 正常。**メモリ側の問題**） |
-| PowerReader（battery 1s の主 suspect 候補） | console leakcheck | **50,000 loop で resident diff -144KB**（リーク無し。CF 自動 RC の再確認） |
+| PowerReader（battery 1s の主 suspect 候補） | console leakcheck | **50,000 loop で resident diff -144KB**（**訂正 2026-12-28**: 「リーク無し・CF 自動 RC」は**偽陰性**だった。本番 leaks で PowerReader が元凶①と判明・`CFRelease` 明示化で leaks 90→0。空振り＋KB 台が解像度外＋`GC.collect` が ObjC ページを返さない罠。§13 罠②） |
 | **--copy 傾斜（ユーザー GUI ターミナル・2026-12-28）**: 新ビルド demo に対し 120s 流入（~200 コピー） | CPU avg 0.76%/max 1.93% | footprint 起動時 ~16MB → **流入直後 23MB** → **5 分 idle で 19MB に回収**。= 盛った分の大半は返るが **~+3MB 残存**（コピーあたり小リーク + ヒープ高水位の合わせ技示唆） |
 
 **作動仮説**: 増加は**インタラクション相関**（コピー記録経路 / menuNeedsUpdate 再構築の
@@ -72,15 +72,17 @@ retained か、K/N が OS に返さない回収済みページかのどちらか
 
 **元凶①修正（このコミット）**: `PowerReader.read()` の Copy/Create 参照（IOPS blob/list・
 registry プロパティ辞書×2・キー CFString）を明示 `CFRelease`。`CFRelease` は
-platform klib に生成されないため `appservices.def` に `extern void CFRelease(const void*)` を
+platform klib に生成されないため（**のち M24-c で訂正: 生成元は CoreFoundationBase モジュールで
+`platform.CoreFoundation.CFRelease` が使える。デフ宣言版も動作に問題なし**）`appservices.def` に
+`extern void CFRelease(const void*)` を
 宣言してリンク（新規 cinterop 增加なし）。検証: leaks 90/5.2KB→**0**・demo-ps leakcheck
 1000 loop PASS・core 246・gui-selftest 22。**idle 傾斜（+3MB/h ≈ 1Hz×KB 台）の主因だった**
 ため、本番デプロイ後の傾斜再実測が締めゲート（`footprint -p <pid>` を 1h 間隔で 2 点）。
 
-**AX 系（Accessibility.kt）は未修正**: 同じ Create/Copy 置き忘れのパターンが多数あるが、
-demo bundle は TCC アクシビリティ未許可のため **成否 path の Δ が測れない**（ヒット 0/50 実測）。
-安易な手動解放は over-release クラッシュリスク。**本番デプロイ後にタイル操作を伴う傾斜実測**
-で成否を確定してから着手する（次タスク候補 M24-b。MenuKit rebuild 抑制と併走）。
+**AX 系（Accessibility.kt）は後継 M24-c で修正実施（2026-12-28）**: 同じ Create/Copy 置き忘れの
+パターンを実コード突合で全箇所確認し、`doc/plan-kn-ax-cfrelease.md` のとおり所有権契約化＋
+明示解放で修正（ドラッグ監視のハンドル回しは dispose 対で対応）。成否 path の Δ 実測は
+本番デプロイ後の `leaks` 2 点に置く（クローズ条件は M24-c plan のとおり・実機確認待ち）。
 
 **次タスク（M24-b として PROGRESS 登録）**: ① MenuKit: 開くたび rebuild → 署名ゲート
 （宣言の可変部分=プレゼン submenu 実態のみ比較、不変なら rebuild せずライブ行再評価だけ）

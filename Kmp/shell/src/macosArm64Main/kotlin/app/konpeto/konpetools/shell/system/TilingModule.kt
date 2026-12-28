@@ -167,6 +167,8 @@ class TilingModule(
         val writeStart = elapsedNanos()
         val writeOnce = handle.writeFrameOnce(target)
         val writeMs = (elapsedNanos() - writeStart) / 100_000 // 0.1ms 単位
+        // ponytail: handle は検証連鎖が捕捉するためここで dispose しない（連鎖収束後 GC とともに
+        // +1 が 1 個残る・タイル操作あたり ~130B の有界残量）。溜まりが実測されたら連鎖終端で dispose。
         if (writeOnce is AxWriteResult.Ok) scheduleFrameVerify(gen, handle, target, attempt = 0)
         runtimeLog("apply ${tile.name} gen=$gen write=$writeOnce set=${writeMs / 10.0}ms")
         lastTile = TileRecord(pid, prev, appliedTile, destIndex)
@@ -192,6 +194,7 @@ class TilingModule(
         val pid = targetPid ?: rec.pid
         val handle = BindAccessibility.focusedWindowHandle(pid) ?: return null
         val apply = handle.setFrame(rec.frame)
+        handle.dispose() // M24-c: 同期一回限りのハンドルは使い切りで解放
         return ApplyReport(rec.appliedTile, rec.frame, apply.landed, apply.result, apply.attempts, "復元")
     }
 
@@ -365,9 +368,28 @@ class TilingModule(
     /** 監視状態だけ止める（lastTile は保持・Swift stopDragWatch 対応。**Timer の破棄は呼び出し側**）。 */
     fun stopDragWatch() = clearWatchState()
 
+    /**
+     * 追跡窓の乗り換え（M24-c・CF 所有権）: 新しい窓ハンドルをadoptし、**乗り換え前の
+     * 旧ハンドルをこの瞬間に dispose** する。焦点窓プロキシは毎ティック Copy で届く +1 の
+     * 新物体（leaks 実測 ≈10 個/秒の元凶）なので、ここで释放しないと armed 中に積む一方。
+     * 偽観測注入 golden（handle=null）は no-op。解放旧が検証連鎖に生きている経路は無い
+     * （連鎖は applyTile 専用ハンドル / FullRestore で見捨てた fresh のみ・後者は dispose しない）。
+     */
+    private fun adoptWatchHandle(handle: AxWindowHandle?) {
+        if (handle == null) return // 偽観測（golden）は素通り
+        val prev = watchedHandle
+        watchedHandle = handle
+        if (prev != null && prev !== handle) prev.dispose()
+    }
+
     private fun clearWatchState() {
         dragArmed = false
+        watchedApp?.dispose() // M24-c: app ハンドルの唯一の所有者は本フィールド（ティック内で tickDragWatch 以降に参照なし）
         watchedApp = null
+        // watchedHandle は here で dispose **しない**: 同じティックで FullRestore 連鎖/set 実行が
+        // まだ参照している可能性がある。使い捨てられるティック末尾で dragWatchTick が dispose する
+        // （ponytail: arm/stop 境界で最後に取り残されたハンドル 1 個/監視セッションは未解放で許容・
+        // 数百 B 規模。溜まりが実測されたら arm 時回収を足す）。
         watchedHandle = null
         watchEstablished = false
         lastWatched = null
@@ -412,7 +434,7 @@ class TilingModule(
         when (obs) {
             is DragObservation.FocusUnavailable -> return DragWatchEvent.SkippedFocusRead
             is DragObservation.Tracked -> {
-                if (obs.handle != null) watchedHandle = obs.handle
+                adoptWatchHandle(obs.handle)
                 watchEstablished = true // watchWindow = fresh 相当
                 frame = obs.frame
             }
@@ -426,7 +448,7 @@ class TilingModule(
                     }
                     // 枠が連続（真裏に重なる窓・プロキシ入れ替わりで実は同一窓）→ 追跡を乗り換えて続行
                 }
-                if (obs.handle != null) watchedHandle = obs.handle
+                adoptWatchHandle(obs.handle)
                 watchEstablished = true
                 frame = obs.frame
             }
@@ -541,6 +563,10 @@ class TilingModule(
             }
             else -> Unit
         }
+        // M24-c:: このティックの fresh ハンドルが追跡状態にadoptされなかった場合（同一性見送り・
+        // 追跡解除系イベント）はここで dispose。FullRestore を除くのは検証連鎖がハンドルを
+        // 捕捉して後刻使うため（→ 検証収束まで生存・1 復帰につき 1 個で有界）。
+        if (ev !is DragWatchEvent.FullRestore && watchedHandle !== fresh) fresh.dispose()
         return ev
     }
 
@@ -698,11 +724,17 @@ class TilingModule(
             println("shell-system-tile: own-pid write は行わない（自己照射は 27.3 で trap 実測・実測は bindTilingDemo 対別プロセス側）")
             val writeOk = true // 計算一致と read 経路が生きていることまでが selftest の責任範囲
 
-            // リーク検査: handle.frame()/setFrame 相当の AXValue 生成を 200 回（AXValue/AXValueRef 解放）。
+            // リーク検査: handle.frame()/setFrame 相当の AXValue 生成を 200 回（M24-c 以降は
+            // frame 読み・ハンドルともに使い切りで CF を置くはず → Δ≈0 が期待値）。
             val before200: Long
-            repeat(50) { BindAccessibility.focusedWindowHandle(ownPid)?.frame() }
+            fun churn() {
+                val h = BindAccessibility.focusedWindowHandle(ownPid)
+                h?.frame()
+                h?.dispose()
+            }
+            repeat(50) { churn() }
             GC.collect(); before200 = residentSize()
-            repeat(200) { BindAccessibility.focusedWindowHandle(ownPid)?.frame() }
+            repeat(200) { churn() }
             GC.collect()
             val after200 = residentSize()
             val leakOk = after200 - before200 < 4L * 1024 * 1024
