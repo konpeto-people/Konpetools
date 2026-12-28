@@ -97,7 +97,11 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
   P1-B の 4 デモで自作 .def が必要だったのは **Carbon のみ**。存在確認は
   `strings ~/.konan/kotlin-native-prebuilt-*/klib/platform/macos_arm64/org.jetbrains.kotlin.native.platform.<X>/default/linkdata/*/*.knm | grep <symbol>`
 - サブフレームワークヘッダ（`HIToolbox/...`）は cinterop に通らない。umbrella（`Carbon/Carbon.h`）起点で解決
-- **CFRelease/CFRetain/CFGetTypeID は生成されない**（CFTypeRef の RC はランタイム自動）。
+- **CFRelease/CFRetain/CFGetTypeID は platform klib に存在する**（M24-c で訂正・実測）。生成元は
+  `CoreFoundationBase` モジュールで package は `platform.CoreFoundation` のまま →
+  `import platform.CoreFoundation.CFRelease` で直接使える。旧記述「生成されない（CFTypeRef の RC は
+  ランタイム自動）」は**誤り**で、これを信じたまま Create/Copy の +1 を放置したのが M24/M24-c の
+  常駐リーク真因（§13・§13.1）。解放は自動でなく**受領側で 1 対 1 の `CFRelease`** が要る。
   **`CFDictionaryRef as? NSDictionary` の toll-free bridging cast は "cast can never succeed" で常に null**
   （ラウンド 2 訂正。バッテリー機で値読み全滅する潜伏バグになった）。CF 辞書読みは
   `CFDictionaryGetValue` + unchecked pointer cast で。`CFSTR` 系定数は Kotlin `String` に畳まれるので、
@@ -316,19 +320,21 @@ Create/Copy 返り値 (+1) は**置き忘れたまま毎tick堆積した**。
   構造が変わったときだけ rebuild + ライブ行はタイトル再評価のみ」**（MenuKit 側タスク化）。
 
 **解放の実装作法（本リポジトリの裁定）**:
-- `CFRelease` は platform klib に生成されない（実測）ので **自作 `appservices.def` の
-  `---` ブロックに `extern void CFRelease(const void *cf);` を宣言**し、
-  `-framework CoreFoundation` とリンクする（`CFTypeRef` は C ABI 上 `const void*` なので
-  シグネチャ実一致。新規 cinterop を増やさない・既存 def 拡張までが「自作 1 個」の範囲）。
+- `CFRelease`/`CFRetain` は**platform klib に存在する**（M24-c で訂正・実測）。生成元は
+  `CoreFoundationBase` モジュールだが package は `platform.CoreFoundation` のままなので
+  `import platform.CoreFoundation.CFRelease` で直接使える（PowerAssertion・Accessibility.kt 実績）。
+  ※ 旧記述「platform klib に生成されない（実測）」は CoreFoundation モジュールだけ見た誤認。
+  `appservices.def` の `extern void CFRelease(const void *cf);` も動作し本番で稼働中（PowerReader）
+  だが**新規に使う理由は無い**。Get/Copy/Create ルールの +1 は受領側で 1 対 1 の `CFRelease`。
 - Copy/Create ルール（`IOPSCopy*`/`IORegistryEntryCreateCF*`/`CFStringCreate*`）は受領後
   必ず `CFRelease`。Get ルール由来（`CFDictionaryGetValue`/`CFArrayGetValueAtIndex`/
   `IOPSGetPowerSourceDescription`/CFArray の要素）は**解放禁止**（over-release クラッシュ）。
 - **配列から取った要素をハンドルで保持する design は「配列より長生きできない」**
-  （要素は借用。配列を解放したら要素も死ぬ）。保持するなら `CFRetain` が要る（未導入）。
-  ※ Accessibility.kt の AX 系（`AXUIElementCreateApplication` 等）も Same 疑いだが、
-  **demo bundle は TCC 未許可で成功 path を実測できない**（TCC は bundle ID+署名紐付）。
-  成功 path の Δ 実測（本番 bundle or demo に一時許可） antes of 手当て。安易な
-  手動解放は over-release のため禁止—`--mem-probe` H 位相が判定ゲート。
+  （要素は借用。配列を解放したら要素も死ぬ）。保持するなら `CFRetain` + 対応する解放の対が要る
+  （**M24-c で導入済**: `windowHandles`/`AxAppHandle` の配列フォールバックが retain し、
+  `AxWindowHandle.dispose()`/`AxAppHandle.dispose()`（idempotent）で解放）。
+  ※ Accessibility.kt の AX 系（`AXUIElementCreateApplication` 等）の Same 置き忘れは
+  **M24-c で手当て済**（下記 §13.1）。成否 path のクローズ実測は本番 leaks 2 点（進行中）。
 - **検証道具の罠**: ① `leaks` は「到達不能」のみ映す — AppKit が保持する見かけ上リークは
   `heap`（生存ヒストグラム）でないと見えない ② 「battery 1s loop leakcheck 清白」は
   **バッテリー無し機では registry/IOPS の主経路が空振りする偽陰性**（本リポジトリの実測）。
@@ -336,3 +342,30 @@ Create/Copy 返り値 (+1) は**置き忘れたまま毎tick堆積した**。
   ページを OS に返さない（resident/fp は高水位を維持する）— 「GC 後 Δ」は
   autoreleasepool を **1 反復ごとに**抜いて初めて意味を持つ（抜かないとプール溜め込みで
   線形に盛れる。menuRebuild 最初の数値はそれが本体だった）
+
+### 13.1 M24-c: AX 系ハンドルの所有権契約（2026-12-28 実装・§13 の「Same 疑い」が本番で顕在化）
+
+**再発の実測**: M24①②修正後の本番 v0.8.0 でも leaks が 18,284→35,445 件/5.8 分（≈50 件/秒）。
+クラス分布 `AXValue`/`AXUIElement`/`CFString` で `Accessibility.kt` の Create/Copy 置き忘れと確定
+（駆動源=タイル ドラッグ監視 0.1s Timer。毎ティック焦点窓プロキシ+AXValue×2+attr CFString×3 が無所有）。
+別プロセス実測でも 1 時間 46 分で 166,693 件/8.03MB・ROOT LEAK が `AXUIElement+CFData` 対。
+
+**`writeAxValue` の旧コメント「AXValueCreate の解放は K/N 自動 RC」は誤診**（当時の
+「リーク検査 loops=200 で実測」は TCC 未許可の失敗 path 空振り・§13 罠②の同型）。
+K/N は注釈なし C 関数の `CFTypeRef` を追跡しない（§13 本体と同じ）。**失敗 path の清白は
+成功 path の清白ではない**。
+
+**導入した所有権契約（`Accessibility.kt` の規約）**：
+- `copyAttr`/`copyAttributeValue`: attr 名 CFString は内部消費・解放。**返り値 +1 は呼出元所有**
+  （値を Kotlin へ抽出したら即 `CFRelease`。CF を関数外へ逃がさない）。
+- `AxWindowHandle`/`AxAppHandle` は +1 を**移譲受け取り**、`dispose()`（idempotent・二重解放防止）で
+  解放。割当側は「乗り換えの瞬間に旧を dispose」（`TilingModule.adoptWatchHandle`／
+  `dragWatchTick` 末尾で非 adopt fresh を dispose）。**検証連鎖（scheduleFrameVerify）が捕捉する
+  ハンドルは dispose しない**（後刻 use の use-after-free=即クラッシュ）。
+- 配列要素をハンドルへ移す所だけ `CFRetain`（配列所有分は配列解放で消えるため・§13 作法の対応対）。
+- 例外として有界残量を許容（ponytail コメント付き）: applyTile 検証連鎖 1 個/操作、
+  arm/stop 境界で取り残し 1 個/監視セッション（~130B 台）。毎ティック成長する経路をゼロにすることが目的。
+
+**検証の実情**: demo bundle は AX 許可が出ており gui-selftest の tile write 成功 path が緑
+（apply 10 回+検証連鎖・over-release クラッシュ無し）。`--mem-probe` H は TextEdit 不在で
+ヒット 0/50=判定不可だった → クローズは本番デプロイ後の leaks 2 点（armed窓 Δ≈0）に置く。

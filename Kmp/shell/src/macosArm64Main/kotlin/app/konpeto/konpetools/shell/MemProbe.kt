@@ -174,9 +174,9 @@ internal fun ShellApplication.runMemProbeAndQuit() {
     mark("batteryRefresh×200", 200)
 
     // H) AX 経路 churn（タイル/ドラッグの高頻度面）: focusedWindowHandle+frame を自プロセスで
-    //    回す。Δ が KB 台なら Create/Copy ルール参照が漏れている（= platform klib の
-    //    注釈が効いていない）ので手動解放が必要。Δ≈0 なら自動管理が効いていて不要
-    //    （安易な CFRelease は over-release クラッシュなので、この実測が判定ゲート）。
+    //    回す。M24-c の明示解放導入後は **Δ/回 ≈0 が期待値**（attr CFString・AXValue・ハンドル
+    //    すべて使い切りで解放されるはず）。KB 台残るなら別の CF 参照置き忘れ → leaks クラス
+    //    分布で追跡。ハンドルは dispose して測る（していないと所有 +1 が乗って判定が濁る）。
     val ownPid = platform.posix.getpid().toInt()
     // 対象は TextEdit（窓を持つ確定対象・`open -g -e` で用意）→ 無ければ frontmost → 自プロセス。
     // 注意: demo bundle は TCC アクシビリティ未許可のためヒット 0 になりうる（成功 path の
@@ -188,10 +188,20 @@ internal fun ShellApplication.runMemProbeAndQuit() {
         ?: platform.AppKit.NSWorkspace.sharedWorkspace.frontmostApplication?.processIdentifier?.toInt()
         ?: ownPid
     var hits = 0
-    repeat(50) { BindAccessibility.focusedWindowHandle(axPid)?.frame()?.let { hits++ } }
+    repeat(50) {
+        val h = BindAccessibility.focusedWindowHandle(axPid)
+        h?.frame()?.let { hits++ }
+        h?.dispose()
+    }
     println("$TAG memprobe axPid=$axPid 窓取得ヒット=$hits/50（0 なら権限/対象エラー・判定不可）")
     mark("axFocused+frame warmup×50", 1)
-    repeat(400) { kotlinx.cinterop.autoreleasepool { BindAccessibility.focusedWindowHandle(axPid)?.frame() } }
+    repeat(400) {
+        kotlinx.cinterop.autoreleasepool {
+            val h = BindAccessibility.focusedWindowHandle(axPid)
+            h?.frame()
+            h?.dispose()
+        }
+    }
     mark("axFocused+frame×400", 400)
 
     // E) idle: GC 後に 3s 置いて fp が下がるか（K/N のページ返却の実挙動確認）

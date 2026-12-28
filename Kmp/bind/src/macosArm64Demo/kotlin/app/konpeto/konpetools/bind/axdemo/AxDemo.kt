@@ -88,6 +88,9 @@ import platform.posix.time_tVar
 /// - `NSWorkspace.runningApplications` は AppKit バインディングに無い →
 ///   `NSRunningApplication.runningApplicationsWithBundleIdentifier` を使う。
 /// - 返り値の CF/AX 参照は K/N の自動 RC が管理（CFRelease は生成されず不要）。
+///   ※ **M24-c で訂正**: この注記は誤りだった（本番 leaks 実測で AX 系 +1 の置き忘れが顕在化、
+///   製品 facade は明示解放+dispose 契約へ・doc/kb-kotlin-native.md §13/§13.1）。
+///   本デモは自己完結の読み捨て経路のため動作には影響なし。
 private const val TAG = "bind-ax-demo"
 
 /// ファイルログの置き場所（open 起動で stdout が消えるため。C の KonpeUiDemo と同流儀）。

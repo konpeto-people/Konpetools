@@ -60,3 +60,34 @@ CF の Get/Copy/Create rule の置き忘れ。解放口 `CFRelease` は `appserv
 | 失敗 path（demo・TCC 未許可）だけでは成否 path の検証にならない | クローズ計測は本番デプロイ後の `leaks` 2 点に置く（成否 path 実測の場として本番を使う） |
 | 修正後に残る微傾斜（K/N GC 高水位・AXValue 以外の別漏れ） | 修正は 1 原因 1 コミット（M24 と同じ締め方）。残傾斜が出たら leaks クラス分布で次の元凶を局所化 |
 | TCC・署名の事故（本番 ID 触る） | 手順は既定の kn-release.sh 経路のみ。bundle ID・署名 ID・TeamIdentifier 不変（D-2） |
+
+## 実施記録（2026-12-28・手順 1-3 完了・手順 4 の本番クローズ計測待ち）
+
+**差分**（#1-#6 すべて実装。自動検証緑・実機クローズは未＝✅ ではない）:
+
+- `Kmp/bind/.../facade/Accessibility.kt` — 所有権契約を明文化し全呼出元を追随:
+  `copyAttributeValue`/`copyAttr` は attr 名 CFString を内部解放・返り値 +1 は呼出元所有。
+  `readWindow`/`readFocusedWindow`/`readAxValuePoint`/`readAxValueSize`/`isFullScreen`/`writeAxValue`
+  は抽出後即 `CFRelease`（584 行の誤診コメントも訂正）。`focusedWindow`/`windows`/
+  `windowHandles`/`focusedWindowHandle`/`isTrusted` 系は app 要素・配列・辞書・value を対応解放。
+  配列要素→ハンドルは `CFRetain`、`AxWindowHandle.dispose()`/`AxAppHandle.dispose()`
+  （idempotent）で解放対。`appservices.def` の「CFRelease 未生成」コメントも事実に訂正
+  （platform klib の CoreFoundationBase モジュール由来で `platform.CoreFoundation.CFRelease` が使える）。
+- `Kmp/shell/.../system/TilingModule.kt` — ハンドル回しを dispose 対に: `adoptWatchHandle`
+  （乗り換え時に旧窓ハンドルを即 dispose・golden の偽観測 handle=null は素通り）、
+  `dragWatchTick` 末尾で非 adopt の fresh を dispose（**FullRestore は検証連鎖が捕捉するため除外**
+  ＝後刻 use の use-after-free 回避）、`clearWatchState` で `watchedApp` を dispose
+  （`watchedHandle` は同一ティック内の連鎖生存 possibility があるためここで dispose しない）。
+  `restoreLast` は使い切り dispose。`applyTile` の連鎖捕捉ハンドルは有界残量として ponytail 注記。
+- `Kmp/shell/.../MemProbe.kt` — H 位相の churn を dispose 込みに変更（解放済み前提の Δ 測定に更新）。
+
+**自動検証（2026-12-28・開発シェル）**:
+- `:shell:linkKonpeShellDebugExecutableMacosArm64` 緑（`platform.CoreFoundation.CFRelease/CFRetain` 型解決・リンク可を実証）
+- `:core:macosArm64Test` `:ui:macosArm64Test` 緑（変更不要・UP-TO-DATE 緑）、`audit-shell-syscalls.sh` OK
+- demo バンドル gui-selftest **24 項目 PASS**・tile apply write=Ok（demo bundle は AX 許可出ており
+  **成功 path 実走**・検証連鎖リトライ経由で over-release クラッシュ無し）
+- `--mem-probe` H は TextEdit 不在でヒット 0/50＝判定不可（成否 path の Δ は手順 4 の本番 leaks 2 点で確定させる）
+
+**残作業（クローズ条件）**＝本手順 4: ユーザー GUI ターミナルで `bash scripts/kn-release.sh` →
+デプロイ後、ドラッグ監視 armed 窓で `leaks <pid>` 2 点（Δ≈0・50 件/秒が消えること）＋1 日 footprint
+≤35MB＋タイル/ドラッグ復帰の動作回帰無しの実機確認。**手順 5 の知見追記は済**（kb-kotlin-native §13・§13.1）。

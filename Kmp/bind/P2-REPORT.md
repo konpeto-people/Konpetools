@@ -34,6 +34,8 @@ class AxWindowHandle internal (…) {
 ```
 - **AXValue 生成は `AXValueCreate(kAXValueTypeCGPoint/kAXValueTypeCGSize, &CGPoint/CGSize)`**
   （Swift と同一経路）。解放は K/N 自動 RC（`CFRelease` 生成されず）。
+  ※ **M24-c で訂正**: この注記は誤り。`AXValueCreate` は Create ルールの +1 で、解放しないと
+  本番 leaks で AXValue が量産された（`doc/kb-kotlin-native.md` §13.1）。M24-c で set 後 `CFRelease` 実装済。
 - `setFrame` は **位置→サイズの順**（Swift setFrame の教訓: サイズ先だと clamp バグ）。
   50ms 読み戻しで ≤1pt 収束まで再適用（既定 3 回）。同期版（非同期連鎖化は R3 検討）。
 - 内部に `axWriteDebug`（internal・既定 false）— 書込経路 step ログの切り分けスイッチ。
