@@ -91,7 +91,7 @@
   check-api 180/0・check-start 52/0（検査台 1 件は PORT 既定外実行時の `:8799` ハードコード偽陽性→
   `PORT` 参照へ修正済・両ポートで 52/0 確認）・audit OK・drift OK。
 
-### 実機スモーク（次ビルドで・ユーザー）
+### 実機スモーク（2026-12-28 ユーザー OK → K23-4 ✅）
 - 設定窓「ログイン時起動」OFF→ON→OFF が従来どおり（`runLaunchctl` の exec 経路化の実動作確認）
 - プレゼン起動中 `pmset -g assertions | grep -i konpe` に PreventUserIdle 系が出る
   （`BindSleepAssertion` 移管の実動作。終了で消える）— 実 funnel は触らない運用のまま任意
