@@ -10,7 +10,7 @@
 #   bash Kmp/bind/scripts/bundle-axdemo.sh            # Debug + ad-hoc 署名（開発シェルで可）
 #   bash Kmp/bind/scripts/bundle-axdemo.sh --zip      # 配布検証用 zip も出す（ditto）
 #
-# ══ TCC 保護の絶対ルール（kn-bundle.sh / kb-signing-tcc / D-2 と同一）══
+# ══ TCC 保護の絶対ルール（kn-release.sh / kb-signing-tcc / D-2 と同一）══
 # bundle ID は **app.konpeto.konpetools.axdemo 固定**。
 # 本番 ID `app.konpeto.konpetools` を流用すると現役アプリの TCC 許可が壊れる。改変禁止。
 #
@@ -48,7 +48,7 @@ chmod +x "$APP/Contents/MacOS/$APP_NAME"
 echo "-- 依存ライブラリ（システム領域外が出ていたら注意）:"
 otool -L "$APP/Contents/MacOS/$APP_NAME" | tail -n +2 | sed 's/^/   /'
 
-# --- 2) Info.plist（LSUIElement 常駐型。キー構成は本番 Resources/Info.plist / kn-bundle.sh 踏襲）---
+# --- 2) Info.plist（LSUIElement 常駐型。キー構成は本番 Resources/Info.plist 踏襲）---
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

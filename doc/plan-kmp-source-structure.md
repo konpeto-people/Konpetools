@@ -25,7 +25,15 @@
 > **進捗（2026-12-28）**: T1 完了（ gui-selftest/clip-selftest/mem-probe を同 package の
 > `GuiSelfTest.kt`(256 行) / `MemProbe.kt`(216 行) へ抽出。検査項目・順序不変で gui 24 項目緑、
 > ShellApplication 1117→673 行。自己検証アクセス用に一部 private→internal 化）。
-> T4 基準文を AGENTS 設計規則に追加済。残 T2 / T3 / T4 実体。
+> T4 基準文を AGENTS 設計規則に追加済。**T2 完了**（ui/demo 足場 6 ファイル退役・
+> `konpeUiDemo` executable 削除・SelfTest 検査は `:ui:macosArm64Test` 22 移植 + gui-selftest
+> 代替宣言。対応表 `doc/k23-4-t2-coverage.md` で減り 0 機械確認。P0 スタブ konpeCoreDemo と
+> `scripts/kn-bundle.sh` も退役）。**T3 完了**（bind 検査台 9 executable を `demo`
+> カスタムコンパイル `macosArm64Demo` へ隔離。`bind/build.gradle.kts` の `compilations.create`+
+> `Executable.compilation` 付け替え・`associateWith(main)` で internal と cinterop klib が
+> 伝播（KGP 2.4 実測可）。binary 名・kexe 経路・link タスク名は不変で demo-*.sh 全門無修正緑。
+> main compilation は製品 facade のみ）。残=**T4 実体**（getifaddrs→bind NetworkInfo、
+> runLaunchctl popen→core Process、posix/darwin 直呼び grep 監査と例外宣言）。
 
 | # | 内容 | 実行形態 |
 |---|---|---|

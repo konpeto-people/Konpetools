@@ -8,14 +8,8 @@ plugins {
 kotlin {
     // 単一ターゲット（feasibility-kotlin-native）。commonMain に置いたものがそのまま macosArm64 でビルドされる。
     macosArm64 {
-        binaries {
-            // P0 足場: 「起動して終了する」だけのスタブ実行ファイル（link 検証用）。
-            // 注意: K/N 2.4 で binaryOption("entryPoint") は廃止（Unknown binary option）。
-            // Executable.entryPoint（コンパイラ `-e` に相当）で明示指定する（kb-kotlin-native）。
-            executable("konpeCoreDemo") {
-                entryPoint = "app.konpeto.konpetools.core.demo.main"
-            }
-        }
+        // K23-4: P0 足場スタブ konpeCoreDemo は退役（link 検証は :shell 実製品経路と
+        // macosArm64Test が担う）。main compilation は製品コードのみ。
     }
 
     sourceSets {

@@ -11,8 +11,8 @@ plugins {
 kotlin {
     macosArm64 {
         binaries {
-            // 本番相当の実行ファイル。バンドル化（.app）は GUI セッションの正式署名経路で
-            // scripts/kn-bundle.sh を :shell 対応させるのが P2-P3 の司会タスク。
+            // 本番相当の実行ファイル。バンドル化（.app）は scripts/kn-bundle-shell.sh（demo）
+            // / scripts/kn-release.sh（正式署名・GUI セッション限定）。
             executable("konpeShell") {
                 entryPoint = "app.konpeto.konpetools.shell.main"
             }
