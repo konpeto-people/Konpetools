@@ -6,7 +6,7 @@ package app.konpeto.konpetools.core.api
 // Swift の Foundation Process 相当を fork/exec + pipe + poll で自前実装する。Swift が Foundation
 // Process で踏んだ「readDataToEndOfFile を先に呼ぶとハング」を構造的に避けるため、
 // **読み取りは生存中から poll で並行に進める**（Swift は終了後に読む設計。出力が pipe を満たして
-// 子ブロック→亲も待ちブロック、のデッドロック余地をなくす強化になっている）。
+// 子ブロック→親も待ちブロック、のデッドロック余地をなくす強化になっている）。
 //
 // fork 後の子プロセスは async-signal-safe な呼び出しだけ（dup2/close/execv/_exit）。
 // argv は fork **前**に親側のアロケータで確保しておく（子は malloc を触らない）。

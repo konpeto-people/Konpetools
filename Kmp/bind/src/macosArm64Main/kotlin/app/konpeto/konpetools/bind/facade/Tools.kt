@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用多数（R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用多数（R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.bind.facade
 
@@ -13,7 +13,7 @@ import platform.posix.pclose
 import platform.posix.popen
 
 /// ツール実行結果。exitCode はシェル終了ステータス復号後（WEXITSTATUS 相当）。
-/// 信号死は負値（-signal）で返す（0 は成功专用）。
+/// 信号死は負値（-signal）で返す（0 は成功専用）。
 data class ToolRun(val exitCode: Int, val output: String) {
     val ok: Boolean get() = exitCode == 0
 }

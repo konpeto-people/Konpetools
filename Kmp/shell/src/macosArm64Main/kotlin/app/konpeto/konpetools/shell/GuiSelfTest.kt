@@ -100,7 +100,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     val sv = settingsWindow.isVisible()
     settingsWindow.toggle()
     check("settingsOpenClose", sv && !settingsWindow.isVisible())
-    // P3-S3 陷阱回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
+    // P3-S3 罠回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
     // （本番 ID 起動で起動直 NPE した実測・2026-12-27）。実ストアに自己テストキー
     // 往復 — demo ID 稼働では suite 経路、本番稼働では standard 経路。どちらでも捕まえる
     val prefsProbe = PreferencesKeyValueStore()
@@ -161,7 +161,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         // ① submenu の menuNeedsUpdate では rebuild を発火しない（開いた submenu が壊れない）
         // ② main でも**発火する** — しかも AppKit と同じ状況、つまり「ObjC 側から
         //    作り直されたブリッジラッパ」で呼んだとき。external class は `===` が
-        //    保証されないので、`==`（isEqual: 写像）でないとここで落ちる（F5 実機陷阱:
+        //    保証されないので、`==`（isEqual: 写像）でないとここで落ちる（F5 実機罠:
         //    === ガードだとプレゼンの稼働状態反映が黙って死んだ。2026-12-26）
         run {
             var fired = 0
@@ -198,7 +198,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
             val sel2 = probe.menu.itemAtIndex(0)?.action
             check("selectorReuse", sel1 != null && sel1 == sel2, "sel再利用=${sel1 != null && sel1 == sel2}")
             // M24-b rebuild ゲート: 偽 sig で決定的検証（本番ゲートはプレゼン実態が必要で
-            // 自己検証から決定的に切り替えられないため、同一実装を注入驱动で検査する）。
+            // 自己検証から決定的に切り替えられないため、同一実装を注入駆動で検査する）。
             var gateSig = "a"
             var gateFires = 0
             val gate = MenuRebuildGate(
@@ -229,7 +229,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
     // coroutine を launch し、**別の** main queue コールバック（400ms 後の dispatch_after）
     // で判定する。
-    // 【実測陷阱 2026-12-27】同期ポンプでは検証不能 — 本 selftest 自身が
+    // 【実測罠 2026-12-27】同期ポンプでは検証不能 — 本 selftest 自身が
     // dispatch_after(main queue) のコールバック中に走っており、main queue の drain は
     // 現在のコールバックに占有される。入れ子の CFRunLoopRunInMode では新規 item が
     // 絶対に空かない（素の dispatch_async_f ですら ticks 満了で false 実測）。

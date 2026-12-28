@@ -26,7 +26,7 @@ import platform.posix.unlink
 ///   （レンダリング結果と置き場所を返すだけ。実ファイルを書かない）。
 /// - 実ファイルを書くのは `dryRun=false` を**明示したときだけ**。
 ///
-/// ══ TCC / 常駐安全の絶対ガード（本タスクの约束）══
+/// ══ TCC / 常駐安全の絶対ガード（本タスクの制約）══
 /// 本 facade は既定で**本番 ID `app.konpeto.konpetools` の plist を生成/インストールしない**
 /// （[validate]/[install]/[uninstall] は本番 label を拒否 = demo ラウンドまでの約束）。
 /// **P3-S4（2026-12-27・司会承認済）で段階化**: `allowProduction=true` を明示した呼び出しだけ
@@ -57,7 +57,7 @@ data class LaunchAgentResult(
     val dryRun: Boolean,
     val plistPath: String,
     val plistXml: String?,
-    /** 実行しなかった/できなかった理由（校验問題・拒否・書込失敗）。空なら成功相当。 */
+    /** 実行しなかった/できなかった理由（検証問題・拒否・書込失敗）。空なら成功相当。 */
     val problems: List<String>,
 ) {
     val ok: Boolean get() = problems.isEmpty()
@@ -79,7 +79,7 @@ object BindLaunchAgent {
     }
 
     /**
-     * 静的校验のみ（ファイルも launchctl も触らない）。問題一覧を返す（空 = OK）。
+     * 静的検証のみ（ファイルも launchctl も触らない）。問題一覧を返す（空 = OK）。
      * 本番 label は [allowProduction]=false のときだけ問題になる（既定 false = 従来の絶対拒否。
      * P3-S4 段階化・呼び出し側は稼働 bundle ID が本番 ID であることを確認して true を渡す）。
      */
@@ -99,7 +99,7 @@ object BindLaunchAgent {
         return problems
     }
 
-    /** XML plist をレンダリング（[validate] は呼ばない — 呼び出し側で先に校验すること）。 */
+    /** XML plist をレンダリング（[validate] は呼ばない — 呼び出し側で先に検証すること）。 */
     fun renderPlistXml(spec: LaunchAgentSpec): String {
         val args = spec.programArguments.joinToString("\n") { "\t\t<string>${xmlEscape(it)}</string>" }
         return buildString {

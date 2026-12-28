@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # P2-R1 製品化 facade 自己検証: bindFacadeSelfTest（hotkey 2登録+衝突+全解除 / 電源 reader /
-# AX 再読 / LaunchAgent 校验）+ demo label plist の plutil lint（実ファイル往返・最後に削除）。
+# AX 再読 / LaunchAgent 検証）+ demo label plist の plutil lint（実ファイル往返・最後に削除）。
 #
 # 使い方: bash Kmp/bind/scripts/demo-facade.sh
 # 注意: demo plist（label app.konpeto.konpetools.axdemo）は書くが **launchctl 登録はしない**
@@ -25,7 +25,7 @@ log "== build =="
   tail -n 3 | tee -a "$LOG"
 
 log ""
-log "== facade selftest（hotkey/電源/AX/LA 校验・dry-run） =="
+log "== facade selftest（hotkey/電源/AX/LA 検証・dry-run） =="
 "$KEXE" 2>&1 | tee -a "$LOG"
 
 log ""

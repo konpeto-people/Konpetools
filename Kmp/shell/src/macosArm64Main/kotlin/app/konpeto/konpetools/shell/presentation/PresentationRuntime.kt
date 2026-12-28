@@ -123,7 +123,7 @@ class PresentationRuntime(
     /** funnel を**開けた**ときの URL。null でも [funnelTried] なら閉じ確認には行く。 */
     val funnelURL: String? get() = funnelLocked { funnelUrlValue }
 
-    /** 「開ける試みをした」印（stop 時の閉じ確認の的）。 */
+    /** 「開ける試みをした」印（stop 時の閉じ確認の対象）。 */
     val funnelTried: Boolean get() = funnelLocked { funnelTriedValue }
 
     /** 後続処理の警告（停止時の funnel 閉じ損ないなど）。メインで呼ばれる（モジュールがアラート表示）。 */
@@ -134,13 +134,13 @@ class PresentationRuntime(
     /** 稼働中 base（停止中は空）。セッションの base とは**funnel 開閉でだけ**差分が出る（ミラー不変の確認済み経路のみ更新）。 */
     val baseURL: String get() = currentBase
 
-    /** 参加者 URL（コピーの的。司会トークンはどこにも出さない — P20 系列）。 */
+    /** 参加者 URL（コピー対象。司会トークンはどこにも出さない — P20 系列）。 */
     val participantURL: String get() = if (server == null) "" else "$currentBase/p/${sessionTokens?.p ?: ""}"
 
     /** 司会運用はこの Mac なので **localhost**（base が LAN IP の http でも。secure context 事情）。 */
     val hostLocalURL: String get() = if (server == null) "" else "http://localhost:$startedPort/h/${sessionTokens?.h ?: ""}"
 
-    /** 「続きを再開」の的。autosave ファイルが実在するときだけメニューに出す。 */
+    /** 「続きを再開」の対象。autosave ファイルが実在するときだけメニューに出す。 */
     val resumeAvailable: Boolean get() = KonpeFileIO.exists(presentationDefaultAutosaveFile())
 
     // MARK: - 開始 / 停止

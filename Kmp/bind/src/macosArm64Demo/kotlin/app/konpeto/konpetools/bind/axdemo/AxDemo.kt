@@ -79,7 +79,7 @@ import platform.posix.time_tVar
 /// → position/size を `AXValueGetValue(kAXValueTypeCGPoint/CGSize)` で取り出す。
 /// 座標系（kb-window-tiling）: **AX の position は左上原点**。
 ///
-/// K/N の陷阱（実測で確定・kb 行き）:
+/// K/N の罠（実測で確定・kb 行き）:
 /// - `kAX*Attribute`（CFSTR マクロ）は Kotlin String に畳まる → `CFStringCreateWithCString` で
 ///   CFStringRef に明示変換。`kAXTrustedCheckOptionPrompt`（extern const CFStringRef）は
 ///   CPointer のまま生える（畳み込みはマクロ限定）。

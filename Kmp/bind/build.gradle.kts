@@ -63,12 +63,12 @@ kotlin {
                 compilation = demoComp
                 entryPoint = "app.konpeto.konpetools.bind.facade.main"
             }
-            // P2-R2 タイル書き込み実検証（コントローラ: 的プロセスの窓を AX で read→write→restore）
+            // P2-R2 タイル書き込み実検証（コントローラ: 対象プロセスの窓を AX で read→write→restore）
             executable("bindTilingDemo") {
                 compilation = demoComp
                 entryPoint = "app.konpeto.konpetools.bind.tilingdemo.main"
             }
-            // P2-R2 タイルの的アプリ（NSWindow 1 枚・AX は呼ばない・frame 変化を Cocoa ログ）
+            // P2-R2 タイルの対象アプリ（NSWindow 1 枚・AX は呼ばない・frame 変化を Cocoa ログ）
             executable("bindTilingTarget") {
                 compilation = demoComp
                 entryPoint = "app.konpeto.konpetools.bind.tilingdemo.targetMain"

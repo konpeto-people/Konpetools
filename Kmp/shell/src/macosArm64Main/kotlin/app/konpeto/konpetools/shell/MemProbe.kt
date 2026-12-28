@@ -173,12 +173,12 @@ internal fun ShellApplication.runMemProbeAndQuit() {
     repeat(200) { kotlinx.cinterop.autoreleasepool { refreshBatteryStatus() } }
     mark("batteryRefresh×200", 200)
 
-    // H) AX 経路 churn（タイル/ドラッグの高频面）: focusedWindowHandle+frame を自进程で
+    // H) AX 経路 churn（タイル/ドラッグの高頻度面）: focusedWindowHandle+frame を自プロセスで
     //    回す。Δ が KB 台なら Create/Copy ルール参照が漏れている（= platform klib の
     //    注釈が効いていない）ので手動解放が必要。Δ≈0 なら自動管理が効いていて不要
     //    （安易な CFRelease は over-release クラッシュなので、この実測が判定ゲート）。
     val ownPid = platform.posix.getpid().toInt()
-    // 対象は TextEdit（窓を持つ確定対象・`open -g -e` で用意）→ 無ければ frontmost → 自进程。
+    // 対象は TextEdit（窓を持つ確定対象・`open -g -e` で用意）→ 無ければ frontmost → 自プロセス。
     // 注意: demo bundle は TCC アクシビリティ未許可のためヒット 0 になりうる（成功 path の
     // 実測は権限を持つ本番 bundle で行う・TCC は bundle ID+署名 紐付）。
     val textEdit = platform.AppKit.NSRunningApplication

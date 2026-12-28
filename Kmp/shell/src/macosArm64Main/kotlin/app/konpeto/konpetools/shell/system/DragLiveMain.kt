@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用（fflush・R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用（fflush・R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.shell.system
 
@@ -17,12 +17,12 @@ import kotlin.system.exitProcess
 /// **司会結線の参考答案をそのまま動かす口**: NSApp(.accessory) を起動し、メイン RunLoop の
 /// **.common mode** に 0.1s NSTimer を張って [TilingModule.dragWatchTick] を叩く。
 /// 対別プロセス（`bindTilingTarget`）の窓へ ⌘→ 相当（RIGHT_HALF）を適用 → アーム →
-/// ユーザーが的窓を実際にドラッグすると「サイズだけ浮元へ即復帰 → 据わりでフル復元」が走る。
+/// ユーザーが対象窓を実際にドラッグすると「サイズだけ元サイズへ即復帰 → 据わりでフル復元」が走る。
 ///
 /// 使い方（通常は demo-tile.sh から）:
 ///   dragLiveMain.kexe --pid=<bindTilingTarget の pid> --watch=15 [--skip-apply]
 ///
-/// 到達点（dev シェル=権限なし）: applyTile が no-op（focused window 取得失败）→
+/// 到達点（dev シェル=権限なし）: applyTile が no-op（focused window 取得失敗）→
 /// `drag-live: PERMISSION-PENDING`（正常・exit 0）。KonpeTilingDemo.app と**同じ bundle ID の
 /// バイナリ差し替え**でオーバーライド許可が効くので、実測時はその形で行う（R2 の教訓）。
 ///
@@ -38,7 +38,7 @@ fun dragLiveMain(args: Array<String>) {
     val watchSec = args.firstOrNull { it.startsWith("--watch=") }?.substringAfter("=")?.toLongOrNull() ?: 15L
     val skipApply = args.contains("--skip-apply")
     if (pid <= 0) {
-        println("$TAG 使い方: dragLiveMain --pid=<的の pid> --watch=<秒>（通常は demo-tile.sh 経由）")
+        println("$TAG 使い方: dragLiveMain --pid=<対象の pid> --watch=<秒>（通常は demo-tile.sh 経由）")
         exitProcess(2)
     }
     val app = NSApplication.sharedApplication
@@ -60,7 +60,7 @@ fun dragLiveMain(args: Array<String>) {
     }
     val arm = module.armDragWatch()
     println("$TAG arm → $arm（Timer 間隔 ${TilingModule.DRAG_WATCH_TICK_SEC}s・.common mode・上限 ${watchSec}s）")
-    println("$TAG → 的窓をマウスでドラッグしてください（タイル枠から >24pt 動かすと即時復帰が走ります）")
+    println("$TAG → 対象窓をマウスでドラッグしてください（タイル枠から >24pt 動かすと即時復帰が走ります）")
     fflush(null)
 
     var tickCount = 0L

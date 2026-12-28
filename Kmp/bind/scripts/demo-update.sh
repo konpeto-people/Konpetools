@@ -6,7 +6,7 @@
 #   - フェイク API: GitHub `/releases/latest` 互換 JSON を 3 種（Update / UpToDate / zip 谷間）
 #   - 配布 zip: フェイク app（**名前は KonpeFake.app**・本番名 guard に引っ掛からないため）を
 #     ad-hoc 署名して ditto -c -k --keepParent（本番ビルドと同じ形状）
-#   - 的 bundle: /tmp の KonpeFake.app v0.9.0（swap で 0.9.1 になることを版数+log で確認）
+#   - 対象 bundle: /tmp の KonpeFake.app v0.9.0（swap で 0.9.1 になることを版数+log で確認）
 #
 # 走る検証:
 #   1) bindUpdateDemo kexe — 機構一式（安全装置/フェッチ/展開/検証3段/dry-run/実スワップ/リーク）
@@ -69,8 +69,8 @@ log ""
 log "== フェイク環境生成: $DEMO_ROOT =="
 mkdir -p "$WWW/files" "$WWW/releases" "$WWW/releases-old" "$WWW/releases-nozip" "$DEMO_ROOT/build" "$DEMO_ROOT/target" "$DEMO_ROOT/target2"
 make_fake_app "$DEMO_ROOT/build/KonpeFake.app" "$EXPECT"          # zip に収まる新版
-make_fake_app "$DEMO_ROOT/target/KonpeFake.app" "0.9.0"           # bind デモの的
-make_fake_app "$DEMO_ROOT/target2/KonpeFake.app" "0.9.0"          # module selftest の的
+make_fake_app "$DEMO_ROOT/target/KonpeFake.app" "0.9.0"           # bind デモの対象
+make_fake_app "$DEMO_ROOT/target2/KonpeFake.app" "0.9.0"          # module selftest の対象
 ( cd "$DEMO_ROOT/build" && /usr/bin/ditto -c -k --keepParent KonpeFake.app "$WWW/files/$ASSET" )
 cat > "$WWW/releases/latest" <<JSON
 {"tag_name":"v${EXPECT}","assets":[{"name":"${ASSET}","browser_download_url":"https://example.invalid/files/${ASSET}"}]}

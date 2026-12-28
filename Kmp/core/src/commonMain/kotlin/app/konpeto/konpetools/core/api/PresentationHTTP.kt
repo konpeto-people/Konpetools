@@ -69,7 +69,7 @@ object PresentationHTTP {
     /** ヘッダブロックの上限（これ以内に \r\n\r\n が来なければ不正接続として切る）。 */
     const val MAX_HEAD: Int = 16_384
 
-    /** 読み取り总量の上限（MAX_HEAD + SHARE_MAX_BODY。超過は即切断 — Swift receive() と同じ）。 */
+    /** 読み取り総量の上限（MAX_HEAD + SHARE_MAX_BODY。超過は即切断 — Swift receive() と同じ）。 */
     const val MAX_READ: Int = MAX_HEAD + SHARE_MAX_BODY
 
     /**

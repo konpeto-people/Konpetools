@@ -20,7 +20,7 @@ class PreferencesKeyValueStore(
     private val defaults: NSUserDefaults = konpePreferences(),
 ) : KeyValueStore {
 
-    /// 稼働 bundle ID に応じて本番設定 plist へ届く NSUserDefaults を解決する（P3-S3 実測の陷阱）。
+    /// 稼働 bundle ID に応じて本番設定 plist へ届く NSUserDefaults を解決する（P3-S3 実測の罠）。
     ///
     /// `NSUserDefaults(suiteName:)` は **自分の bundle ID を suiteName に渡すと nil を返す**
     /// （Apple が "Using your own bundle identifier as an NSUserDefaults suite name does not
@@ -83,7 +83,7 @@ class PreferencesKeyValueStore(
 
 /// 稼働 bundle ID に応じて本番設定 plist へ届く NSUserDefaults を解決する
 /// （`PreferencesKeyValueStore` の KDoc のとおり、**自分の bundle ID を suiteName に渡すと
-/// nil** になるため standard へ切り替える。P3-S3 実測の陷阱・2026-12-27）。
+/// nil** になるため standard へ切り替える。P3-S3 実測の罠・2026-12-27）。
 /// funnel 証跡など「同一 plist を指す」すべての口で共通の解決口として使う。
 fun konpePreferences(): NSUserDefaults {
     val own = platform.Foundation.NSBundle.mainBundle.bundleIdentifier

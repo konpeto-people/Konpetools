@@ -13,7 +13,7 @@ plan 参照: `doc/plan-kotlin-native-migration.md` P1-B・「分担の鉄則」�
 | ① Carbon ホットキー | **緑-実機待ち**（発火ログのみ） | `bash Kmp/bind/scripts/demo-hotkey.sh`（登録成功＋ハンドラ生存まで自動検証済み） |
 
 リーク検査（②③）: **③ 1000 回で resident -144KB / ② 200 回x2 で -96KB**（増分なし＝リーク無し）。
-自作 cinterop .def は **1 個だけ**で済んだ（②③④は K/N 同梱 platform で足りた。下記陷阱 §1）。
+自作 cinterop .def は **1 個だけ**で済んだ（②③④は K/N 同梱 platform で足りた。下記罠 §1）。
 
 ## 成果物一覧（すべて Kmp/bind/ 内）
 
@@ -160,10 +160,10 @@ keyCode/modifiers を変えて再実行する＝HotKeyCenter の衝突検出と�
 
 いずれも `GC.collect()` を暖機後・ループ後に呼んでからの計測（GC 遅延を成長と取り違えない）。
 K/N は CoreFoundation オブジェクトの参照カウントを自動管理するため手動解放漏れのしようが
-ない（下記陷阱 §3）。②の辞書/Value 経路は権限無し環境では実行されないため、**権限を通した
+ない（下記罠 §3）。②の辞書/Value 経路は権限無し環境では実行されないため、**権限を通した
 際に同じ leakcheck 行をもう一度取ること**（実機手順の副産物として出る）。
 
-## cinterop の陷阱（kb-kotlin-native 行きの知見）
+## cinterop の罠（kb-kotlin-native 行きの知見）
 
 1. **同梱 platform を先に疑え（P1-B の 3/4 は cinterop 不要だった）**
    K/N 2.4.21 同梱 `klib/platform/macos_arm64` に `platform.ApplicationServices`
@@ -224,14 +224,14 @@ K/N は CoreFoundation オブジェクトの参照カウントを自動管理す
 
 - **ルートファイルの変更要求なし**（settings/gradle.properties/libs.versions.toml は無変更で全緑）。
 - `:bind` の依存追加もなし（外部依存ゼロ維持。cinterop framework は linkerOpts 直指定のみ）。
-- 陷阱 §1–§11 は `doc/kb-kotlin-native.md` の cinterop 節（新規 §）行き推奨（当レポートに全文あり、
+- 罠 §1–§11 は `doc/kb-kotlin-native.md` の cinterop 節（新規 §）行き推奨（当レポートに全文あり、
   司会の kb 追記時に転記可）。
 - 補足: ④ の `bindHttpDemo serve` は P2 プレゼンサーバの土台としてそのまま流用可
   （`Connection: close` 準拠・単一スレッド event loop への拡張余地あり）。
 
 ---
 
-# 実機反馈ラウンド 2（2026-12-26）
+# 実機フィードバックラウンド 2（2026-12-26）
 
 対象: ① ホットキー発火失敗への対処 + macOS 27 実機判明事項（AX 許可の＋ボタン無し）の反映。
 変更ファイル: `HotKeyDemo.kt` / `AxDemo.kt` / `PsDemo.kt`（潜伏バグ修正）/
@@ -243,9 +243,9 @@ K/N は CoreFoundation オブジェクトの参照カウントを自動管理す
 待機）で、実機で ⌥⌘⇧H を押しても `kEventHotKeyPressed` が届かず「発火なし」。
 
 **原因分析**: Carbon ホットキーの配送は WindowServer がシステムキー入力フックでキーを検知し、
-そのプロセスのイベント経路に `kEventHotKeyPressed` を投递する形で実現される。
+そのプロセスのイベント経路に `kEventHotKeyPressed` をディスパッチする形で実現される。
 `RegisterEventHotKey` の登録自体は WindowServer との「登録用チャネル」が通れば成功するが、
-**イベント投递には UI クライアントとしてのセッション接続**が要る。NSApplication を
+**イベントディスパッチには UI クライアントとしてのセッション接続**が要る。NSApplication を
 起こしていない CLI プロセスはその接続を張らないため「登録は効くが配信が来ない」状態になる。
 傍証: 同一環境の AX デモで `frontmostApplication` が `loginwindow` を返していた
 （＝このプロセスは GUI クライアントとして最前面セッションに参加できていない）。
@@ -266,7 +266,7 @@ K/N は CoreFoundation オブジェクトの参照カウントを自動管理す
 **既定 wait を 5s → 30s**（ラウンド1は「5s 以内に押す」こと自体が実機で困難だった）。
 起動時に「⌥⌘⇧H を 30 秒以内に押してください」を明示ログ（fflush あり）。
 
-**実装中の追加陷阱 2 個**（kb 行き）:
+**実装中の追加罠 2 個**（kb 行き）:
 - `NSApplication.terminate(_:)` は **`run()` に戻さずプロセスを殺すことがある**。
   終了時ログは `run()` 後続ではなく `dispatch_after` ブロック内（terminate 前）に印字する。
 - 検証スクリプトの発火マーカーは `HOTKEY FIRED count=` にすること。案内文に
@@ -341,7 +341,7 @@ TCC の許可は**実行主体の bundle ID + 署名 ID**に紐付く（kb-signi
 が許可対象になる。開発シェル（launchd System domain）からの直実行は責任親が不定のため
 **Terminal.app からの実行を必須**として grant-help・レポートともに明記。
 
-## D. 潜伏バグ修正（③ PsDemo・② にも波及しえた陷阱）
+## D. 潜伏バグ修正（③ PsDemo・② にも波及しえた罠）
 
 ラウンド2のビルド警告で判明: **`CFDictionaryRef as? NSDictionary` は「cast can never
 succeed」**（コンパイルは通るが実行時常に null）。バッテリー搭載機ではラウンド1の PsDemo は
@@ -367,9 +367,9 @@ AxDemo の `winRef.value as AXUIElementRef?`（CFTypeRef→AX 型）は CPointer
 
 ---
 
-# 実機反馈ラウンド 3（2026-12-26）— .app 化と TCC 検証の位置づけ
+# 実機フィードバックラウンド 3（2026-12-26）— .app 化と TCC 検証の位置づけ
 
-**実機反馈**: ラウンド2の `--prompt`（kexe 直実行）では「やっぱり一覧に出ない」。
+**実機フィードバック**: ラウンド2の `--prompt`（kexe 直実行）では「やっぱり一覧に出ない」。
 **最有力原因: bundling されていない kexe では TCC がリクエスト主体を登録できない**
 （本番 KonpeTools は .app なので許可取れている／P1-C の KonpeUiDemo.app と同様に
 .app として要求を出す必要がある、という推定）。
@@ -422,9 +422,9 @@ open 起動は stdout が取れないため、全ログを **`~/Library/Logs/Kon
 ```
 
 → `NSBundle.mainBundle.bundleIdentifier` が .app の ID を返しており、**バンドルコンテキスト
-での起動が確認できた**。API 要求はエラーなく发出、プロセスは自己終了。
+での起動が確認できた**。API 要求はエラーなく送出、プロセスは自己終了。
 
-**K/N 追加陷阱（kb 行き）**: `platform.posix` に `ACCESS_DEFAULT` は無い（`mkdir` の mode は
+**K/N 追加罠（kb 行き）**: `platform.posix` に `ACCESS_DEFAULT` は無い（`mkdir` の mode は
 `0x1C0u`=0700u を直書き）。`ctime` は `time_tVar.ptr.reinterpret()` で取れる（静的バッファ・
 単一スレッド限定）。ファイルログは `fopen(,"a")` + `fputs("…\n".cstr)` + `fclose` で素直に書ける。
 
@@ -443,7 +443,7 @@ open 起動は stdout が取れないため、全ログを **`~/Library/Logs/Kon
 | 項目 | 状態 |
 |---|---|
 | :bind:build / bundle 化（codesign・plutil・verify） | **緑** |
-| open 起動 → ファイルログ → 要求发出（trusted=false）→ 自己終了 | **緑** |
+| open 起動 → ファイルログ → 要求送出（trusted=false）→ 自己終了 | **緑** |
 | **一覧に KonpeAxDemo のトグルが出るか** | **実機待ち**（--prompt の要求が TCC 一覧に出るかの確認自体が本次数の検証対象。ad-hoc 署名の挙動も未確認）※**ラウンド4で訂正: 「アクセシビリティ」一覧には出ない（27.3 で支援技術専用に分割）。正解は Override ペイン（ラウンド4参照）。** |
 | ON 後の focused window 座標 + リーク再計測 | **実機待ち**（出れば「K/N 産 .app で TCC 許可取得可」= P3 証拠） |
 
@@ -458,7 +458,7 @@ bash Kmp/bind/scripts/bundle-axdemo.sh && bash Kmp/bind/scripts/demo-ax.sh
 
 ---
 
-# 実機反馈ラウンド 4（2026-12-26）— macOS 27.3 の AX 許可分割が真因
+# 実機フィードバックラウンド 4（2026-12-26）— macOS 27.3 の AX 許可分割が真因
 
 **確定情報（司会調査・`doc/kb-kotlin-native.md` 登録済み／本機 macOS 27.3（26C62））**:
 27.3 で AX 許可モデルが分割された。
@@ -497,7 +497,7 @@ bash Kmp/bind/scripts/bundle-axdemo.sh && bash Kmp/bind/scripts/demo-ax.sh
   と同一アンカー）に開く」と報告**。grant-help はまずこのリンクを開き、失敗時は旧リンク
   `com.apple.preference.security?Privacy_Accessibility` へフォールバック。
 - ただし 27.3 では `Privacy_AllFiles` がトップレベルにしか飛ばない報告など**アンカー挙動の
-  退行が複数報告されており、本機での着地は実機確認待ち**（「飞べなければ手動で」と正直に明記済み）。
+  退行が複数報告されており、本機での着地は実機確認待ち**（「飛ばなければ手動で」と正直に明記済み）。
 - 開発シェルから `open` 自体は exit 0（System Settings が起動する着地面の確認のみ実機待ち）。
 
 ## C. 検証結果（HEADLESS）
@@ -556,7 +556,7 @@ BindHotKeys.resumeAll(): List<String>  // 再登録失敗 id（衝突可視化�
 BindHotKeys.registeredCount / failedIdsSnapshot() / statusSummary() / firedCount(id)
 carbonStatusReason(status): String     // -9873=eventHotKeyExistsErr 等
 ```
-**NSApplication 前提**: ラウンド2の教訓（投递には GUI セッション接続）を型コメントに明記。
+**NSApplication 前提**: ラウンド2の教訓（ディスパッチには GUI セッション接続）を型コメントに明記。
 シェルは `NSApplication.sharedApplication`+`.accessory` 起動後に登録すること。
 
 ### ② `BindAccessibility`（AX 読み取り）
@@ -583,7 +583,7 @@ BindPowerReader.systemRemainingMinutes(): Int?
 
 ### ④ `BindLaunchAgent`（plist 生成・検証）
 ```kotlin
-BindLaunchAgent.validate(spec): List<String>            // 静的校验のみ（書かない）
+BindLaunchAgent.validate(spec): List<String>            // 静的検証のみ（書かない）
 BindLaunchAgent.renderPlistXml(spec): String
 BindLaunchAgent.install(spec, dryRun=true): LaunchAgentResult   // 既定 dry-run。実書込は明示時のみ
 BindLaunchAgent.uninstall(label, dryRun=true)
@@ -599,7 +599,7 @@ launchctl は実行しない（引数生成まで。実セッションの常駐�
 platform.ApplicationServices klib に**未生成**（旧 SDK 生成）。対応可否の実測:
 1. `headers = HIServices/HIServices.h`（サブ FW 直呼び）→ **不可**（clang file not found）。
 2. `headers = ApplicationServices/ApplicationServices.h`（umbrella）→ cinterop は通るが
-   **AX シンボルが 1 個も生成されない**（klib 実測: CGPDF*/ColorSync 系のみ）。**陷阱・kb 行き**。
+   **AX シンボルが 1 個も生成されない**（klib 実測: CGPDF*/ColorSync 系のみ）。**罠・kb 行き**。
 3. **採用**: `appservices.def` の `---` ブロックで `extern const CFStringRef kAXTrustedCheckOption
    TargetBundleIdentifier`（と `kAXTrustedCheckTargetAllApplications`）を**weak_import 付きで直接
    extern 宣言** + `-framework ApplicationServices`。シンボルは 27.3 SDK の ApplicationServices.tbd
@@ -616,12 +616,12 @@ NSMenu には結線しない（C の枠待ち・司会待ち）。`BatteryModule
 **検証**: `:bind:build` 緑 / `demo-hotkey` HEADLESS-GREEN / `demo-ps` GREEN / `demo-ax`
 PERMISSION-PENDING（正常）/ `demo-facade` GREEN（facade 4 項目 + demo plist lint + 往復削除）/
 facade selftest pass=4 fail=0（hotkey 2登録+衝突+全解除・電源 200 loop リーク diff<4MB・
-AX 完走・LA 校验/dry-run/本番ID拒否）。**`BatteryModule` 単体は core/bind klib 解決で緑**
+AX 完走・LA 検証/dry-run/本番ID拒否）。**`BatteryModule` 単体は core/bind klib 解決で緑**
 （HEAD の core/bind を一時ビルドし kotlinc-native で `-p library` 緑・selftest 実行も GREEN）。
 
 ### 司会への結線依頼コード例（konpeShell main）
 ```kotlin
-// 起動時: NSApplication(.accessory) を起こしてから（ホットキー投递の前提・ラウンド2教訓）:
+// 起動時: NSApplication(.accessory) を起こしてから（ホットキーディスパッチの前提・ラウンド2教訓）:
 // val hk = BindHotKeys.register("history-toggle", kVK_ANSI_H.toUInt(),
 //     (cmdKey or shiftKey or optionKey).toUInt()) { /* 履歴パネル切替（C の UI） */ }
 // if (hk is HotKeyRegisterResult.Failed) statusMenu.markConflict(hk.id, hk.status)
@@ -637,6 +637,6 @@ val st = battery.currentMenuState(settingsEnabled = settings.batteryMenuBarEnabl
 ## D. 残課題・実機待ち
 
 - `konpeShell` main から `BatteryModule`/`BindHotKeys` を呼ぶ結線は**司会**（facade/selftest は public 済み）。
-- ホットキーの**発火投递**は NSApplication 起動時に実機キーで確認（`demo-hotkey.sh`）。
+- ホットキーの**発火ディスパッチ**は NSApplication 起動時に実機キーで確認（`demo-hotkey.sh`）。
 - AX 座標取得・Override ペインでの許可付与は**実機待ち**（ラウンド3/4 の手順そのまま）。
 - `--battery-selftest`/`--hotkey-selftest` の main 引数分岐の追加も司会（`BatteryModule.selftestExit()` 用意済み）。

@@ -27,7 +27,7 @@ public typealias PresentationCmdRun = (cmd: List<String>, timeoutMs: Long) -> Pr
 /** tailscale 1 コマンド待ちの上限（Swift `run(timeout: 20)` の既定。終了フックも同じ値）。 */
 public const val PRESENTATION_CMD_TIMEOUT_MS: Long = 20_000L
 
-/** SIGTERM 後の猶予（Swift の grace 2 秒）。これを過ぎた子プロセスは SIGKILL で止める最后の手。 */
+/** SIGTERM 後の猶予（Swift の grace 2 秒）。これを過ぎた子プロセスは SIGKILL で止める最後の手。 */
 public const val PRESENTATION_CMD_GRACE_MS: Long = 2_000L
 
 /** GUI 起動（Finder/LaunchAgent）に見える最小 PATH（Swift `systemMinimalPath`）。 */

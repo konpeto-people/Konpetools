@@ -5,7 +5,7 @@
 # platform.ApplicationServices klib が**旧 SDK で生成されている**ため生成されていない
 # （klib strings 実測: kAXTrustedCheckOptionPrompt のみ）。
 #
-# 試行記録（実測・陷阱として kb 行き）:
+# 試行記録（実測・罠として kb 行き）:
 # 1. `headers = HIServices/HIServices.h`（サブフレームワーク直呼び）→ clang file not found
 #    （P1 の <HIToolbox/...> と同型）。
 # 2. `headers = ApplicationServices/ApplicationServices.h`（umbrella）→ cinterop は通るが

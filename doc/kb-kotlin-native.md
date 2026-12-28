@@ -18,7 +18,7 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
 - テスト実行口: `./gradlew :core:macosArm64Test`（ホストで直接走る）。結果 XML は
   `Kmp/core/build/test-results/macosArm64Test/`
 
-## 2. エントリポイント指定（P0 で踏んだ最大陷阱）
+## 2. エントリポイント指定（P0 で踏んだ最大罠）
 
 - **K/N 2.4 で `-Xbinary=entryPoint` は廃止**。効かせると
   `w: Unknown binary option 'entryPoint'` → `e: Could not find '/main' function`（`/main` は
@@ -38,7 +38,7 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
   （`binary.entryPoint` から導出されるだけ）なので、entry point は上のプロパティでしか入れない
 - コンパイラ CLI には `-entry (-e) <qualified name>` が残っている（`kotlinc-native -help` で確認）
 
-## 3. Swift → Kotlin 契約スタブの構文陷阱
+## 3. Swift → Kotlin 契約スタブの構文罠
 
 - **Swift の引数ラベルは Kotlin に写せない**: `func isVersion(_ candidate:, newerThan current:)` を
   素直に `newerThan current: String` と写すとコンパイルエラー。Kotlin は引数名 1 つ
@@ -65,7 +65,7 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
   境界定数 `9.2e18` は encode/intValue 共有のまま
 - **K/N raw string（`"""`）は先頭改行を含む**（Swift の multiline リテラルは含まない）→
   pretty-printed golden が 1 バイトズレる。`removePrefix("\n")` で吸収（逆移植時も同じ罠）
-- **ISO8601 自前実装（Hinnant civil_from_days）は 1〜2 月の「年 +1」調整が定番陷阱**
+- **ISO8601 自前実装（Hinnant civil_from_days）は 1〜2 月の「年 +1」調整が定番罠**
   （1 年ズレで round-trip テストに弾かれた）
 - stdlib 差分の定番（移植時に毎回効く）: Kotlin `%` は負オペランドで負を返す（巡回索引は二重 `%`）、
   Swift `split(separator:)` は空要素を省く（Kotlin は `filter{it.isNotEmpty()}` 要）、
@@ -88,7 +88,7 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
   link 待ちが伸びる。**並列エージェントは `--no-daemon` + 自分の `:<mod>:` タスクのみ**（plan の鉄則）
 - git は司会がコミットする（エージェントは `git add`/`commit` しない — index.lock 競合と混在コミット防止）
 
-## 7. cinterop / platform interop の陷阱（P1-B・2026-12-25）
+## 7. cinterop / platform interop の罠（P1-B・2026-12-25）
 
 出典: `Kmp/bind/P1-REPORT.md`（実測ログ・demo スクリプト全文あり）。P2 のシステム機能移植はここを前提に読む。
 
@@ -103,7 +103,7 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
   `CFDictionaryGetValue` + unchecked pointer cast で。`CFSTR` 系定数は Kotlin `String` に畳まれるので、
   CFStringRef 引数には `CFStringCreateWithCString` で明示変換
 - **Carbon ホットキーは NSApplication を起こさないと発火しない**: `RegisterEventHotKey` は
-  「登録チャネル」だけで成功するが、`kEventHotKeyPressed` の**投递には WindowServer への UI クライアント
+  「登録チャネル」だけで成功するが、`kEventHotKeyPressed` の**ディスパッチには WindowServer への UI クライアント
   セッション接続**が要る。純 CFRunLoop 待機の CLI は「登録 status=0・配信ゼロ」になる（傍証: AX の
   frontmost が loginwindow になる）。解は `sharedApplication`+`.accessory`+delegate
   `applicationDidFinishLaunching:` で登録+`NSApp.run()`（本番 Swift と同一形状）。
@@ -112,7 +112,7 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
   （`kAXTrustedCheckOptionPrompt=true`・辞書は `CFDictionaryCreateMutable`+`kCFBooleanTrue`）で
   **アプリ側から要求を出すと一覧にエントリが出る**方式。要求は実行ターミナルの
   bundle ID+署名に紐付く（Terminal.app から実行すること）
-- **bundling されていない kexe からの AX 要求は一覧に出ない**（実機反馈: kexe `--prompt` では
+- **bundling されていない kexe からの AX 要求は一覧に出ない**（実機フィードバック: kexe `--prompt` では
   何も出ず）。TCC は主体を .app（bundle ID+署名）として登録するため、`.app にバンドルして
   open 起動`して要求を出すこと（`Kmp/bind/scripts/bundle-axdemo.sh`。※要求の行き先ペインは
   27.3 では下記の「システムとアプリ保護のオーバーライド」側）
@@ -176,7 +176,7 @@ Kmp/ 足場で実測して確定した制約・はまり所。**Kmp/ のビル�
 
 ## 8. AppKit interop について
 
-AppKit（メニュー・窓・TableView・target-action）の陷阱は **`doc/kb-kotlin-native-appkit.md`** に分離
+AppKit（メニュー・窓・TableView・target-action）の罠は **`doc/kb-kotlin-native-appkit.md`** に分離
 （最重要: K/N 2.4 では Kotlin カスタムメソッドが ObjC runtime に露出せず、target-action は
 `class_addMethod`+trampoline が唯一の口。実装は `Kmp/ui/.../ObjCTargetAction.kt`）。
 
@@ -204,7 +204,7 @@ AppKit（メニュー・窓・TableView・target-action）の陷阱は **`doc/kb
     検証は check-start.ts と同じ「偽 tailscale を PATH に差し込む」スタブのみ。使い捨て dir +
     起動前に `PATH=... command -v tailscale` が sandbox 内へ解決することをアサート（解決先が
     /opt/homebrew/bin や /usr/local/bin なら即失敗）
-  - **陷阱**: `which()` は PATH 空/最小のとき `/usr/local/bin` `/opt/homebrew/bin` を足す（Swift と同じ）。
+  - **罠**: `which()` は PATH 空/最小のとき `/usr/local/bin` `/opt/homebrew/bin` を足す（Swift と同じ）。
     よって **`PATH=""` + `--funnel` は本番 tailscale を実行してしまう**。funnel 検証は常に
     「sandbox ディレクトリ 1 個だけの PATH」で行い、空 PATH・素のログイン PATH では起動しない
   - `funnel --reset`/`serve --reset` は「修復」に見えて破壊操作。壊したら自己修復せず司会へ（基準スナップショット照合）
@@ -254,7 +254,7 @@ D-25/D-26/D-27 の裁定根拠（差分表 `kb-swift-kotlin-divergence.md` G-4/G
 - 意図移植の実装: `HttpServerEngine.sweepDeadSse()` — poll tick（100ms）ごとに非ブロッキング
   `recv(MSG_PEEK|MSG_DONTWAIT)` を全 SSE fd へ当て、0（FIN）/ECONNRESET/ENOTCONN を即除去。
   従来は次の書き込み失敗（heartbeat ≤20s±）まで死んだ購読者があった。決定的検査は
-  `HttpServerEngineSocketTests`（FIN除去・RST除去・生接続不被弾の 3 本。SO_LINGER(on,0)+close が RST 発生装置）。
+  `HttpServerEngineSocketTests`（FIN除去・RST除去・生接続でも弾かないの 3 本。SO_LINGER(on,0)+close が RST 発生装置）。
 - 定数実測（macOS）: **MSG_PEEK=2・MSG_DONTWAIT=128（Linux の 64 を持ち込まない）**・
   EAGAIN=EWOULDBLOCK=35・ECONNRESET=54・ENOTCONN=57・EINTR=4。SO_LINGER/linger 構造体は klib 有。
 
@@ -266,7 +266,7 @@ D-25/D-26/D-27 の裁定根拠（差分表 `kb-swift-kotlin-divergence.md` G-4/G
   NSObject として返るため寿命は K/N GC が管理して安全。警告ゼロ方針のプロジェクトでは
   採用時にこの 1 行の扱いを明示すること。
 
-## 12. kotlinx.coroutines 導入と main queue の陷阱（K23-1・2026-12-27 実測）
+## 12. kotlinx.coroutines 導入と main queue の罠（K23-1・2026-12-27 実測）
 
 - **導入**: D-22 で `kotlinx-coroutines-core`（libs.versions.toml 宣言 1.10.2・解決 1.10.2、
   推移で atomicfu 0.26.1）。純 Kotlin klib のみでネイティブ同梱なし。リンク増は
@@ -276,7 +276,7 @@ D-25/D-26/D-27 の裁定根拠（差分表 `kb-swift-kotlin-divergence.md` G-4/G
   NSApp.run が回す runloop は main queue をドレインする（Swift 時代からの実績）ので、
   `Dispatchers.Main`（native 実装）より保証が素直。gui-selftest `coroutinesSmoke` で
   NSApp.run 下での `delay` 発火を実測済（22 項目化）。
-- **陷阱（真因に気づくまで 3 往復）**: **main queue 上の検証は「同じコールバックの中」では
+- **罠（真因に気づくまで 3 往復）**: **main queue 上の検証は「同じコールバックの中」では
   絶対にできない**。gui-selftest 本体が `dispatch_after(main queue)` のコールバック中に
   走っており、main queue の drain は現コールバックに占有される。入れ子で
   `CFRunLoopRunInMode` を回しても**新規 item は絶対に空かない**（素の `dispatch_async_f`

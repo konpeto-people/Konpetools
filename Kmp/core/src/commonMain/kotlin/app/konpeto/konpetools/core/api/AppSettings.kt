@@ -209,13 +209,13 @@ class AppSettings(private val store: KeyValueStore) {
         /** ペーストボードポーリング間隔の既定値（D-5。実証済みの 0.5s）。 */
         const val DEFAULT_POLL_INTERVAL: Double = 0.5
 
-        /** ドラッグ時浮元サイズ復帰の既定値。甜品として既定 ON。 */
+        /** ドラッグ時元サイズ復帰の既定値。おまけとして既定 ON。 */
         const val DEFAULT_TILING_DRAG_RESTORE_ENABLED: Boolean = true
 
         /** 診断ログ（diag.log）の既定値。通常は書かない。 */
         const val DEFAULT_DEBUG_LOG_ENABLED: Boolean = false
 
-        /** バッテリー稼働時間メニューバー表示の既定値。甜品として既定 ON。 */
+        /** バッテリー稼働時間メニューバー表示の既定値。おまけとして既定 ON。 */
         const val DEFAULT_BATTERY_MENU_BAR_ENABLED: Boolean = true
 
         /** ログイン時起動「意図」フラグの既定値（状態源は LaunchAgent 実体・S4）。 */

@@ -230,7 +230,7 @@ class HttpServerEngineSocketTests {
     @Test
     fun deadSseFinIsRemovedActively() {
         // ブラウザタブを閉じる = 相手 FIN（recv PEEK が 0 を返す）。正は stateUpdateHandler で
-        // 即除去する同类事象を、K/N は sweep が「次の書き込み失敗を待たず」除去することを見る
+        // 即除去する同種事象を、K/N は sweep が「次の書き込み失敗を待たず」除去することを見る
         val (engine, _) = wiredEngine()
         engine.start()
         try {

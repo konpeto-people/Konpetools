@@ -1,6 +1,6 @@
 // クリップボード結線（所有: 司会・P2 移植順の先頭「クリップボード記録」）。
 // Swift 側の対応物: Sources/MacPasteboard.swift + ClipboardHistoryModule.swift + PasteEngine.swift。
-// core の PasteboardBridge / HistoryStore 契約（D-5 / D-4 の写し）のシェル側実装在这里。
+// core の PasteboardBridge / HistoryStore 契約（D-5 / D-4 の写し）のシェル側実装はここにある。
 package app.konpeto.konpetools.shell
 
 import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI

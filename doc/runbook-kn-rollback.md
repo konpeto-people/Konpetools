@@ -38,7 +38,7 @@ launchctl print "gui/$(id -u)/app.konpeto.konpetools" | grep -E "path|program|st
 pgrep -xl KonpeTools
 ```
 
-**確認項目**: メニューバーに出る / ⌥⌘V で履歴窓（中身は之前的そのまま）/ タイルショートカット
+**確認項目**: メニューバーに出る / ⌥⌘V で履歴窓（中身は以前のまま）/ タイルショートカット
 / 設定値が Swift 版時代どおり。剥がれていたら TCC 再許可（システム設定 > プライバシーとセキュリティ > アクセシビリティ）。
 
 ### Swift .app 実体が無いとき（別機械・本機の build/ を消した）— **主経路: git タグ再建**

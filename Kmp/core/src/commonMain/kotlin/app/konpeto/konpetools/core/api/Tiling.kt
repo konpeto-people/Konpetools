@@ -63,7 +63,7 @@ object Tiling {
             abs(window.h - u.h) <= tolerance
     }
 
-    /** どのタイル位置にもいるか（最大化含む）。「浮元に戻る余地があるか」の判定に使う。 */
+    /** どのタイル位置にもいるか（最大化含む）。「元サイズに戻る余地があるか」の判定に使う。 */
     fun isTiled(window: UnitRect): Boolean {
         return Tile.entries.any { matches(window, it) }
     }

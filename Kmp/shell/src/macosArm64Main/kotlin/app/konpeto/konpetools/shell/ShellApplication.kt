@@ -4,7 +4,7 @@
 //   + HistoryPanel（C components・データソースは clipboard 結線まで空）
 //   + BatteryModule（B system・:core BatteryDisplay + :bind reader）
 //   + BindHotKeys（B facade・HotKeyCenter 相当の一元管理）
-// 教訓（kb-kotlin-native §7）: ホットキーの投递には NSApplication 起動が前提。
+// 教訓（kb-kotlin-native §7）: ホットキーのディスパッチには NSApplication 起動が前提。
 // 登録は applicationDidFinishLaunching 以降（本番 Swift と同じタイミング）。
 package app.konpeto.konpetools.shell
 

@@ -214,7 +214,7 @@ gui-selftest に `uimodsSelfTest` 項目として組み込み（**20 項目**・
   K/N 産 zip は新バージョン（PR merge で bump）で上げる
 - **GUI セッション実測完了（2026-12-27）**: 正式署名成功（`Identifier=app.konpeto.konpetools`
   `TeamIdentifier=5VYPKFVQYU` flags=runtime・zip は退避名 `-kn` で出力）。初走りで
-  bash 3.2+ja locale と鍵ラベルの 2 陷阱を踏んで是正（`kb-signing-tcc` §5 §6）
+  bash 3.2+ja locale と鍵ラベルの 2 罠を踏んで是正（`kb-signing-tcc` §5 §6）
 
 ### S3 完了（2026-12-27・ユーザー実機確認 OK）✅ — **TCC 継承: 再許可なしでそのまま有効**
 
@@ -222,5 +222,5 @@ gui-selftest に `uimodsSelfTest` 項目として組み込み（**20 項目**・
   貼り出し・タイルショートカット・設定値の表示（Swift 版からの plist 引き継ぎ）すべて OK**
   = bundle ID + team 不変ならバイナリ差し替え（Swift→K/N）でもアクセシビリティ許可が
   **維持される**ことが実証された（P3 の最大の賭け所だった項目）
-- 発覚した陷阱 1 件を是正済み: `NSUserDefaults(suiteName:)` が自己 bundle ID で nil に
+- 発覚した罠 1 件を是正済み: `NSUserDefaults(suiteName:)` が自己 bundle ID で nil に
   → `konpePreferences()` 共通口 + 回帰 `prefsRoundTrip`（`kb-kotlin-native-appkit` §7・`8603093`）

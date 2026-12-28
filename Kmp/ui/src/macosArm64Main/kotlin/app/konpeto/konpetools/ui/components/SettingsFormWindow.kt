@@ -132,9 +132,9 @@ interface SettingsFormTarget {
 ///
 /// 値は変更即反映・OK ボタンなし（Swift と同じ設計）。保存先は [SettingsFormTarget] 注入。
 ///
-/// ## レイアウトの約束（実機反馈ラウンド 2/3 で確定した形・崩すな）
+/// ## レイアウトの約束（実機フィードバックラウンド 2/3 で確定した形・崩すな）
 /// - NSGridView は **全行きっちり 4 列**（列数不一致が列幅の連動崩れを生む）。
-///   空セルは NSView ス페이サ。長いラベル行は `mergeCellsInHorizontalRange:verticalRange:`
+///   空セルは NSView スペーサ。長いラベル行は `mergeCellsInHorizontalRange:verticalRange:`
 ///   で全列結合（truncation 防止）
 /// - grid は **Auto Layout で tab 内左上に固定**（0 寸法 addSubview だと AppKit の
 ///   非クリップ挙動でフォームが tab 枠外へ零れる）
@@ -270,7 +270,7 @@ class SettingsFormWindow(
     }
 
     /**
-     * F1 構造検査（`--gui-selftest`・実機反馈ラウンド 2）:
+     * F1 構造検査（`--gui-selftest`・実機フィードバックラウンド 2）:
      * - **全 5 タブを select して順に**主コンテンツ（履歴 grid / タイル documentView /
      *   メニューバー grid / プレゼン grid / ヘルプ ラベル）の右端を窓基準座標で測り、
      *   **tabContent（tile は clipView）の右端以内**かを比較。「枠に収まらない/正より広い」の
@@ -740,7 +740,7 @@ class SettingsFormWindow(
     /// すべて**次回起動時に反映**（ポートは稼働中に移設しない・D-18）。保存先パスは
     /// 結線側が core 定数の写しを [SettingsFormTarget.presentationAutosavePath] で渡す。
     ///
-    /// **構成は正 presentationContent と同型の NSStackView 行**（F1・実機反馈ラウンド 2）。
+    /// **構成は正 presentationContent と同型の NSStackView 行**（F1・実機フィードバックラウンド 2）。
     /// 以前は NSGridView の混合行（430 欄と 70 欄が同列）+注記マージで、注記ラベルの
     /// intrinsic 幅が列幅 required に繰り込まれて trailing cap が効かず枠外へ出ていた
     /// （実測 grid=554>546・col3 が merged span ぶん風船化）。正の vertical stack は
@@ -759,7 +759,7 @@ class SettingsFormWindow(
         presPortField = portField
         val portStep = NSStepper().apply {
             // apply ブロック内では `target` が NSStepper 自身のプロパティに解決されるため、
-            // 結線口は明示的に this@SettingsFormWindow.target（遮蔽回避・実測陷阱）。
+            // 結線口は明示的に this@SettingsFormWindow.target（遮蔽回避・実測罠）。
             minValue = this@SettingsFormWindow.target.presentationPortRange.first.toDouble()
             maxValue = this@SettingsFormWindow.target.presentationPortRange.last.toDouble()
             increment = 1.0
@@ -948,7 +948,7 @@ class SettingsFormWindow(
         // （回帰レビュー R1・2026-12-27: `!==` だと F5 と同型のブリッジラッパ罠で常に不発
         // →controlTextDidChange の即時反映が黙って死ぬ。kb-kotlin-native-appkit.md §6、
         // `==` は isEqual: 写像＝ポインタ同一。自己検査は保持ラッパ直行では見えないため、
-        // selfTestCountLive に「Getter 読み戻し新ラッパ」ケースを添设）
+        // selfTestCountLive に「Getter 読み戻し新ラッパ」ケースを追加）
         val raw = field.integerValue
         // 正 1:1: 下限未満は「無視」して現在の設定を保つだけ。ここで **clamp もフィールド
         // 書き換えもしない**（打鍵中に自分の入力を書き換えるとキャレットが飛ぶため・

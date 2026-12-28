@@ -24,9 +24,9 @@ import platform.posix.getpid
 
 /// 製品化 facade 自己検証（P2-R1・実行ファイル `bindFacadeSelfTest`）。
 ///
-/// HEADLESS 検証項目（キー入力和権限なしで deterministic に回る範囲）:
+/// HEADLESS 検証項目（キー入力と権限なしで deterministic に回る範囲）:
 /// - HOTKEY: 2 件登録 → 同キー 3 件目が衝突で Failed → suspend/resume → 全解除 count=0。
-///   （**発火の投递は NSApplication 起動が前提**・ラウンド2教訓。登録レベルの検証は
+///   （**発火のディスパッチは NSApplication 起動が前提**・ラウンド2教訓。登録レベルの検証は
 ///   CLI でも成立する。発火の実機確認は `demo-hotkey.sh` のまま facade ではない demo 側で行う）
 /// - POWER: [BindPowerReader.read] の実機値 + 200 loop の resident 増分（CF/IO 参照の解放検証）。
 /// - AX: trusted / **27.3 ターゲット単位**（[BindAccessibility.isTrustedForTargets]）/
@@ -160,7 +160,7 @@ fun main(args: Array<String>) {
             argProblems.isNotEmpty() && !wroteDespiteDryRun && !prodDry.ok && !prodHard.ok &&
             !prodUninstallDefault.ok && prodAllowDry.ok && prodAllowDry.plistXml != null &&
             prodAllowUninstall.ok && roundtripOk
-        println("$TAG LAUNCHAGENT: ${if (ok) "PASS" else "FAIL"}（校验/dry-run/本番ID既定拒否+allowProduction段階化${if (args.contains("--write-demo-plist") || args.contains("--uninstall-demo-plist")) "+demo往返" else ""}）")
+        println("$TAG LAUNCHAGENT: ${if (ok) "PASS" else "FAIL"}（検証/dry-run/本番ID既定拒否+allowProduction段階化${if (args.contains("--write-demo-plist") || args.contains("--uninstall-demo-plist")) "+demo往返" else ""}）")
         if (ok) pass++ else fail++
         fflush(null)
     }

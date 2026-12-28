@@ -40,7 +40,7 @@ interface HistoryRowSource {
 /// クロージャ供給の [HistoryRowSource]（結線側向けアダプタ）。
 ///
 /// K/N は **NSObject サブクラスに純 Kotlin interface を mix できない**
-/// （`Mixing Kotlin and Objective-C supertypes is not supported`）。供给側が
+/// （`Mixing Kotlin and Objective-C supertypes is not supported`）。供給側が
 /// NSTimer selector 用に NSObject を継ぐ場合、このアダプタで口だけ別オブジェクトにする。
 class HistoryRowSourceFn(
     private val rows: () -> Int,
@@ -63,9 +63,9 @@ private val CAN_BECOME_KEY_IMP =
 /// 相当の selector `canBecomeKey` は platform klib に生えていない（Kotlin からは override
 /// 不可）。runtime の method list を実測すると AppKit の実体は NSWindow の
 /// `canBecomeKeyWindow`（swizzle 済み）だった。そこで二重に構える:
-/// 1. Kotlin override: `canBecomeKeyWindow() = true`（klib に実在 → 正しく导出される）
+/// 1. Kotlin override: `canBecomeKeyWindow() = true`（klib に実在 → 正しく導出される）
 /// 2. ObjC runtime 口: `class_addMethod` で実クラスに `-canBecomeKey → YES` を直接追加
-///    （target-action と同じ trampoline 系機構・P1 §5-1。2 实例目は add=false になるだけ
+///    （target-action と同じ trampoline 系機構・P1 §5-1。2 インスタンス目は add=false になるだけ
 ///    でメソッドは既に在る＝無害）
 private class OverlayPanel(width: Double, height: Double) : NSPanel(
     contentRect = CGRectMake(0.0, 0.0, width, height),
@@ -74,13 +74,13 @@ private class OverlayPanel(width: Double, height: Double) : NSPanel(
     defer = false,
 ) {
     /**
-     * **K/N 2.4.21 実測の陷阱（P2 R2）**: Swift の `override var canBecomeKey` に対応する
+     * **K/N 2.4.21 実測の罠（P2 R2）**: Swift の `override var canBecomeKey` に対応する
      * selector `canBecomeKey` がこの platform klib に**存在しない**（klib には legacy な
-     * `canBecomeKeyWindow` だけが生えており、Kotlin から override しても编译は通るが
+     * `canBecomeKeyWindow` だけが生えており、Kotlin から override してもコンパイルは通るが
      * AppKit の実呼び出しには届かない — gui-selftest の `isKey=false` で実証）。
      * そのため target-action と同じ **ObjC runtime 口（class_addMethod）** で
      * 実クラスに `-canBecomeKey → YES` を直接生やす。class_addMethod は冪等ではないが
-     * （2 实例目は add が false を返すだけ・メソッドは既に在る）無視して安全。
+     * （2 インスタンス目は add が false を返すだけ・メソッドは既に在る）無視して安全。
      */
     init {
         object_getClass(this)?.let { cls ->
@@ -100,7 +100,7 @@ private class OverlayPanel(width: Double, height: Double) : NSPanel(
 
 /// 履歴パネル部品（Swift 側 HistoryPanel の K/N 版）。
 ///
-/// **Spotlight 風オーバーレイ**（Swift D-3 と同じ窓構成・P2 R2 で実機反馈修正）:
+/// **Spotlight 風オーバーレイ**（Swift D-3 と同じ窓構成・P2 R2 で実機フィードバック修正）:
 /// - `OverlayPanel`（borderless + nonactivatingPanel）— タイトルバーなし・アプリを
 ///   全面に持ってこない。閉じるのは Esc / 再ホットキー（赤ボタンを持たない）
 /// - `isOpaque=false` + `backgroundColor=.clear` + `level=.floating` +
@@ -154,7 +154,7 @@ class HistoryPanel(
     /// （Swift `resignKeyObserver` 1:1・R6）。Spotlight 系の定石。グローバルイベント
     /// 監視と違い権限は不要。
     /// **K/N GC 教訓**: block 版観察者は戻り値の token を **strong で保持しないと
-    /// Kotlin 側ラムダが GC で消えて黙って死ぬ**（教訓済みの定番陷阱）。フィールド保持。
+    /// Kotlin 側ラムダが GC で消えて黙って死ぬ**（教訓済みの定番罠）。フィールド保持。
     private var resignKeyObserver: Any? = null
 
     /// 選択確定の受け口（shell 結線用）。Enter / ダブルクリックで確定すると、
@@ -633,7 +633,7 @@ private fun localizedContains(haystack: String, needle: String): Boolean =
 
 /// 履歴 1 行のセル（Swift `HistoryRowView` の写し・再利用率あり）。
 /// 行いっぱいにラベルを伸ばすと文字が上ずるので、**centerY 固定・左右インセット 16pt**
-/// （Swift の実機反馈 2026-12-17 と同じ構造）。
+/// （Swift の実機フィードバック 2026-12-17 と同じ構造）。
 private class HistoryRowCell : NSTableCellView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     val label: NSTextField = NSTextField.labelWithString("")
 
@@ -684,7 +684,7 @@ private val BG_STYLE_IMP = staticCFunction<Any?, COpaquePointer?, Long, Unit> { 
 
 /// 実クラスへ `setBackgroundStyle:` を差す。Kotlin override は klib final で不可のため、
 /// canBecomeKey と同じ ObjC runtime 口を使う（P2 R2 の実績経路）。class_addMethod は
-/// **冪等ではないが、既に実クラスへ載っていれば false を返すだけ**（2 实例目以降は無害）で、
+/// **冪等ではないが、既に実クラスへ載っていれば false を返すだけ**（2 インスタンス目以降は無害）で、
 /// class_getInstanceMethod は super のメソッドを拾ってしまうため「未結線判定」には使えない
 /// （R5 実測）。戻り値は意図的に見ない。
 private fun linkBackgroundStyleOverride(cell: HistoryRowCell) {
@@ -697,8 +697,8 @@ private fun linkBackgroundStyleOverride(cell: HistoryRowCell) {
     )
 }
 
-/// 窓寸法は Swift 版 buildPanel と同じ 520x380（実機反馈ラウンド 2）。
-/// NSObject サブクラスの companion に field は持てないので topLevel 定数（P1 の既知陷阱）。
+/// 窓寸法は Swift 版 buildPanel と同じ 520x380（実機フィードバックラウンド 2）。
+/// NSObject サブクラスの companion に field は持てないので topLevel 定数（P1 の既知罠）。
 private const val PANEL_W = 520.0
 private const val PANEL_H = 380.0
 

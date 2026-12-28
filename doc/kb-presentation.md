@@ -42,7 +42,7 @@ LT-System の `doc/kb-auth-url-token.md` / `kb-architecture-decisions.md` /
   **転送量は必ず `curl --compressed` でサーバの外から測る**（ビルドツールの gzip 値は嘘）
 - macOS の tailscale は **.pkg 版必須**（App Store 版は funnel 不可）
 - **2026-12-26 ユーザー指示: この環境では funnel 禁止**。実 `tailscale serve/funnel` の
-  実行・有効化・公開テストは行わない（実网络に出す操作を検証でもしない）。funnel 周りの
+  実行・有効化・公開テストは行わない（実ネットワークに出す操作を検証でもしない）。funnel 周りの
   検証は **偽 tailscale スタブを PATH に差し込む決定的検査**（check-start.ts と同じ方式・
   引数ログで起動/閉じ/警告/証跡を確認）に限定し、「実 tailscale 疎通」を実機待ちに
   載せないこと。M22 Kotlin 移植の funnel 項目もこの方針（A へ伝達済み）。もし誤って

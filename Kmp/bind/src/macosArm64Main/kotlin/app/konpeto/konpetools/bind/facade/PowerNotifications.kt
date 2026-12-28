@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用多数（R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用多数（R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.bind.facade
 

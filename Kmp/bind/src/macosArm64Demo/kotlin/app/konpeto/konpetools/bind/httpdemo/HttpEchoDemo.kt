@@ -43,7 +43,7 @@ import platform.posix.timeval
 ///   （スレッド・コルーチン依存ゼロ。接続は listen キューに積まれるので accept 前に完了する）。
 /// - `serve [port]`: 終了までリクエストを返し続ける（bash スクリプトが curl で外から検査するため）。
 ///
-/// 注意（陷阱）:
+/// 注意（罠）:
 /// - macOS は `SIGPIPE` を既定で殺しシグナルとして扱う。切れたソケットへ send すると
 ///   プロセスごと死ぬので accept 毎に `SO_NOSIGPIPE` を立てる。
 /// - stdout はリダイレクト時ブロック-buffered。kexe を kill する運用なので

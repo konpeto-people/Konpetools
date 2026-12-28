@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class) // useContents/CValue は OptIn 必須（R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class) // useContents/CValue は OptIn 必須（R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.shell.system
 
@@ -40,22 +40,22 @@ import kotlin.time.TimeSource
 /// 責務分担は Swift と同じ（D-7/D-11）:
 /// - `bind.BindAccessibility` … AX 読み書き（`AxWindowHandle.frame/setFrame/isFullScreen`）
 /// - `core.Tiling` … 矩形表・巡回・照合の**純ロジック**（OS 非依存・移植済み）
-/// - ここ … 触发（`BindHotKeys`）+ **座標系**（Cocoa NSScreen ↔ AX 反転）+ prevFrame 保持のグルー
+/// - ここ … トリガー（`BindHotKeys`）+ **座標系**（Cocoa NSScreen ↔ AX 反転）+ prevFrame 保持のグルー
 ///
 /// **座標系の約束（Swift kb-window-tiling を踏承）**: AX の position/size は「左上原点・y 下向き」の
 /// グローバル空間。NSScreen.frame/visibleFrame は「左下原点」。内部は AX 空間で統一し、NSScreen から
 /// 受けるときだけ [axVisibleFrameOfIndex] で反転する（`flippedY` は 1 箇所だけ・反転忘れると上下反転バグ）。
 /// Core の `UnitRect`（y=上起点）と同じ向きなので規格化・逆変換は反転なしで書ける。
 ///
-/// 触发: Swift `AppDelegate.TilingShortcuts` と同じ既定キー（⌘← 左半 / ⌘→ 右半 / ⌘↑ 最大化 /
+/// トリガー: Swift `AppDelegate.TilingShortcuts` と同じ既定キー（⌘← 左半 / ⌘→ 右半 / ⌘↑ 最大化 /
 /// 4 隅 ⌘⌃←→・⌘⇧←→）。[registerShortcuts] で `BindHotKeys` に登録する（設定の userShortcut 反映は
 /// 設定結線後・司会/C と絡むため既定キーのみ。設定 OFF 時 no-op）。
 ///
 /// **ドラッグ復帰（tilingDragRestoreEnabled・P2-R4 実装）** — 正は Swift `TilingCenter` dragRestore 系
 /// （「即時復帰版」ユーザー要望 2026-12-19）。方式の要点（Swift 精読で確定・R3 §G の推測メモは正に差し替え）:
-/// - マウス**全局監視もボタン状態も使わない**。0.1s Timer ポーリングで**追跡窓の AX frame を読み
+/// - マウス**グローバル監視もボタン状態も使わない**。0.1s Timer ポーリングで**追跡窓の AX frame を読み
 ///   続け、静止基準からの実変位**でドラッグを検出する（クリック誤発火系譜の結論・kb-window-tiling）
-/// - ドラッグ確定（静止基準から変位 >24pt）で**サイズだけ浮元（タイル前）へ即 set**（位置はドラッグ側に
+/// - ドラッグ確定（静止基準から変位 >24pt）で**サイズだけ元枠（タイル前）へ即 set**（位置はドラッグ側に
 ///   譲る）。set を無視するアプリには再試行（≤3 回）、位置が据わったら（4 ティック静止）**位置+サイズ
 ///   一括のフル復元**で締める（＝自動戻しあり。R3 §G の「戻さない推奨」は正と違ったので正へ寄せた）
 /// - Timer 生成は**呼び出し側（司会）**: [isDragWatchArmed] が「回す/止める」のゲート、ティック実行は
@@ -63,7 +63,7 @@ import kotlin.time.TimeSource
 ///   [restoreLast] で先に提供済み。
 ///
 /// スレッド: **メインスレッド + NSApplication(.accessory) 起動が前提**（AX/NSScreen は GUI セッション
-/// 接続が必要・ラウンド2教訓。`BindHotKeys` の投递も同じ前提）。
+/// 接続が必要・ラウンド2教訓。`BindHotKeys` のディスパッチも同じ前提）。
 class TilingModule(
     /** 「ドラッグ時に元のウインドウサイズに戻す」読み取り（core AppSettings へ結線する・既定 ON=Swift 既定同値）。 */
     private val dragRestoreEnabled: () -> Boolean = { true },
@@ -120,18 +120,18 @@ class TilingModule(
      */
     fun applyTile(tile: Tile, targetPid: Int? = null): ApplyReport {
         val pid = targetPid ?: BindAccessibility.frontmostApplication()?.pid
-            ?: return ApplyReport(tile, null, null, null, 0, "frontmost 取得失败")
+            ?: return ApplyReport(tile, null, null, null, 0, "frontmost 取得失敗")
         val handle = BindAccessibility.focusedWindowHandle(pid)
-            ?: return ApplyReport(tile, null, null, null, 0, "focused window 取得失败（権限なし? status=${BindAccessibility.lastReadStatus()}）")
+            ?: return ApplyReport(tile, null, null, null, 0, "focused window 取得失敗（権限なし? status=${BindAccessibility.lastReadStatus()}）")
         if (handle.isFullScreen()) return ApplyReport(tile, null, null, null, 0, "フルスクリーン（別 Space）— 触らず撤退")
-        val frame = handle.frame() ?: return ApplyReport(tile, null, null, null, 0, "frame 読み取り失败")
+        val frame = handle.frame() ?: return ApplyReport(tile, null, null, null, 0, "frame 読み取り失敗")
 
         val screens = NSScreen.screens.filterIsInstance<NSScreen>()
         if (screens.isEmpty()) return ApplyReport(tile, null, null, null, 0, "NSScreen 0 枚（GUI セッション未取得?）")
         val screenIndex = screenIndexContainingAx(frame) ?: 0
         val currentUnit = normalized(frame, axVisibleFrameOfIndex(screenIndex))
 
-        // 半分巡回: 目的地画面・unit を决定（表の外なら今いる画面の該当半分へフォールバック）。
+        // 半分巡回: 目的地画面・unit を決定（表の外なら今いる画面の該当半分へフォールバック）。
         var destIndex = screenIndex
         var unit = tile.unit
         var appliedTile = tile
@@ -151,7 +151,7 @@ class TilingModule(
         }
         val target = rectFor(unit, axVisibleFrameOfIndex(destIndex))
 
-        // prevFrame 保持（既にタイル中の貼り直しなら浮元を守る・Swift apply と同じ趣旨・簡略版）。
+        // prevFrame 保持（既にタイル中の貼り直しなら元枠を守る・Swift apply と同じ趣旨・簡略版）。
         val prev = if (lastTile?.pid == pid && (Tiling.isTiled(currentUnit) || parkedAt(lastTile!!, frame))) {
             lastTile!!.frame
         } else {
@@ -276,9 +276,9 @@ class TilingModule(
 
     // ==== ドラッグ監視・復帰（P2-R4・Swift TilingCenter dragRestore 系の寄せて実装） ====
     //
-    // 正の方式（Sources/TilingCenter.swift 精読・2026-12-26）: マウス全局監視やボタン状態読みは
+    // 正の方式（Sources/TilingCenter.swift 精読・2026-12-26）: マウスグローバル監視やボタン状態読みは
     // **存在しない**。タイル後に 0.1s Timer で「焦点窓を毎ティック再取得 → 追跡窓と同一性照合 →
-    // frame の静止基準からの実変位」でドラッグを検出し、サイズだけ浮元へ即 set、据わりでフル復元。
+    // frame の静止基準からの実変位」でドラッグを検出し、サイズだけ元サイズへ即 set、据わりでフル復元。
     // 下記 [tickDragWatch] はその watchDrag() の**純粋寄り状態機械**（AX 呼び出し・設定読みを
     // すべて引数観測に剥がした形）。[dragWatchTick] が実環境の薄い外側（収集とイベント実行）で、
     // 司会の Timer からはこちらを呼ぶ。
@@ -334,9 +334,9 @@ class TilingModule(
         /** 基準受け直し（猶予窓内 or 初回ティック）。ここでは一切書き込まない。 */
         data class BaselineSet(val why: String) : DragWatchEvent
         data class Awaiting(val note: String = "") : DragWatchEvent
-        /** サイズだけ浮元へ set（外側が実行）。据わりカウントも正と同様にこのティックで進む。 */
+        /** サイズだけ元サイズへ set（外側が実行）。据わりカウントも正と同様にこのティックで進む。 */
         data class LiveSizeSet(val tryNo: Int, val width: Double, val height: Double, val justConfirmed: Boolean, val settleTicks: Int) : DragWatchEvent
-        /** 枠が浮元サイズ（±4pt）に到達 → 復帰完了・追跡解除。 */
+        /** 枠が元サイズ（±4pt）に到達 → 復帰完了・追跡解除。 */
         data object RestoreComplete : DragWatchEvent
         /** 手動リサイズ/ネイティブドラッグタイル等 → 対象外として追跡解除。 */
         data object OutOfScope : DragWatchEvent
@@ -470,11 +470,11 @@ class TilingModule(
             dragConfirmed = true // 着地済み大変位もドラッグ確定（連続移動は要求しない・実機報告踏承）
             justConfirmed = true
         }
-        // --- 確定後のサイズ処理（正と同じ順: 浮元確認 → 着地サイズ照合 → live set → 据わり） ---
+        // --- 確定後のサイズ処理（正と同じ順: 元サイズ確認 → 着地サイズ照合 → live set → 据わり） ---
         val prevW = rec.frame.width
         val prevH = rec.frame.height
         if (abs(frame.width - prevW) <= SIZE_EPS && abs(frame.height - prevH) <= SIZE_EPS) {
-            forgetTile() // 浮元サイズへの戻し完了 — 役目終了
+            forgetTile() // 元サイズへの戻し完了 — 役目終了
             return DragWatchEvent.RestoreComplete
         }
         val landedNow = landingSize ?: landed0 // 確定後は着地サイズ凍結（未確定なら直上で更新済み）
@@ -497,7 +497,7 @@ class TilingModule(
             return if (tried) DragWatchEvent.LiveSizeSet(liveResizeTries, prevW, prevH, justConfirmed, dragSettleTicks)
             else DragWatchEvent.Awaiting("据わり $dragSettleTicks/$SETTLE_TICKS")
         }
-        val target = AxRect(frame.x, frame.y, prevW, prevH) // 現在位置に浮元サイズを一括（ドロップ後の締め）
+        val target = AxRect(frame.x, frame.y, prevW, prevH) // 現在位置に元サイズを一括（ドロップ後の締め）
         forgetTile()
         return DragWatchEvent.FullRestore(target)
     }
@@ -626,7 +626,7 @@ class TilingModule(
         const val MOVE_EPS = 2.0
         /** ドラッグ確定の静止基準からの累計変位 >24pt。 */
         const val CONFIRM_DISPLACEMENT = 24.0
-        /** サイズ照合の許容 4pt（浮元サイズ確認・着地サイズ照合）。 */
+        /** サイズ照合の許容 4pt（元サイズ確認・着地サイズ照合）。 */
         const val SIZE_EPS = 4.0
         /** 焦点窓入れ替わり時に「実は同一窓」と乗り換える枠連続 4pt。 */
         const val IDENTITY_CONTINUITY = 4.0
@@ -663,7 +663,7 @@ class TilingModule(
          *
          * **書き込み実測はここでは行わない**: 自プロセスへの AX write（自己照射）は 27.3 実測で
          * trap するため（P1-REPORT P2-R2 §D）、read→compute→write→restore の実往復は
-         * `bindTilingDemo`（対別プロセス・的=bindTilingTarget）が担う。そちらの到達点も
+         * `bindTilingDemo`（対別プロセス・対象=bindTilingTarget）が担う。そちらの到達点も
          * 「計算一致 golden」も本 selftest で緑を確認してから本番結線する。
          * 返り値: 0=GREEN / 1=RED。
          */
@@ -728,7 +728,7 @@ class TilingModule(
                 if (!cond) ok = false
             }
             val tileFrame = AxRect(960.0, 30.0, 960.0, 1020.0) // タイル着地枠（右半の例・AX 空間）
-            val prevFrame = AxRect(100.0, 100.0, 900.0, 700.0) // 浮元（タイル前）
+            val prevFrame = AxRect(100.0, 100.0, 900.0, 700.0) // 元枠（タイル前）
             val t0 = 1_000_000_000L
             fun t(ms: Long) = t0 + ms * 1_000_000L // 100ms ティックの擬似時計
             fun seeded(on: Boolean): TilingModule {
@@ -777,14 +777,14 @@ class TilingModule(
                     e5e.target == AxRect(1200.0, 300.0, 900.0, 700.0) &&
                     !m2.isDragWatchArmed() && m2.lastTileFrame() == null, "$e5d / $e5e")
 
-            // W6 live set が効く経路: 次ティックで浮元サイズ確認 → 復帰完了
+            // W6 live set が効く経路: 次ティックで元サイズ確認 → 復帰完了
             val m3 = seeded(true)
             m3.armDragWatch(t(0))
             m3.tickDragWatch(DragObservation.Tracked(tileFrame, null), true, true, t(100))
             m3.tickDragWatch(DragObservation.Tracked(tileFrame, null), true, true, t(500))
             m3.tickDragWatch(DragObservation.Tracked(AxRect(1300.0, 400.0, 960.0, 1020.0), null), true, true, t(600))
             val e6 = m3.tickDragWatch(DragObservation.Tracked(AxRect(1300.0, 400.0, 900.0, 700.0), null), true, true, t(700))
-            check("W6 サイズ戻し実効→浮元確認で復帰完了・追跡解除", e6 is DragWatchEvent.RestoreComplete && m3.lastTileFrame() == null, "$e6")
+            check("W6 サイズ戻し実効→元サイズ確認で復帰完了・追跡解除", e6 is DragWatchEvent.RestoreComplete && m3.lastTileFrame() == null, "$e6")
 
             // W7 手動リサイズ（着地サイズから >4pt 乖離）は対象外
             val m4 = seeded(true)
@@ -858,7 +858,7 @@ class TilingModule(
             check("C5 読み取り不可（窓クローズ等）→ FrameUnreadable（正 guard let 相当）",
                 m.frameVerifyDecision(1, 1, null, target, 0) == FrameVerifyAction.FrameUnreadable)
             // 連打シミュレーション: apply×3 相当の gen を進め、古い連鎖（gen=1/2）の最終判定が
-            // すべて Abandoned になること＝「滞留连锁が後から窓へ書く」現象の不在を保証
+            // すべて Abandoned になること＝「滞留連鎖が後から窓へ書く」現象の不在を保証
             val m2 = TilingModule()
             m2.setFrameGeneration += 3
             val stale1 = m2.frameVerifyDecision(1, m2.setFrameGeneration, landedOff, target, 0)

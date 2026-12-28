@@ -2,15 +2,15 @@
 # demo-tile.sh — P2-R2 ウィンドウタイル書き込み実検証（HEADLESS 到達点まで・bind ローカル）。
 #
 # 二プロセス構成（自己照射 AX write が 27.3 で trap するため・P1-REPORT P2-R2 §D）:
-#   的 bindTilingTarget.kexe … NSWindow 1 枚。AX は呼ばない。frame 変化を Cocoa ログ（独立証拠）
-#   操 bindTilingDemo.kexe   … 的窓を AX で read→compute→write→restore + write リーク検査
-# 動かすのは**自分で起動した的の窓だけ**（他アプリの実窓には触らない安全設計）。
+#   対象 bindTilingTarget.kexe … NSWindow 1 枚。AX は呼ばない。frame 変化を Cocoa ログ（独立証拠）
+#   操 bindTilingDemo.kexe   … 対象窓を AX で read→compute→write→restore + write リーク検査
+# 動かすのは**自分で起動した対象の窓だけ**（他アプリの実窓には触らない安全設計）。
 #
 # 使い方: bash Kmp/bind/scripts/demo-tile.sh
 # 到達点:
-#   - 権限なし: 的窓表示 + AX 試行で -25211 → `demo-tile: PERMISSION-PENDING`（正常・exit 0）
+#   - 権限なし: 対象窓表示 + AX 試行で -25211 → `demo-tile: PERMISSION-PENDING`（正常・exit 0）
 #   - 権限あり（KonpeTilingDemo.app をオーバーライド許可後）: `demo-tile: GREEN`
-#     （controller の AX 読戻し + 的ログの MOVED 行で二経路照合）
+#     （controller の AX 読戻し + 対象ログの MOVED 行で二経路照合）
 # 許可手順: bash Kmp/bind/scripts/bundle-tilingdemo.sh → 「システムとアプリ保護のオーバーライド」
 #           に KonpeTilingDemo を追加 → 本スクリプト再実行（あれば bundle 内バイナリを自動優先）。
 # 追加節: TilingModule.selftest（shell 側・core.Tiling golden + **ドラッグ遷移 golden W1〜W10**）を
@@ -42,12 +42,12 @@ if [ -x "$BUNDLE_BIN" ]; then
 fi
 
 log ""
-log "== 1) 的アプリ起動（NSWindow 1 枚・25s TTL）=="
+log "== 1) 対象アプリ起動（NSWindow 1 枚・25s TTL）=="
 "$TARGET_KEXE" --ttl=25 >"$TARGET_LOG" 2>&1 &
 TARGET_PID=$!
 trap 'kill "$TARGET_PID" 2>/dev/null || true' EXIT
 sleep 3
-grep -q "pid=" "$TARGET_LOG" || { log "的アプリが起動していない（ログ: $TARGET_LOG）"; exit 1; }
+grep -q "pid=" "$TARGET_LOG" || { log "対象アプリが起動していない（ログ: $TARGET_LOG）"; exit 1; }
 log "的: $(grep 'pid=' "$TARGET_LOG" | head -1)（pid=$TARGET_PID）"
 
 log ""
@@ -59,7 +59,7 @@ wait "$TARGET_PID" 2>/dev/null || true
 trap - EXIT
 
 log ""
-log "== 的アプリログ（Cocoa 側・権限不要の独立経路）=="
+log "== 対象アプリログ（Cocoa 側・権限不要の独立経路）=="
 tail -n 5 "$TARGET_LOG" | tee -a "$LOG"
 
 log ""
@@ -69,9 +69,9 @@ if [ "$rc" -ne 0 ]; then
 fi
 if grep -q "tiling-demo: GREEN" "$LOG"; then
   if grep -q "MOVED" "$TARGET_LOG"; then
-    log "demo-tile: GREEN（AX 読戻し + 的ログ MOVED の二経路照合で書き込み実測）"
+    log "demo-tile: GREEN（AX 読戻し + 対象ログ MOVED の二経路照合で書き込み実測）"
   else
-    log "demo-tile: GREEN（controller 照合 OK。ただし的ログに MOVED 行なし — 窓が動いていない可能性。ログ確認: $TARGET_LOG）"
+    log "demo-tile: GREEN（controller 照合 OK。ただし対象ログに MOVED 行なし — 窓が動いていない可能性。ログ確認: $TARGET_LOG）"
   fi
 elif grep -q "tiling-demo: PERMISSION-PENDING" "$LOG"; then
   log "demo-tile: PERMISSION-PENDING（権限なしの正常経路）"
@@ -125,9 +125,9 @@ rm -rf "$TMP_DIR"
 
 # --- 4) drag-live（P2-R4・ドラッグ復帰 E2E の HEADLESS 到達点）---
 # 司会結線実演ホスト（NSApp(.accessory) + .common mode NSTimer 0.1s → dragWatchTick）を
-# standalone コンパイルし、的窓へ RIGHT_HALF 適用 → アーム → 監視ループ。
+# standalone コンパイルし、対象窓へ RIGHT_HALF 適用 → アーム → 監視ループ。
 # 権限なし（開発シェル）: applyTile no-op → `drag-live: PERMISSION-PENDING`（正常・exit 0）。
-# 権限あり（KonpeTilingDemo と同一 bundle ID のバイナリで実行）: 的窓のドラッグで
+# 権限あり（KonpeTilingDemo と同一 bundle ID のバイナリで実行）: 対象窓のドラッグで
 # 「サイズ即復帰→据わりフル復元」が走り drag-live: GREEN。
 # 遷移表そのものの決定的検査（偽観測注入 golden W1〜W10）は上の 3) 内蔵。
 log ""

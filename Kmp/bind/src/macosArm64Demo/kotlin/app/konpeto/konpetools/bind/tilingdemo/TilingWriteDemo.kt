@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用多数（R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class) // cinterop 使用多数（R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.bind.tilingdemo
 
@@ -37,23 +37,23 @@ import app.konpeto.konpetools.bind.facade.BindAccessibility
 /// デモ（P2-R2・タイル②）: **別プロセスの窓を AX で read→compute→write→restore** する書き込み実検証。
 ///
 /// 安全設計（お題の制約「他アプリの実窓を勝手に動かさない」）:
-/// ターゲットは必ず **自分で起動した的プロセス（[TilingTarget]）**の窓だけ。的の pid を
+/// ターゲットは必ず **自分で起動した対象プロセス（[TilingTarget]）**の窓だけ。対象の pid を
 /// `--target-pid` で受け取り、その pid に対してのみ `focusedWindowHandle` する。
 ///
-/// 対別プロセスにした理由（27.3 実測の陷阱・kb-kotlin-native 行き）:
+/// 対別プロセスにした理由（27.3 実測の罠・kb-kotlin-native 行き）:
 /// **自分自身の pid に対する AX 書き込みは自己照射（same-process AX round-trip）になり、
 /// 同期 IPC が自分の run loop を待って詰まる／メインだと応答できない。**加えて非許可時、
 /// own-pid read ですら status=-25205（apiDisabled 相当）で不安定に拒否された（実測ログ）。
 /// 他アプリを操作する本番 TilingCenter と同じ「対別プロセス」形状が実検証として正しいため、
-/// 的アプリを分離した（AX 呼び出し側=許可が取れる .app 側に立てる構成にもそのまま流用可）。
+/// 対象アプリを分離した（AX 呼び出し側=許可が取れる .app 側に立てる構成にもそのまま流用可）。
 ///
 /// 検証等級（HEADLESS 到達点）:
 /// - 権限なし: 自窓表示 + ターゲット計算 + read/write 試行 → `PERMISSION-PENDING`（正常・exit 0）。
 ///   許可は「システムとアプリ保護のオーバーライド」ペインに **KonpeTilingDemo.app**
 ///   （bundle-tilingdemo.sh・ID app.konpeto.konpetools.tilingdemo）を追加（demo-ax の grant-help と同じ）。
-/// - 権限あり: `tiling-demo: GREEN`（read→compute→write→restore + 的の Cocoa frame が動いた照合）。
+/// - 権限あり: `tiling-demo: GREEN`（read→compute→write→restore + 対象の Cocoa frame が動いた照合）。
 ///
-/// ターゲット矩形 = 的窓のいる画面の visibleFrame 右半分 = core `Tile.RIGHT_HALF.unit` と同じ式
+/// ターゲット矩形 = 対象窓のいる画面の visibleFrame 右半分 = core `Tile.RIGHT_HALF.unit` と同じ式
 /// （bind は :core 非依存（D-7）なので 1 行展開・対応を示す。正は shell 側 TilingModule の golden 実測）。
 /// 座標系: AX=左上原点。Cocoa(左下原点)→AX 反転は `primaryHeight-(origin.y+height)` の 1 箇所だけ。
 private const val TAG = "bind-tile"
@@ -62,7 +62,7 @@ private const val TAG = "bind-tile"
 private var windowHolder: NSWindow? = null
 private var delegateHolder: Any? = null
 
-/// 起動した的プロセスの pid（AX 対象）。0 未設定なら自窓フォールバック（開発中の手動実行用）。
+/// 起動した対象プロセスの pid（AX 対象）。0 未設定なら自窓フォールバック（開発中の手動実行用）。
 private var targetPid = 0
 
 private fun axRectText(r: AxRect?): String =
@@ -92,7 +92,7 @@ private class Delegate : NSObject(), NSApplicationDelegateProtocol {
         windowHolder = window
         println("$TAG controller window ${cocoaText()}")
 
-        // 的の窓がでるまで少し待ってから AX シーケンス（対別プロセスなので自分の main を塞がない）。
+        // 対象の窓がでるまで少し待ってから AX シーケンス（対別プロセスなので自分の main を塞がない）。
         dispatch_after(dispatch_time(0uL, 700L * 1_000L * 1_000L), dispatch_get_main_queue()) {
             runSequence()
         }
@@ -118,7 +118,7 @@ private fun axRightHalfAt(cx: Double, cyCocoa: Double): AxRect? {
     }
 }
 
-/// 対別プロセス AX: 的窓 read→compute→write→restore + write リーク検査
+/// 対別プロセス AX: 対象窓 read→compute→write→restore + write リーク検査
 /// （自分の run loop を塞がない同期形状・Swift TilingCenter と同じ主スレッド同期）。
 private fun runSequence() {
     val pid = targetPid
@@ -160,7 +160,7 @@ private fun runSequence() {
             // リーク検査: 対別プロセスなので write を 200 回安全に回せる（AXValue/AXValueRef 解放）。
             val leakOk = leakCheck(handle, before, loops = 200)
             if (landedOk && restoredOk && leakOk) {
-                println("$TAG read→compute→write→restore 実測 OK + リーク PASS（的窓が実際に動く。Cocoa 側は的プロセスログで確認）")
+                println("$TAG read→compute→write→restore 実測 OK + リーク PASS（対象窓が実際に動く。Cocoa 側は対象プロセスログで確認）")
                 println("$TAG tiling-demo: GREEN")
                 fflush(null)
                 exitProcess(0)
@@ -172,7 +172,7 @@ private fun runSequence() {
 }
 
 /// write を loops 回くり返し、GC.collect 前後の resident 増分が 4MB 未満なら PASS。
-/// 対別プロセス（的窓）なので実 window を安全に 200 回 set できる（AXValue 解放の実測）。
+/// 対別プロセス（対象窓）なので実 window を安全に 200 回 set できる（AXValue 解放の実測）。
 @OptIn(NativeRuntimeApi::class)
 private fun leakCheck(handle: app.konpeto.konpetools.bind.facade.AxWindowHandle, home: AxRect, loops: Int): Boolean {
     repeat(50) { handle.setFrame(home) }

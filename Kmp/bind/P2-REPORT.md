@@ -6,7 +6,7 @@
 
 新規/変更:
 - `bind/.../facade/Accessibility.kt` に**書き込み口**追加（下記 §A）
-- `bind/.../tilingdemo/TilingWriteDemo.kt`（コントローラ）+ `TilingTarget.kt`（的アプリ）新規
+- `bind/.../tilingdemo/TilingWriteDemo.kt`（コントローラ）+ `TilingTarget.kt`（対象アプリ）新規
 - `bind/build.gradle.kts`: executable `bindTilingTarget` 追加（`bindTilingDemo` は R2 新設）
 - `bind/scripts/demo-tile.sh` + `bind/scripts/bundle-tilingdemo.sh` 新規
 - `shell/system/TilingModule.kt` 新規（core.Tiling 結線・selftest 付き）
@@ -41,7 +41,7 @@ class AxWindowHandle internal (…) {
 ## B. shell/system `TilingModule : Utility`（id `window-tiling`）
 
 責務分担は Swift TilingCenter と同じ（D-7/D-11）: bind=AX 読み書き / core.Tiling=純ロジック /
-**ここ=触发+座標系+prevFrame 保持**。座標系は AX 空間（左上原点）統一で、Cocoa NSScreen からの
+**ここ=トリガー+座標系+prevFrame 保持**。座標系は AX 空間（左上原点）統一で、Cocoa NSScreen からの
 反転は `flippedY` の **1 箇所のみ**（kb-window-tiling の上下反転バグ踏承）。
 
 - `registerShortcuts(settingsEnabled)`: Swift `AppDelegate.TilingShortcuts` と**同じ既定キー**
@@ -73,33 +73,33 @@ class AxWindowHandle internal (…) {
    （exit 133。ワーカー・メイン両スレッドで再現。crash log 出ず・`lldb` は開発シェルから attach 不可）。
    → AX の「自分の窓を動かす」自己照射はサポート外と結論。**self-write 禁止**を設計に落とす。
 2. own pid の AX read すら非許可では不安定（成功/-25205/-25208 が混在）→ 判定に使わない。
-3. K/N 側の付随陷阱: `kotlin.concurrent.thread` は native 非対応（→ pthread+staticCFunction で
+3. K/N 側の付随罠: `kotlin.concurrent.thread` は native 非対応（→ pthread+staticCFunction で
    実装したが、対別プロセス化によりメインスレッド同期形状へ戻した）。`String.format`・
    `System.currentTimeMillis` もこの構成では使えない（自前ログ/tick カウンタに置換）。
 
 **二プロセス構成**（「自分のデモ窓を操作するのが安全」の要求満たし＋他アプリ実窓非接触）:
-- `bindTilingTarget.kexe`（的）: NSApp(.accessory)+NSWindow 1 枚・ttl 秒表示。
+- `bindTilingTarget.kexe`（対象）: NSApp(.accessory)+NSWindow 1 枚・ttl 秒表示。
   **AX は一切呼ばず**、自窓の Cocoa frame を AppKit 直接読み（権限不要）で `MOVED` ログ =
   「窓が実際に動いた」の**独立証拠経路**。
-- `bindTilingDemo.kexe`（操る側・`--pid=<的>`）: `focusedWindowHandle(的pid)` → read →
+- `bindTilingDemo.kexe`（操る側・`--pid=<対象>`）: `focusedWindowHandle(対象 pid)` → read →
   RIGHT_HALF 計算（core と同式・bind は :core 非依存なので 1 行展開コメント付き）→
   `setFrame(target)` → 読戻し ≤2pt 照合 → `setFrame(before)` 復元 → **write を同一枠に
   200 loop して resident 増分 <4MB のリーク検査**（AXValue/AXValueRef 解放の実測・対別プロセスなので安全）。
-- `demo-tile.sh`: 的起動 → controller 実行 → 的ログ照合 → 判定。許可後は
+- `demo-tile.sh`: 対象起動 → controller 実行 → 対象ログ照合 → 判定。許可後は
   **バンドル内バイナリ（`KonpeTilingDemo.app`）を自動優先**（TCC はバンドル ID 基準）。
 - `bundle-tilingdemo.sh`: `KonpeTilingDemo.app`（ID `app.konpeto.konpetools.tilingdemo`・
   **本番 ID 不使用**）ad-hoc 署名。許可するのは**コントローラのみ**（AX を呼ぶのが操る側だけなので）。
 
 **HEADLESS 到達点（現状・権限なし）**: `demo-tile: PERMISSION-PENDING（正常経路 exit 0）`
-— 的窓表示 + AX 試行 status=-25211（permissionDenied）まで。書き込み成功の緑は許可後。
+— 対象窓表示 + AX 試行 status=-25211（permissionDenied）まで。書き込み成功の緑は許可後。
 
 ## D. 検証結果（2026-12-26 時点・全部この順で緑）
 
 | 検証 | 結果 |
 |---|---|
-| `:bind:build`（書き込み口+的アプリ含む） | **緑** |
+| `:bind:build`（書き込み口+対象アプリ含む） | **緑** |
 | `:shell:build`（core WIP 着地後） | **緑** |
-| `demo-tile.sh` 1) controller | PERMISSION-PENDING（正常・exit 0。的ログに窓表示確認） |
+| `demo-tile.sh` 1) controller | PERMISSION-PENDING（正常・exit 0。対象ログに窓表示確認） |
 | `demo-tile.sh` 3) TilingModule.selftest | **GREEN**（golden+巡回一致+read リーク 200 diff<4MB。tileselfmain rc=0） |
 | `demo-facade.sh`（R1 回帰） | **GREEN**（pass=4 fail=0 + plist 往復） |
 | `demo-hotkey.sh wait:3` | **HEADLESS-GREEN** |
@@ -110,10 +110,10 @@ class AxWindowHandle internal (…) {
 ## E. 実機待ちリスト（ユーザー操作が必要なもの）
 
 1. **KonpeTilingDemo.app のオーバーライド許可** → `bash Kmp/bind/scripts/demo-tile.sh` 再実行で
-   `tiling-demo: GREEN`（read→compute→write→restore + 的ログ MOVED + write リーク 200）を狙う。
+   `tiling-demo: GREEN`（read→compute→write→restore + 対象ログ MOVED + write リーク 200）を狙う。
    手順: `bundle-tilingdemo.sh` → 「システムとアプリ保護のオーバーライド」に .app 追加
    （demo-ax の grant-help と同じ 27.3 ペイン）。**許可後は再ビルド不要**（バンドル内バイナリ優先）。
-2. KonpeTools 実アプリ（KonpeAxDemo 含む従来分）の許可・ホットキー発火投递 — 従来どおり継続項目。
+2. KonpeTools 実アプリ（KonpeAxDemo 含む従来分）の許可・ホットキー発火ディスパッチ — 従来どおり継続項目。
 
 ## F. 司会への結線例（konpeShell main・NSApp(.accessory) 起動後）
 
@@ -137,7 +137,7 @@ if (args.contains("--tile-selftest")) TilingModule.selftestExit()
 
 対象: `Sources/Updater.swift`（読み取り専用の本番仕様・314 行）→ bind facade 実行口 +
 `shell/system/UpdateModule`。検証は **フェイクローカルサーバー + /tmp 使い捨てアプリ**で
-download→検証→展開→（フェイク的への）スワップまで乾いた緑。**本番バンドルには一切触らない**。
+download→検証→展開→（フェイク対象への）スワップまで乾いた緑。**本番バンドルには一切触らない**。
 
 ## A. bind facade 追加（`app.konpeto.konpetools.bind.facade`）
 
@@ -184,7 +184,7 @@ download→検証→展開→（フェイク的への）スワップまで乾い
 
 `bash Kmp/bind/scripts/demo-update.sh`（新規・HEADLESS 到達点）: フェイク API 3 種（Update/UpToDate/zip 谷間）+
 配布 zip（`KonpeFake.app` 0.9.1・ad-hoc・`ditto -c -k --keepParent`＝本番と同じ形状）を
-`python3 -m http.server 127.0.0.1` で配信、的は /tmp の `KonpeFake.app` 0.9.0。
+`python3 -m http.server 127.0.0.1` で配信、対象は /tmp の `KonpeFake.app` 0.9.0。
 
 | 検証 | 結果 |
 |---|---|
@@ -194,7 +194,7 @@ download→検証→展開→（フェイク的への）スワップまで乾い
 | `demo-update.sh` 2) `UpdateModule.selftest` | **GREEN pass=12 fail=0**（core decide 3 分岐 + dev guard + assetName 一貫 + 本番拒否 + dry-run Planned + fake checkOnce/UpToDate/WaitingAsset + dry→Planned・apply.sh 未生成 + 実適用版数差替+swap ok）。:ui 破損中は kotlinc-native + core/bind klib の standalone コンパイルで実行（スクリプト内蔵） |
 | 回帰: `demo-facade` / `demo-hotkey` / `demo-ps` / `demo-http` / `demo-tile` | GREEN / HEADLESS-GREEN / GREEN / GREEN / PERMISSION-PENDING（正常）+ tiling-module-selftest GREEN |
 
-K/N 陷阱追記（kb 行き候補）:
+K/N 罠追記（kb 行き候補）:
 - Foundation klib は **NSTask（launchPath/launch 未生成）・NSString.create・NSURLSession 生成面が薄く**不可/不安定 →
   ツール実行は `popen/pclose`、JSON は自前（外部依存禁止方針とも整合）
 - posix **`stat` は型/関数名衝突で K/N バインディングが読みにくい** → ファイルサイズは fopen+fseek/ftell
@@ -208,7 +208,7 @@ K/N 陷阱追記（kb 行き候補）:
    直接渡す運用は未実施・rate limit 403 の分岐確認程度はフェイクで済ませ済み。実ネットワーク確認は司会/GUI 枠）
 2. **本番適用そのものは実機待ちにしない**（C-2 のとおり K/N 側に本番書き換え経路を作らない設計決定。
    将来 K/N シェルが本番になる日に司会+設計決定（DESIGN.md に D-* 追加）で初めて開く話）
-3. R2 からの継続: KonpeTilingDemo/AX 許可・ホットキー発火投递（変更なし）
+3. R2 からの継続: KonpeTilingDemo/AX 許可・ホットキー発火ディスパッチ（変更なし）
 
 ## F. 司会への結線例（konpeShell main・NSApp(.accessory) 起動後）
 
@@ -272,11 +272,11 @@ Swift `WindowTiling` の「タイル後ユーザーがドラッグで動かし�
 
 | 観点 | 正（Sources/TilingCenter.swift） | R3 §G のメモ | 対応 |
 |---|---|---|---|
-| マウス監視 | **全局監視もボタン状態読みも存在しない**。0.1s Timer で焦点窓の **AX frame を毎ティック再取得**し、**静止基準からの実変位**でドラッグ検出（クリック誤発火系譜の結論・kb-window-tiling） | 「ボタン離灯 AND 判定」を提案 | ボタン観測は**作らない**で正へ寄せた（お題の `mouseState` 引数も不要だった=正直報告） |
-| 復帰 | **自動戻しあり**: 確定（変位>24pt）で**サイズだけ浮元へ即 set**（位置はドラッグ側に譲る・無視するアプリに再試行≤3）→ 位置が据わる（4 tick 静止≈ドロップ）で**位置+サイズ一括フル復元**→追跡解除 | 「自動戻しせず追跡解除推奨」 | 正へ差し替え |
+| マウス監視 | **グローバル監視もボタン状態読みも存在しない**。0.1s Timer で焦点窓の **AX frame を毎ティック再取得**し、**静止基準からの実変位**でドラッグ検出（クリック誤発火系譜の結論・kb-window-tiling） | 「ボタン離灯 AND 判定」を提案 | ボタン観測は**作らない**で正へ寄せた（お題の `mouseState` 引数も不要だった=正直報告） |
+| 復帰 | **自動戻しあり**: 確定（変位>24pt）で**サイズだけ元サイズへ即 set**（位置はドラッグ側に譲る・無視するアプリに再試行≤3）→ 位置が据わる（4 tick 静止≈ドロップ）で**位置+サイズ一括フル復元**→追跡解除 | 「自動戻しせず追跡解除推奨」 | 正へ差し替え |
 | 判定の基準 | **実着地基準**（目標矩形とは照合しない・12pt ズレ着地が普通）。初回/猶予窓（0.3s・自己 setFrame 収束の誤認防止）で基準受け。未確定中は静止で位置基準・サイズ毎ティック受け直し | — | 同仕様で実装 |
 | 保持情報 | TileRecord(pid, **appElement 保持**, tileRect, prevFrame, appliedTile, appliedScreenIndex) + 監視 8 状態（lastWatchedOrigin/anchorOrigin/landingSize/dragConfirmed/identitySkipLogs=3/dragSettleTicks/liveResizeTries/graceUntil）。**appElement を持ち回らないと焦点窓再取得の CFEqual が安定しない**（実測教訓） | — | `watchedApp: AxAppHandle` として保持 |
-| 手放し | 設定 off→停止（lastTile 保持）/アプリ終了・追跡窓クローズ→forget/浮元サイズ確認→完了/着地サイズから >4pt 乖離（手動リ・ネイティブドラッグタイル）→対象外 | — | 全分岐実装+golden |
+| 手放し | 設定 off→停止（lastTile 保持）/アプリ終了・追跡窓クローズ→forget/元サイズ確認→完了/着地サイズから >4pt 乖離（手動リ・ネイティブドラッグタイル）→対象外 | — | 全分岐実装+golden |
 
 閾値は正の実測なき既定値を同値踏承し TilingModule companion の命名定数化（GRACE_NS=0.3s・MOVE_EPS=2pt・CONFIRM_DISPLACEMENT=24pt・SIZE_EPS=4pt・IDENTITY_CONTINUITY=4pt・SETTLE_TICKS=4・LIVE_RESIZE_TRIES=3・IDENTITY_SKIP_LOGS=3・DRAG_WATCH_TICK_SEC=0.1）。
 
@@ -286,7 +286,7 @@ Swift `WindowTiling` の「タイル後ユーザーがドラッグで動かし�
 - `AxWindowHandle.sameWindowAs(other)` — 同一性ゲート。**K/N 実測: `platform.CoreFoundation.CFEqual` は import 不可**（deprecated: Unable to import this declaration・2.4.21）→ **プロキシのポインタ同一**で代替し、荒く壊れた方向は正と同じ「枠連続 ≤4pt で乗り換え」ゲートが拾う構造（identitySkipLogs の逃げ道と同じ）
 - `BindAccessibility.isApplicationRunning(pid)` — NSRunningApplication + `isTerminated()`（K/N はプロパティでなく関数呼び・実測）。正の終了判定と同意味
 
-K/N 実測（klib strings に無くプローブで確定）: `NSTimer.timerWithTimeInterval(t, repeats=true, block={})` + `NSRunLoop.currentRunLoop.addTimer(timer, NSRunLoopCommonModes)` は**効く**（司会結線が Swift と同型に書ける）。`String.format` 陷阱は R3 と同じなので再現しないよう `${d.toInt()}` で回避。
+K/N 実測（klib strings に無くプローブで確定）: `NSTimer.timerWithTimeInterval(t, repeats=true, block={})` + `NSRunLoop.currentRunLoop.addTimer(timer, NSRunLoopCommonModes)` は**効く**（司会結線が Swift と同型に書ける）。`String.format` 罠は R3 と同じなので再現しないよう `${d.toInt()}` で回避。
 
 ## C. TilingModule API（Timer 生成は呼び出し側・モジュールは状態機械）
 
@@ -305,10 +305,10 @@ K/N 実測（klib strings に無くプローブで確定）: `NSTimer.timerWithT
 | W2b | アーム直後 0.3s 猶予窓: frame | `BaselineSet(猶予窓)` | 基準受けのみ・**書き込みなし** |
 | W3a/b/c | 焦点窓読めず / 窓明け / 初回 | `SkippedFocusRead` / `Awaiting` / `BaselineSet(初回)` | 初回=実着地を基準化（目標矩形と照合しない） |
 | W4 | クリック揺れ ≤10pt | `Awaiting` ×n | サイズ無触（不発） |
-| W5a | 静止基準から変位 >24pt | `LiveSizeSet(1, justConfirmed)` | **サイズだけ浮元へ即 set**（位置無触） |
+| W5a | 静止基準から変位 >24pt | `LiveSizeSet(1, justConfirmed)` | **サイズだけ元サイズへ即 set**（位置無触） |
 | W5b | 据まったがサイズ未反映 ×2 | `LiveSizeSet(2/3, settle 1/2)` | 再試行（据わりカウント同時進行・正と同順） |
-| W5c | 試行尽きた後 4 tick 静止 | `Awaiting`(3/4)→`FullRestore(現在位置+浮元サイズ)` | 一括フル復元→**追跡解除**（lastTile 消す） |
-| W6 | 次ティック枠サイズ=浮元 ±4pt | `RestoreComplete` | 追跡解除 |
+| W5c | 試行尽きた後 4 tick 静止 | `Awaiting`(3/4)→`FullRestore(現在位置+元サイズ)` | 一括フル復元→**追跡解除**（lastTile 消す） |
+| W6 | 次ティック枠サイズ=元サイズ ±4pt | `RestoreComplete` | 追跡解除 |
 | W7 | 着地サイズから >4pt 乖離 | `OutOfScope` | 手動リサイズ/ネイティブタイル=対象外・解除 |
 | W8 | 焦点窓が別: 枠連続 ≤4pt / 幽霊枠 | `Awaiting`(乗り換え続行) / `SkippedIdentity(残り3→0)` | 幽霊枠は判定に入れない |
 | W9/W10 | アプリ終了 / 追跡窓読めず | `TargetReleased` | forget（lastTile も消す） |
@@ -321,7 +321,7 @@ K/N 実測（klib strings に無くプローブで確定）: `NSTimer.timerWithT
 | `:shell:build` | **:shell 直下 Main.kt:41 のみの赤**（Main.kt は working tree 未コミットの他エージェント WIP。`0uL.convert()` に `import kotlinx.cinterop.convert` 不足と見られる 1 行・**B 領域外なので触っていない**）。**system/ 配下（自分の全ファイル）は同一 compile でエラー 0** + standalone kotlinc-native（core+bind klib）で単体緑 |
 | `demo-tile.sh` 1) controller | PERMISSION-PENDING（従来どおり正常） |
 | `demo-tile.sh` 3) TilingModule.selftest | **GREEN**（golden+巡回+リーク+**ドラッグ遷移 W1〜W10 全 OK**・headless 完走） |
-| `demo-tile.sh` 4) drag-live（新規節） | PERMISSION-PENDING（権限なし正常経路・exit 0。applyTile note=取得失败 status=-25211 → NSApp(.accessory)+**NSRunLoopCommonModes Timer 結線**の到達点まで実演） |
+| `demo-tile.sh` 4) drag-live（新規節） | PERMISSION-PENDING（権限なし正常経路・exit 0。applyTile note=取得失敗 status=-25211 → NSApp(.accessory)+**NSRunLoopCommonModes Timer 結線**の到達点まで実演） |
 | 回帰: facade / hotkey / ps / http / ax | GREEN / HEADLESS-GREEN / GREEN / GREEN / PERMISSION-PENDING（正常） |
 
 ## E. 司会への結線例（ShellApplication・1 行ずつ）
@@ -363,8 +363,8 @@ private fun syncDragTimer() {
 
 1. **ドラッグ復帰の実マウス E2E**: `drag-live` は HEADLESS 到達点（PENDING）まで。実測は
    **KonpeTilingDemo.app と同一 bundle ID のバイナリ**として draglive kexe を差し替えて実行
-   （オーバーライド許可は bundle ID 紐付・R2 教訓）。的窓をドラッグ →
-   「LiveSizeSet（サイズだけ戻る）→ FullRestore」の実体感 + 的ログ MOVED 照合。
+   （オーバーライド許可は bundle ID 紐付・R2 教訓）。対象窓をドラッグ →
+   「LiveSizeSet（サイズだけ戻る）→ FullRestore」の実体感 + 対象ログ MOVED 照合。
 2. 本番 ShellApplication 結線（§E）後の実機確認 — 司会/C 枠。
 3. R2 からの継続: KonpeTilingDemo オーバーライド許可・AX 系ほか（変更なし）。
 
@@ -425,7 +425,7 @@ bind-facade IOPS register=true active=true testFire fired=1 unregistered=true
 shell-system-battery: iops-source register=true testFire fired=1 unregistered=true（実イベントは実機抜差しで確認）
 ```
 
-**K/N 実測陷阱（新規・再現勿れ）**:
+**K/N 実測罠（新規・再現勿れ）**:
 - `kotlin.native.ref.StableRef` は **この K/N 2.4.21 で import 解決不可**（Unresolved reference）→ 正の「context で self を回す」は真似できず、**HotKeys と同じ「staticCFunction + ファイルスコープ変数保持」**に差し替え（スロット 1 個・context 未使用）。GC で閉じ Trap 対策は「トップレベル保持」で同じ教訓が効いた
 - `staticCFunction { … }` の無名 lambdas が返す `Unit?` が C の `()->Unit` と型不一致 → 発火本体を別関数にして末尾 `Unit` 明示
 
@@ -498,7 +498,7 @@ NSRunLoop.currentRunLoop.addTimer(poll, NSRunLoopCommonModes) // .common なら�
 
 ---
 
-# P2-V 実機反馈ラウンド 2・F2（2026-12-26）— ⌘→/⌘← 連打後の適用滞留（B タスク）
+# P2-V 実機フィードバックラウンド 2・F2（2026-12-26）— ⌘→/⌘← 連打後の適用滞留（B タスク）
 
 症状: 連打後、入力をやめてもタイリング変更が暫く続く。報告順=指示どうり（正読解→時計打ち→対策→回帰）。
 
@@ -511,7 +511,7 @@ NSRunLoop.currentRunLoop.addTimer(poll, NSRunLoopCommonModes) // .common なら�
 
 ## B. 時計打ち（実測ログ・開発シェル=権限なしの到達点）
 
-計測器: `shell/system/TileTimingMain.kt`（新規・二プロセス。的=bindTilingTarget、applyTile と同一系列の AX 呼称を個別 wall-clock 計測）。`demo-tile.sh` 5) 節から実行。
+計測器: `shell/system/TileTimingMain.kt`（新規・二プロセス。対象=bindTilingTarget、applyTile と同一系列の AX 呼称を個別 wall-clock 計測）。`demo-tile.sh` 5) 節から実行。
 
 ```
 shell-tile-timing op=appHandle ms=0.0
@@ -553,7 +553,7 @@ shell-tile-timing op=GC.collect ms=0.0              # GC 仮説は否定（明�
 ## E. 実機待ち
 
 1. **連打症状の解消確認**（ユーザー）— apply が ms 級＋検証連鎖は非同期なので滞留は消えるはず。残れば実機の `shell-system-tile: apply … set=…ms` 連打ログを見る。
-2. **実 ms 取得**: 同一 bundle ID バイナリで `tiletiming.kexe --pid=<的> --rounds=6`（demo-tile.sh 5) と同じ実行。`OLD-sync setFrame(比較)` と新連鎖ログの対比が「1 件あたり内訳 ms」の最終証拠になる）。
+2. **実 ms 取得**: 同一 bundle ID バイナリで `tiletiming.kexe --pid=<対象> --rounds=6`（demo-tile.sh 5) と同じ実行。`OLD-sync setFrame(比較)` と新連鎖ログの対比が「1 件あたり内訳 ms」の最終証拠になる）。
 3. 権限なし pump の ~550ms 外れ値（§B）が権限あり実機でも出るか（出れば source の正体を別途追う）。
 
 ## F. 変更一覧（F2・B 領域）
@@ -575,7 +575,7 @@ shell-tile-timing op=GC.collect ms=0.0              # GC 仮説は否定（明�
 ### 方式（実績寄せ）
 funnel 待ちと同じ **GCD グローバルキュー → メインキューへ戻す**（PresentationRuntime.kt:389-397 実測済み型。`dispatch_async`+lambda は bind デモで実証済）。正の「Task.detached 背景→結果だけ MainActor」（Updater.swift:13,61）と同型。新規 API（`UpdateModule`・**メインスレッドから呼ぶ**）:
 
-- `checkOnceAsync(auto, onResult)` — 汎用。**実行中の再要求は callback を呼ばず silent return**（正 `check`/`checkFromMenu` の `guard !isBusy return` と**同一**。「排队/置換」は正にない挙動なので作らない→**挙動差なし=差分表 U 節の新規行不要**と判断）
+- `checkOnceAsync(auto, onResult)` — 汎用。**実行中の再要求は callback を呼ばず silent return**（正 `check`/`checkFromMenu` の `guard !isBusy return` と**同一**。「キュー投入/置換」は正にない挙動なので作らない→**挙動差なし=差分表 U 節の新規行不要**と判断）
 - `autoCheckAsync(onResult={})` — 日次自動（startUpdateChecks 結線用）
 - `manualCheckAsync(appName, onResult)` — メニュー手動確認。結果→ボタン対応は同期版と同一表
 - 同期 `checkOnce/manualCheck` は**残す**（selftest/デモ/診断用。KDoc に「本番結線では使うな・curl max-time 30 がメインを固める」と明記=呼び出し契約不変）
@@ -587,9 +587,9 @@ funnel 待ちと同じ **GCD グローバルキュー → メインキューへ�
 python3 **遅延サーバー**（1.0s sleep 後に same manifest）を新設し、`--async-base` で selftest が検査:
 ```
 PASS D-4 構造: 発火直後にメインが戻る（遅延 1s の fetch を待たない・<150ms）（fire=0ms）
-PASS D-4 ガード golden: 実行中の再要求で callback は呼ばれない（無視・排队/置換なし）（count=0）
+PASS D-4 ガード golden: 実行中の再要求で callback は呼ばれない（無視・キュー投入/置換なし）（count=0）
 PASS D-4 構造: callback は delay 経過後にメインで届く（背景→main 復帰・≥900ms）（count=1 elapsed=1200ms）
-PASS D-4 構造: 再要求 포함 総 callback 回数は 1（二重 fetch/二重表示なし）（count=1）
+PASS D-4 構造: 再要求 含む 総 callback 回数は 1（二重 fetch/二重表示なし）（count=1）
 PASS D-4 構造: 結果は同期版と同等（fake manifest→UpdateAvailable）
 PASS D-4 構造: callback 復帰後 busy 解放（handoff なし区間）
 PASS D-4 構造: manualCheckAsync も発火直後にメインが戻る / →ConfirmUpdate（正文案・メイン復帰後）
@@ -649,7 +649,7 @@ batteryFallbackTimer = NSTimer.scheduledTimerWithTimeInterval(
 
 ## 5. 差分表の更新（自分の担当セルのみ）
 
-U-1 → 是正済（司会結線移乗つき）/ U-2 → 是正済（非同期経路の span 寄せ）/ U-3 → 是正済（実装側）/ **U-10 新規**（掃引範囲差・意図的改善）/ E-3 → 是正済（B 側・司会 1 行待ち）。まとめ表③と D-n 表の状态は司会。
+U-1 → 是正済（司会結線移乗つき）/ U-2 → 是正済（非同期経路の span 寄せ）/ U-3 → 是正済（実装側）/ **U-10 新規**（掃引範囲差・意図的改善）/ E-3 → 是正済（B 側・司会 1 行待ち）。まとめ表③と D-n 表の状態は司会。
 
 ## 6. 変更一覧（B 領域）
 
@@ -657,4 +657,4 @@ U-1 → 是正済（司会結線移乗つき）/ U-2 → 是正済（非同期�
 - `Kmp/shell/src/.../shell/system/UpdateModule.kt` — async 3 口 + busy handoff + 掃引/クォートガード実装 + checkOnceInternal 分離 + selftest（D-4 構造 8 / D-5 4）
 - `Kmp/shell/src/.../shell/system/BatteryModule.kt` — 実態と違うコメント 4 箇所を是正（60s/5s/まだやらない/足す）
 - `Kmp/bind/scripts/demo-update.sh` — 遅延フェイクサーバー（D-4 構造検査）追加
-- `doc/kb-swift-kotlin-divergence.md` — U-1/U-2/U-3/E-3 状态 + U-10 追記
+- `doc/kb-swift-kotlin-divergence.md` — U-1/U-2/U-3/E-3 状態 + U-10 追記

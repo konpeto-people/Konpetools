@@ -106,7 +106,7 @@ object BatteryDisplay {
 
     /**
      * `String(format: "%.1f", v)` 相当（小数 1 桁・四捨五入）。common stdlib に
-     * `String.format` が無いため自前（kb-kotlin-native）。入力这里是正の有限（常識域で弾いた後）。
+     * `String.format` が無いため自前（kb-kotlin-native）。入力はここが正の有限（常識域で弾いた後）。
      */
     private fun formatOneDecimal(v: Double): String {
         val scaled = floor(v * 10.0 + 0.5).toLong()

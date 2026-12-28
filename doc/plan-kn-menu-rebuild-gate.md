@@ -23,8 +23,8 @@ GC・autoreleasepool・12s idle でも返らない（= ObjC malloc の非到達�
   `presentation.menuItems()` の写像）。他は静的宣言:
   - 貼付権限行は `MenuLiveEntry` — `menuNeedsUpdate` のライブ行再評価（rebuild とは無関係）で更新され続ける ✓
   - バッテリー行は**独立ステータスアイテム＋情報メニュー**（`configureBatteryStatusItem` が 1 回構築。
-    メニュー内行ではなく rebuild と無関係・doc 注释に「メニュー内ライブ行は廃止」と明記）✓
-  - タイル 12 图标/「履歴を表示…」/「設定…」/「終了」/区切り — 全部静的 ✓
+    メニュー内行ではなく rebuild と無関係・doc コメントに「メニュー内ライブ行は廃止」と明記）✓
+  - タイル 12 アイコン/「履歴を表示…」/「設定…」/「終了」/区切り — 全部静的 ✓
 - プレゼン spec の action は `{ copyParticipantURL() }` 形式の**モジュール生存参照クロージャ**
   （呼ばれたときに現在状態を読む）→ **同一 id/title 構造なら古い項目を再利用しても挙動は同一**
   （スナップショット捕捉の陳腐化は無い・`PresentationToolModule.menuItems()` 実読で確認）
@@ -94,7 +94,7 @@ ShellApplication の本番フックもこのゲートを使う（自己検証と
 
 1. `rebuildGateSameSigSkips`: MenuController + Gate を偽 sig プロバイダ（固定文字列）で構築、
    rebuild 回数をカウント → tick() ×3 で rebuild 1 回、カウント 1 のまま / メニュー項目の
-   NSMenuItem 参照がゲート呼び出し前後で**同一ポインタ**（F5 陷阱により `===` 不可・`==` で照合）
+   NSMenuItem 参照がゲート呼び出し前後で**同一ポインタ**（F5 罠により `===` 不可・`==` で照合）
 2. `rebuildGateChangedSigRebuilds`: 偽 sig を切り替えて tick() → rebuild 発火・項目が作り直される
 
 （既存 `submenuNoRebuild`（F3/F5 ゲート）はそのまま緑を要求）
@@ -125,7 +125,7 @@ ShellApplication の本番フックもこのゲートを使う（自己検証と
 ## 実施結果（2026-12-28・自動検証完・残=実機）
 
 計画どおり実装（変更 2 ファイル + 自己検証）。**実測で計画より良かった点**: ゲート後は
-rebuild 自体が走らないので `menuNodes()` 構築（tileIcon 新造含む）ごと跳过された。
+rebuild 自体が走らないので `menuNodes()` 構築（tileIcon 新造含む）ごとスキップされた。
 
 - T1/T2/T4: `MenuRebuildGate`（shell・ファイル末尾 internal class）+ `menuSignature()`
   （`presentationMenuNodes()` の隣・契約コメント付き）。本番フックは

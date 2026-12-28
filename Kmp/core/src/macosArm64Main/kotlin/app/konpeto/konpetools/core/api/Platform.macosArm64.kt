@@ -133,7 +133,7 @@ private fun posixIoError(action: String): String {
     return "$action（errno $e${if (text != null) ": $text" else ""}）"
 }
 
-/** プロセス内で一意な tmp ファイル后缀（同パス連写でも別 tmp になる）。 */
+/** プロセス内で一意な tmp ファイルサフィックス（同パス連写でも別 tmp になる）。 */
 private val tmpSalt: String by lazy {
     platformSecureBytes(4).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 }

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, NativeRuntimeApi::class) // cinterop+GC（R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class, NativeRuntimeApi::class) // cinterop+GC（R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.shell.system
 
@@ -20,7 +20,7 @@ import kotlin.time.TimeSource
 /// 適用 1 件の**時間分解**実測ホスト（F2 遅延切り分け・HEADLESS 到達点 / 実機で実 ms）。
 ///
 /// 症状「⌘→/⌘← 連打後、入力をやめても変更が続く」の真因計測用。二プロセス構成（自己照射
-/// trap 回避・R2 教訓）: 的は `bindTilingTarget`、本 kexe がコントローラとして
+/// trap 回避・R2 教訓）: 対象は `bindTilingTarget`、本 kexe がコントローラとして
 /// **applyTile と同じ AX 呼び出し系列**を 1 呼称ずつ wall-clock で測る:
 /// `appHandle` → `focusedWindowHandle` → `isFullScreen` → `frame`（pos+size 2 読み）→
 /// `NSScreen.screens` → `applyTile 合計` →（権限あり時のみ）**旧同期 setFrame と新検証連鎖の比較** →
@@ -63,7 +63,7 @@ fun tileTimingMain(args: Array<String>) {
     val pid = args.firstOrNull { it.startsWith("--pid=") }?.substringAfter("=")?.toIntOrNull() ?: 0
     val rounds = args.firstOrNull { it.startsWith("--rounds=") }?.substringAfter("=")?.toIntOrNull() ?: 6
     if (pid <= 0) {
-        println("$TAG 使い方: tileTimingMain --pid=<的の pid> [--rounds=N]（通常は demo-tile.sh 経由）")
+        println("$TAG 使い方: tileTimingMain --pid=<対象の pid> [--rounds=N]（通常は demo-tile.sh 経由）")
         exitProcess(2)
     }
     val app = NSApplication.sharedApplication

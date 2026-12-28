@@ -21,7 +21,7 @@ val TERMINATE_SEL: SelRef get() = sel_registerName("terminate:")
 /// Kotlin 側ハンドラを **任意の selector 名**で AppKit target-action に接続する部品（P1-C、
 /// P2 で components 化・public 面）。
 ///
-/// ## なぜ必要か（K/N 2.4.21 実測の陷阱 — P1-REPORT §5-1）
+/// ## なぜ必要か（K/N 2.4.21 実測の罠 — P1-REPORT §5-1）
 /// Kotlin の NSObject サブクラスにカスタムメソッド（例 `fun demoMenuAction(sender: Any?)`）を
 /// 書いても、ObjC runtime には一切露出しない（`respondsToSelector` が false）。
 /// そのため AppKit の target-action は **ビルドが通っても実行時に絶対に届かない**。

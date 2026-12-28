@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class, NativeRuntimeApi::class) // resident 計測の cinterop 使用（R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class, NativeRuntimeApi::class) // resident 計測の cinterop 使用（R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.bind.updatedemo
 
@@ -24,7 +24,7 @@ import app.konpeto.konpetools.bind.facade.string
 /// 検証はフェイク環境で乾いた緑を出す（demo-update.sh が用意する）:
 /// - フェイク HTTP サーバー（python3 http.server・127.0.0.1）に
 ///   `releases/latest`（GitHub API 互換 JSON）と配布 zip を置く
-/// - 使い捨てアプリディレクトリ（/tmp…）の `KonpeFake.app` を**本番に見立てた的**にする
+/// - 使い捨てアプリディレクトリ（/tmp…）の `KonpeFake.app` を**本番に見立てた対象**にする
 ///   （本番 guard は名前で発火するのでフェイク名 `KonpeFake.app` でなければ最初の一歩で拒否）
 ///
 /// golden 一覧（すべて自動・exit 0 で GREEN）:
@@ -37,8 +37,8 @@ import app.konpeto.konpetools.bind.facade.string
 ///    "not set" — 本番結線では TeamID を必ず渡すことで化け zip を止められる実証）
 ///    ／ 誤った期待版数は VersionMismatch
 /// 6. installSwap dry-run 既定: apply.sh を**生成も実行もしない**（Planned の文本のみ）
-/// 7. installSwap 実モード（フェイク的のみ・waitPid=0/relaunch=false）: mv 二段スワップが走り
-///    的の版数が 0.9.0 → 0.9.1 になり `.konpetools-update.log` に "swap ok"
+/// 7. installSwap 実モード（フェイク対象のみ・waitPid=0/relaunch=false）: mv 二段スワップが走り
+///    対象の版数が 0.9.0 → 0.9.1 になり `.konpetools-update.log` に "swap ok"
 /// 8. リーク検査: parseJson/releaseFromJson を 200 loop（resident 増分 <4MB）
 ///
 /// 使い方: bindUpdateDemo --base=<http://127.0.0.1:PORT> --work=<作業dir> --target=<.../KonpeFake.app>
@@ -143,7 +143,7 @@ fun main(args: Array<String>) {
     check("dry-run Planned + apply.sh 未生成", dry is BindUpdate.SwapResult.Planned && !BindUpdate.fileExists("$swapWork/apply.sh"))
     check("dry-run script に mv 二段/復元分岐/ログ", planned.contains("swap ok") && planned.contains("old bundle restored") && planned.contains(".konpetools-update.log"))
 
-    // ---- 7. 実モード（フェイク的のみ・同期・relaunch なし） ----
+    // ---- 7. 実モード（フェイク対象のみ・同期・relaunch なし） ----
     val applied = BindUpdate.installSwap(staged, target, swapWork, waitPid = 0, relaunch = false, dryRun = false)
     val afterVersion = BindUpdate.bundleVersion(target)
     val logPath = target.substringBeforeLast("/") + "/.konpetools-update.log" // renderSwapScript の親 dir と同じ組み立て

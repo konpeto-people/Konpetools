@@ -19,7 +19,7 @@ import kotlin.coroutines.CoroutineContext
 /// 時代から DispatchQueue.main が効いている事実）。その上に直接橋をかけるので復調保証が最も素直。
 /// `Dispatchers.Main`（native 実装）もコンソール probe では手動ポンプで発火を確認したが、
 /// NSApp.run 下での保証は main queue ドレインの事実に帰着するため、**実測済みの方を使う**判断。
-/// 【実測陷阱】初期の「Main が発火しない」観測は誤診で、真因は **selftest が main queue
+/// 【実測罠】初期の「Main が発火しない」観測は誤診で、真因は **selftest が main queue
 /// コールバック内で走っており、そのコールバックが drain を占有して入れ子ポンプが新規 item を
 /// 空けない**ことだった（素の dispatch_async_f ですら不発。kb-kotlin-native §12）。
 ///

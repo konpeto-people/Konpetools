@@ -410,7 +410,7 @@ class PresentationR2Tests {
         assertEquals(200, first.status)
         assertTrue(body.startsWith("{\"ok\":true,\"share\":{\"state\":\"off\""), body)
         // updatedAt は各呼び出しで now が進むため、2 回同一 msec に落ちないことがある（実測 flaky）。
-        // 冪等の契約は「形と状態が同じ」であって時計の値ではない → 该当前のみ揃えて比較する
+        // 冪等の契約は「形と状態が同じ」であって時計の値ではない → 当該の現在値のみ揃えて比較する
         val mask = Regex("\"updatedAt\":\\d+")
         assertEquals(mask.replace(body, "\"updatedAt\":0"), mask.replace(bodyOf(second), "\"updatedAt\":0"))
     }
@@ -462,7 +462,7 @@ class PresentationR2Tests {
             assertTrue(reply.headers.contains("content-type" to "image/svg+xml"), path)
             assertTrue(reply.headers.contains("cache-control" to "no-store"), path)
             val svg = bodyOf(reply)
-            // 見た目は npm qrcode の margin:2 と揃え（viewBox = 模块数+4）
+            // 見た目は npm qrcode の margin:2 と揃え（viewBox = モジュール数+4）
             assertTrue(svg.startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "), path)
             assertTrue(svg.endsWith("</svg>"), path)
             assertTrue("<rect width=" in svg && "<path fill=\"#000000\" d=\"" in svg, path)

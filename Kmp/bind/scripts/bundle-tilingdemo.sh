@@ -4,7 +4,7 @@
 # 目的: タイル書き込み実検証（demo-tile.sh）の**コントローラ側**にアクセシビリティ許可を
 # 付けるための bundling。macOS 27.3 では .app でないと TCC が要求主体を登録できない
 # （bundle-axdemo.sh と同じ理由・kb-kotlin-native §7）。AX を呼ぶのはコントローラだけなので
-# **許可が要るのもコントローラ（KonpeTilingDemo）だけ**。的（bindTilingTarget）は許可不要。
+# **許可が要るのもコントローラ（KonpeTilingDemo）だけ**。対象（bindTilingTarget）は許可不要。
 #
 # 使い方:
 #   bash Kmp/bind/scripts/bundle-tilingdemo.sh

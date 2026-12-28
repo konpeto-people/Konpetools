@@ -200,7 +200,7 @@ class PresentationR3Tests {
 
     @Test
     fun normalizedBaseStillStripsTrailingSlash() {
-        // openFunnel の成功経路が依赖している末尾スラッシュ除去（QR `//p/` 事故の地基）
+        // openFunnel の成功経路が依存している末尾スラッシュ除去（QR `//p/` 事故の地基）
         assertEquals("https://rt.example.ts.net", PresentationURLString.normalizedBase("https://rt.example.ts.net/"))
     }
 

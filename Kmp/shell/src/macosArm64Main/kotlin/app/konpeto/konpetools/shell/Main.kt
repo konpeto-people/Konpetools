@@ -31,7 +31,7 @@ private fun redirectStdoutToLogFileUnlessTty() {
     platform.posix.freopen("$dir/konpeShell.log", "a", platform.posix.stdout)
 }
 
-/// stdout を**行バッファ**に切り替える（pipe 時の C stdio full buffering 対策・実測陷阱）。
+/// stdout を**行バッファ**に切り替える（pipe 時の C stdio full buffering 対策・実測罠）。
 /// 何もしないと pipe 相手は 4〜8KB 埋まる/プロセス終了するまで 1 文字も出ず、
 /// check-start.ts の banner 検査が「stdout 空」で全滅した（Swift の print は
 /// FileHandle 直書きでこれが起きない）。tty は元来行単位なので挙動不変、
@@ -45,9 +45,9 @@ private fun stdoutLineBuffered() {
 /// stdout がパイプ系（FIFO **または socketpair**）かどうか（S_ISFIFO/S_ISSOCK マクロは klib に
 /// 生成されないため S_IFMT マスクで自己実装）。意図: `open`/launchd 起動（stdout=/dev/null 等）は
 /// ログへ逃がすが、**検査台が stdout を明示的に取っている場合は stdout を返す**。
-/// 実測陷阱: Bun.spawn の stdout:"pipe" は POSIX パイプでなく **socketpair**（S_IFSOCK）を渡す
+/// 実測罠: Bun.spawn の stdout:"pipe" は POSIX パイプでなく **socketpair**（S_IFSOCK）を渡す
 /// — FIFO だけ見ると check-start の banner が全滅した（0 バイト、ログ行きのまま）。
-/// 亲が `> file` にしたときは従来どおりログ freopen（自分の運用で確立済みなので変えない）。
+/// 親が `> file` にしたときは従来どおりログ freopen（自分の運用で確立済みなので変えない）。
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 private fun stdoutIsPipe(): Boolean = memScoped {
     val st = alloc<platform.posix.stat>()
@@ -68,7 +68,7 @@ private fun stdoutIsPipe(): Boolean = memScoped {
 ///   **`open` 起動必須** — 開発シェルは GUI のペーストボードセッションに繋がらないため）
 /// - `--mem-probe` … M24 メモリ局所化の一時的検査（メニュー再構築/記録/窓/battery の
 ///   経路をプロセス内で駆動し per-回 footprint 増分を印字して終了。実履歴は触らない）
-/// - 既定 … 常駐（菜单栏に常時表示・NSApp.run() で待つ）
+/// - 既定 … 常駐（メニューバーに常時表示・NSApp.run() で待つ）
 fun main(args: Array<String>) {
     // `open` 起動（launchd 親）で stdout が/dev/null 行きになるため、tty でないときだけ
     // ログファイルを stdout に差し替える（konpeShell.log。端末実行は従来どおりコンソールへ）。
@@ -82,7 +82,7 @@ fun main(args: Array<String>) {
     }
 
     // 常駐 GUI 経路。sharedApplication 初アクセスで WindowServer とセッション接続が確立する
-    // （ホットキー投递・StatusItem のboth 前提 — kb-kotlin-native §7）。
+    // （ホットキーディスパッチ・StatusItem のboth 前提 — kb-kotlin-native §7）。
     val app = NSApplication.sharedApplication
     app.setActivationPolicy(NSApplicationActivationPolicy.NSApplicationActivationPolicyAccessory)
     val selftest = "--gui-selftest" in args

@@ -50,7 +50,7 @@ Kmp で AppKit（ステータスメニュー・窓・TableView 等）を書く�
 - 終了は `NSApplication.terminate:` 1 経路（`applicationWillTerminate` で後始末）。
   K/N kexe は Ctrl+C 以外でも terminate 経路で終わる
 - 局所イベント監視（`NSEvent.addLocalMonitorForEvents`）は権限不要。kb-hotkey-recorder の
-  順序教訓（後足し monitor が先に受ける・nil で吞む）は K/N でも同じ
+  順序教訓（後足し monitor が先に受ける・nil で呑む）は K/N でも同じ
 - 検証の型: `--selftest`（ヘッドレス: respondsToSelector 全数 + trampoline 往復）と
   `--gui-selftest`（`open` 起動で窓が実際に表示されるか）の 2 段構えが効いた
 
@@ -65,9 +65,9 @@ Kmp で AppKit（ステータスメニュー・窓・TableView 等）を書く�
 - zip→`ditto -x -k` 解凍→`codesign --verify --strict`→`open` の Gatekeeper 相当運用は
   ad-hoc で通る（実測）。依存は `/usr/lib`・`/System/Library/Frameworks` のみ（同梱 dylib ゼロ）
 - 開発シェルからの `osascript`（System Events）と `screencapture` は TCC で弾かれる
-  （-1712 / could not create image）。菜单栏の目視・スクショ提出はユーザー実機手順に回す
+  （-1712 / could not create image）。メニューバーの目視・スクショ提出はユーザー実機手順に回す
 
-## 5. レイアウト・ラウンド 2 実機反馈で確定したこと（2026-12-26）
+## 5. レイアウト・ラウンド 2 実機フィードバックで確定したこと（2026-12-26）
 
 - **`addSubview` した NSGridView に frame（または制約）をやらないと 0 寸法**で、子 view が枠外へ零れる
   （AppKit は子 view を既定でクリップしない）。Auto Layout で親（tabViewItem.view）にアンカーすること
@@ -79,7 +79,7 @@ Kmp で AppKit（ステータスメニュー・窓・TableView 等）を書く�
   `--selftest` に「リテラル→定数→NSString→部品（NSTextField/NSButton/NSMenuItem）往復で不変」の
   strcheck を常設する（mojibake の再発検査。「⌥⌘」が「で発」に見えるのは MacRoman→SJIS 変換の指紋）
 
-## 6. ObjC ブリッジラッパの同一性 — `===` は使えない（2026-12-26 実機陷阱 F5）
+## 6. ObjC ブリッジラッパの同一性 — `===` は使えない（2026-12-26 実機罠 F5）
 
 - **症状**: メニューの「開く直前組み替え」フックを `menuNeedsUpdate` の
   `menu === this.menu` ガードで main メニュー限定した途端、フックが**一度も発火しなく
@@ -98,7 +98,7 @@ Kmp で AppKit（ステータスメニュー・窓・TableView 等）を書く�
   全て `==`。`===` が意味を持つのは **Kotlin 側で定義したクラス**（KotlinObjCClass）の
   インスタンスだけ（こちらは関連付けで同一性が保たれる）
 
-## 7. `NSUserDefaults(suiteName:)` は自分の bundle ID を渡すと nil（2026-12-27 実機陷阱・P3-S3）
+## 7. `NSUserDefaults(suiteName:)` は自分の bundle ID を渡すと nil（2026-12-27 実機罠・P3-S3）
 
 - 「Swift 版の本番 plist（`app.konpeto.konpetools`）を demo ID から読む」ために
   `NSUserDefaults(suiteName = "app.konpeto.konpetools")` を使っていたが、

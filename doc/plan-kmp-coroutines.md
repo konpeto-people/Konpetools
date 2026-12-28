@@ -16,7 +16,7 @@
   signal 輪番→**直列 1 本**（stop→save→funnel 確認→exit）でコールバック連鎖が存在しない。
   coroutine 化の收益ゼロ・check-start 52 の検査契約に触るリスクのみ。据置が正
 - 手順 4 **adopt 見送り 2026-12-28**: ⌘V 送出は単発 `dispatch_after(60ms)`（正と同値 golden）で
-  嵌套なし。coroutine 化は配送 hop を 1 個足すだけで表现收益なし・実機確認済みの経路を
+  ネストなし。coroutine 化は配送 hop を 1 個足すだけで表現上の利得なし・実機確認済みの経路を
   勝手に動かすことになる。リスク表の「実機で先に検証して adopt/yield 判断」の **yield 側**に確定
 - 手順 5 ✅: 現スコープの scope は UpdateModule.checkScope 1 個のみ・`applicationWillTerminate`
   で cancel 結線済（`cancelPendingChecks`）。取り越し coroutine は terminate 後に display 先が
@@ -28,8 +28,8 @@
 
 ## 実行形態（2026-12-27 確定）
 
-**司会直**。理由は「新種の陷阱（coroutine の Main dispatcher × NSApplication.run・NSMenu
-tracking で delay が寝る）」で、陷阱の生データを持つ司会がやるほうが往復が少ない。
+**司会直**。理由は「新種の罠（coroutine の Main dispatcher × NSApplication.run・NSMenu
+tracking で delay が寝る）」で、罠の生データを持つ司会がやるほうが往復が少ない。
 完了後に**レビュアー体**（別セッション）へ diff レビュー（挙動変更の混入・据置線の尊重
 ＝NSTimer(.common) 群に手を入れていないか）。実装者体の派遣なし（範囲が小さく共有コストが上回る）。
 
@@ -72,7 +72,7 @@ Swift 由来の「タイマー + クロージャ + ゲート」自前非同期�
 
 | リスク | 緩和 |
 |---|---|
-| NSMenu tracking / モーダルモードで `delay` が寝る | 菜单同居系は NSTimer(.common) 据置。⌘V 経路は実機で先に検証して adopt/yield 判断 |
+| NSMenu tracking / モーダルモードで `delay` が寝る | メニュー同居系は NSTimer(.common) 据置。⌘V 経路は実機で先に検証して adopt/yield 判断 |
 | サイズ・メモリ増がゲートに触る | 手順 6 で実測。触ったら UpdateModule だけ残す等の部分採用 |
 | ライフサイクル漏れ（scope 生存で終了時ハング） | アプリ終端で cancel + check-start 52 回帰で終了系を検証 |
 | バイナリに native 同梱が走る | kotlinx-coroutines は純 Kotlin 実装（native klib）。lockfile/サイズで監査 |

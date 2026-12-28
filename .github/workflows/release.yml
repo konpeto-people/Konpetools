@@ -77,7 +77,7 @@ jobs:
           echo "version=${RESOLVED}" >> "$GITHUB_OUTPUT"
 
           # MARKETING_VERSION 行は Debug/Release の 2 箇所固定。構造が変わっていたら
-          # sed の当たり方が予測不能なのでここで止まる（手書き pbxproj への保险）。
+          # sed の当たり方が予測不能なのでここで止まる（手書き pbxproj への保険）。
           COUNT=$(grep -c 'MARKETING_VERSION = ' "$PBXPROJ")
           if [ "${COUNT}" != "2" ]; then
             echo "::error::MARKETING_VERSION の出現が ${COUNT} 箇所（想定 2 箇所: Debug/Release）。pbxproj の構造を確認してこの gate を見直してください"

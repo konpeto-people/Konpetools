@@ -24,7 +24,7 @@ import kotlinx.cinterop.value
 ///
 /// **NSApplication 前提の設計（ラウンド2で確定した教訓 — kb-kotlin-native §7）**:
 /// `RegisterEventHotKey` の登録自体は CLI プロセスでも成功するが、**kEventHotKeyPressed の
-/// 投递には WindowServer への GUI クライアント・セッション接続**が要る。NSApplication を
+/// ディスパッチには WindowServer への GUI クライアント・セッション接続**が要る。NSApplication を
 /// 起こしていないプロセスは「登録は効くが配信が来ない」。本センターを使うシェルは
 /// **必ず `NSApplication.sharedApplication` + `.accessory` を起動したあと**で登録し、
 /// メインRunLoop を回すこと（本番 Swift HotKeyCenter と同じ起動環境）。

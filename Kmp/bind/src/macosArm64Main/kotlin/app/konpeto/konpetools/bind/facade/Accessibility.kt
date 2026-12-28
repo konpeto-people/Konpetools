@@ -63,7 +63,7 @@ import app.konpeto.konpetools.bind.appservices.kAXTrustedCheckTargetAllApplicati
 /// [isTrustedForTargets] がその判定口（新オプション kAXTrustedCheckOptionTargetBundleIdentifier、
 /// 同定数 kAXTrustedCheckTargetAllApplications は**自作 .def 経由** — 同梱 klib は旧 SDK 生成で未収録）。
 ///
-/// K/N 陷阱（実測済み・再現勿れ）: `kAX*Attribute`（CFSTR マクロ）は Kotlin String に畳まれる
+/// K/N 罠（実測済み・再現勿れ）: `kAX*Attribute`（CFSTR マクロ）は Kotlin String に畳まれる
 /// → `CFStringCreateWithCString` で CFStringRef に変換して渡す。`CFDictionaryRef as? NSDictionary`
 /// は不可（常に null）→ 辞書は素の CF API で組む/読む。AX/CF 参照の解放は K/N 自動 RC に任せる。
 /// 座標系: **AX の position は左上原点**（kb-window-tiling）。
@@ -201,7 +201,7 @@ object BindAccessibility {
         }
     }
 
-    /// アプリのウィンドウ列表（kAXWindowsAttribute）を列挙する。権限なしなら空 list。
+    /// アプリのウィンドウ一覧（kAXWindowsAttribute）を列挙する。権限なしなら空 list。
     @OptIn(ExperimentalForeignApi::class)
     fun windows(pid: Int): List<AxWindow> {
         val app = AXUIElementCreateApplication(pid) ?: return emptyList()
@@ -406,7 +406,7 @@ data class AxFrameApply(
     val result: AxWriteResult,
     /** 適用試行回数（1 = 一発成功）。 */
     val attempts: Int,
-    /** 最終読み戻しで観測した実枠（読めないとき null）。目标と ≤1pt の収束を狙う。 */
+    /** 最終読み戻しで観測した実枠（読めないとき null）。目標と ≤1pt の収束を狙う。 */
     val landed: AxRect?,
 )
 
@@ -535,11 +535,11 @@ class AxAppHandle internal constructor(private val app: AXUIElementRef) {
 
 // ---- 内部ヘルパー（handle と object 共有・ファイルスコープ） ----
 
-// kAX*Attribute は CFSTR マクロで Kotlin String に畳まれている（R1 陷阱）— const にはできないため val。
+// kAX*Attribute は CFSTR マクロで Kotlin String に畳まれている（R1 罠）— const にはできないため val。
 private val ATTR_POSITION_NAME = platform.ApplicationServices.kAXPositionAttribute
 private val ATTR_SIZE_NAME = platform.ApplicationServices.kAXSizeAttribute
 
-/** Swift が属性名リテラルで読んでいたフルスクリーン属性（kAXFullScreenAttribute は导出されない）。 */
+/** Swift が属性名リテラルで読んでいたフルスクリーン属性（kAXFullScreenAttribute は導出されない）。 */
 private const val FULLSCREEN_ATTR = "AXFullScreen"
 
 @OptIn(ExperimentalForeignApi::class)
@@ -575,12 +575,12 @@ private fun readAxValueSize(element: AXUIElementRef, attrName: String): Pair<Dou
     }
 }
 
-/** 一時的書込経路デバッグフラグ（P2-R2 陷阱調査用・デモが true にして使う。既定 false）。 */
+/** 一時的書込経路デバッグフラグ（P2-R2 罠調査用・デモが true にして使う。既定 false）。 */
 internal var axWriteDebug = false
 
 /**
  * AXValue 作って set（Swift `AXValueCreate(.cgPoint/.cgSize, &v)` の対応物）。
- * 座標/サイズは Double 2 成分共通の签名にまとめた（point/size 両対応）。
+ * 座標/サイズは Double 2 成分共通のシグネチャにまとめた（point/size 両対応）。
  * 生成された AXValueRef の解放は K/N 自動 RC（`CFRelease` 生成されず・AXValueCreate は
  * GetRule 系でないが K/N が CFTypeRef として管理 — リーク検査 loops=200 で実測）。
  */

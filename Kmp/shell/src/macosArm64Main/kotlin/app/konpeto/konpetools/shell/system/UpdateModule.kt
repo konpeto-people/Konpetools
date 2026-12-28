@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalForeignApi::class) // GCD/CFRunLoop の cinterop 使用（D-4・R1 陷阱・ファイル先で一括）
+@file:OptIn(ExperimentalForeignApi::class) // GCD/CFRunLoop の cinterop 使用（D-4・R1 罠・ファイル先で一括）
 
 package app.konpeto.konpetools.shell.system
 
@@ -263,7 +263,7 @@ class UpdateModule(
     // [MainQueueDispatcher]（GCD main queue 橋渡し）で、旧実装の `dispatch_async(main)` と
     // **同じ配送先**（NSApp.run が回す runloop が main queue をドレインする事実が土台・
     // gui-selftest `coroutinesSmoke` 実測済）。正の「Task.detached で背景 → 結果だけ
-    // MainActor へ戻す」（Updater.swift:13,61）と同型のまま、コールバック嵌套が消えた。
+    // MainActor へ戻す」（Updater.swift:13,61）と同型のまま、コールバックネストが消えた。
     //
     // busy の握り span（正 U-2 に寄せた・同期版の「ダイアログ開期中は握らない」差分を解消）:
     // 開始（guard）→ 背景 fetch/decide → メイン復帰 → **握ったまま** onResult（司会の runModal は
@@ -272,7 +272,7 @@ class UpdateModule(
     // （正の「適用失敗か terminate まで true」区間対応）。
     // **再トリガーの扱い=無視（正 `check`/`checkFromMenu` の `guard !isBusy` と同一）**: 実行中の
     // 再要求は callback を呼ばずに silent return（正も何も出さない＝ユーザー可視挙動一致）。
-    // 排队/置換は作らない（正にない挙動を作らない方針）。
+    // キュー投入/置換は作らない（正にない挙動を作らない方針）。
 
     /** チェック連鎖の coroutine scope（メイン準拠 [MainQueueDispatcher]・launch 専用。
      *  アプリ終端で [cancelPendingChecks]。`SupervisorJob` で失敗が兄弟を巻き込まない）。 */
@@ -355,7 +355,7 @@ class UpdateModule(
          *  - fake manifest への checkOnce → UpdateAvailable(期待版数)
          *  - old/nozip エンドポイントで UpToDate / WaitingAsset
          *  - applyUpdate dry-run → Planned（apply.sh 未生成）→ 実モード（waitPid=0/relaunch=false）
-         *    → 的 bundle の版数が差し替わり log に swap ok
+         *    → 対象 bundle の版数が差し替わり log に swap ok
          *
          * 返り値 0=GREEN / 1=RED。
          */
@@ -502,7 +502,7 @@ class UpdateModule(
                 // 二重実行ガード: 実行中の再要求は正 `guard !isBusy` と同一に**無視**（callback を呼ばない）
                 aMod.checkOnceAsync(auto = false) { cbCount += 100 }
                 aMod.autoCheckAsync { cbCount += 100 }
-                check("D-4 ガード golden: 実行中の再要求で callback は呼ばれない（無視・排队/置換なし）",
+                check("D-4 ガード golden: 実行中の再要求で callback は呼ばれない（無視・キュー投入/置換なし）",
                     cbCount == 0, "count=$cbCount")
                 // ヘッドレス CLI で main queue を回す（CFRunLoop が main queue を drain・gcd-probe 実測済み）
                 while (cbResult == null && fireMark.elapsedNow().inWholeMilliseconds < 5000) {
@@ -511,7 +511,7 @@ class UpdateModule(
                 val doneMs = fireMark.elapsedNow().inWholeMilliseconds
                 check("D-4 構造: callback は delay 経過後にメインで届く（背景→main 復帰・≥900ms）",
                     cbCount == 1 && cbResult != null && doneMs >= 900, "count=$cbCount elapsed=${doneMs}ms")
-                check("D-4 構造: 再要求 포함 総 callback 回数は 1（二重 fetch/二重表示なし）",
+                check("D-4 構造: 再要求 含む 総 callback 回数は 1（二重 fetch/二重表示なし）",
                     cbCount == 1, "count=$cbCount")
                 check("D-4 構造: 結果は同期版と同等（fake manifest→UpdateAvailable）",
                     cbResult is UpdateModule.CheckResult.UpdateAvailable, "$cbResult")

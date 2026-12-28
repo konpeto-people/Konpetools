@@ -18,7 +18,7 @@ demo 削除後もこの表が「減り 0」の根拠になる。行番号は削�
 | L48 | `selftest: begin log=` | —（足場） | 実行口は gradle `:ui:macosArm64Test` 自体。ログ先は DemoLog → gradle テストレポート |
 | L426,L431 | `selcheck item='<title>' action=<sel>`（全項目ループ・target-nil/on-target 2 経路） | @Test `selcheckMenuItemsRespondToAction` | 結線機構（MenuController+installTargetAction）を**検査用宣言**で同基準検査。**デモ実メニューの行内容**は demo 退役で消える → gsx `menuItems>=4`/`submenuNoRebuild`（shell 実メニュー）が代替 |
 | L66 | `selcheck terminate: on NSApplication` | @Test `selcheckTerminateOnNSApplication` | 旧 `--selftest` と同じ「NSApp.run() 前に sharedApplication を触る」前提（dev shell 緑実績）。実発火（終了経路）は gsx `launch`（selftest 終了の terminate:） |
-| L79 | `selcheck trampoline respondsToSelector= roundTrip=` | @Test `selcheckTrampolineRoundTrip` | 的は test-local NSObject（旧 DemoDelegate）。機構=installTargetAction のため検査対象として等価。selector 名は衝突回避のため `uiTestTrampolineAction:`（名のみ変更・意味不変） |
+| L79 | `selcheck trampoline respondsToSelector= roundTrip=` | @Test `selcheckTrampolineRoundTrip` | 対象は test-local NSObject（旧 DemoDelegate）。機構=installTargetAction のため検査対象として等価。selector 名は衝突回避のため `uiTestTrampolineAction:`（名のみ変更・意味不変） |
 | L92(1) | `selcheck applicationDidFinishLaunching:` | **gsx `launch`** | 旧対象 DemoDelegate は退役して消える。shell 実アプリの起動が ShellApplication delegate の同 protocol selector 露出を実発火で担保 |
 | L92(2) | `selcheck applicationWillTerminate:` | **gsx `launch`**（終了経路） | 同上・同一メカニズム（同一クラスの protocol selector 露出）。gsx は quit()→terminate: で実際に発火する（アサートではない・正直記録） |
 | L92(3) | `selcheck windowShouldClose:` | @Test `selcheckWindowShouldCloseExposed` | SettingsFormWindow + test-local SettingsFormTarget（デモ壁の代替） |

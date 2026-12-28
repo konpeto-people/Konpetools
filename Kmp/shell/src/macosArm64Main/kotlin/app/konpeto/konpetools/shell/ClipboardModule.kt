@@ -44,7 +44,7 @@ class ClipboardModule(
     private var lastChangeCount: Int = bridge.changeCount
     private var timer: NSTimer? = null
 
-    /** 追加发生时の再描画フック（ShellApplication が履歴窓 refresh を入れる）。 */
+    /** 追加発生時の再描画フック（ShellApplication が履歴窓 refresh を入れる）。 */
     var onHistoryChanged: (() -> Unit)? = null
 
     /** 記録開始。changeCount は「今」で初期化するので、起動前にコピーしていたものは取らない

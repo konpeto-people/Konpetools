@@ -167,7 +167,7 @@ class PresentationToolModule(
         openLocalHost()
     }
 
-    /** 司会 URL を localhost で開く（R3 の `--open` と同じ `open` コマンド経路・検査は偽 open で见到こせる）。 */
+    /** 司会 URL を localhost で開く（R3 の `--open` と同じ `open` コマンド経路・検査は偽 open で見られるようにする）。 */
     private fun openLocalHost() {
         val url = runtime.hostLocalURL
         val opened = presentationRun(listOf("open", url), PRESENTATION_CMD_TIMEOUT_MS).code == 0

@@ -24,7 +24,7 @@
 | `.../DemoSettingsWindow.kt` | 設定窓。**NSTabView 2 タブ**（一般/情報）+ **NSGridView 行ぞろえフォーム**（NSTextField+NSStepper・ checkbox・ 録音ボタン・ 状態行）。「デモを終了」は `terminate:` 直結。`RESET_ID` 等の定数は topLevel（§5-6） |
 | `.../DemoHistoryWindow.kt` | 履歴窓。NSTableView 1 列 + `NSTableViewDataSourceProtocol`（= NSArrayDataSource 系）で**ダミー 5 行**、view-based 描画 |
 | `.../LocalKeyRecorder.kt` | 録音部品。**`NSEvent.addLocalMonitorForEvents`**（局所監視・ 権限不要）。kb-hotkey-recorder の教訓（同時 1 本・ Esc 中止は onCancel・ 修飾単体不可・ 0xF7xx 記号表）を移植。グローバルホットキー（Carbon）は :bind 領域なので不使用 |
-| `.../ObjCTargetAction.kt` | **`installTargetAction`**: `class_addMethod`（platform.objc）で selector を実クラスに生やし、1 個の静的 trampoline → ハンドラ表 → Kotlin クロージャへ。§5-1〜4 の陷阱の実装回答 |
+| `.../ObjCTargetAction.kt` | **`installTargetAction`**: `class_addMethod`（platform.objc）で selector を実クラスに生やし、1 個の静的 trampoline → ハンドラ表 → Kotlin クロージャへ。§5-1〜4 の罠の実装回答 |
 | `.../SelfTest.kt` | `--selftest`: メニュー全項目の target/respondsToSelector・ trampoline 往復（performSelector 実呼び出し）・ protocol selector 露出・ データソース 5 行・ clamp 全経路 |
 | `.../DemoSettings.kt` `.../DemoLog.kt` | ダミー設定（:core 非依存）/ stdout+ファイルログ（`open` 起動でも読める） |
 | `scripts/kn-bundle.sh`（新規） | kexe → .app（Info.plist 流用・ LSUIElement・ 署名 2 経路・ zip） |
@@ -35,7 +35,7 @@ P1-C 完了条件との対応:
 - メニュー表示→設定窓開閉→終了 のデモ操作: メニュー項目クリック（`demoMenuAction:`）+
   **局所イベント監視ショートカット**（⌥⌘M=メニュー popUp / ⌥⌘S=設定窓開閉 / ⌥⌘H=履歴窓開閉 / Esc=閉じる）で代替（グローバルは :bind 領域のため）
 - 「終了」= `NSApplication.terminate:`（メニュー項目・ About 窓ボタン・ sentinel 共用）→ `applicationWillTerminate` ログ
-- バンドル ID は **`app.konpeto.konpetools.ui.demo` 固定**（本番 ID・ 本番 Team 署名 ID 不採用。TCC 保護・ kn-bundle.sh 冒頭に绝对ルールとして明記）
+- バンドル ID は **`app.konpeto.konpetools.ui.demo` 固定**（本番 ID・ 本番 Team 署名 ID 不採用。TCC 保護・ kn-bundle.sh 冒頭に絶対ルールとして明記）
 
 ## 2. 自己検証コマンドと結果（すべてこのマシンで実測）
 
@@ -83,7 +83,7 @@ open <tempdir>/KonpeUiDemo.app                          # ALIVE → sentinel →
 | `osascript -e 'tell application "System Events" to tell process "KonpeUiDemo" to get name of menu bar items of menu bar 2'` | **AppleEvent タイムアウト (-1712)**（アクセシビリティ/自動化作業の TCC が開発シェルに出ない。プロンプトも出ずハング→120s 超） |
 | `screencapture -x ...` | **could not create image from display**（画面収録権限なし。スクリーンショット提出不可） |
 
-→ 「菜单栏に KD アイコンが出る・ メニュー項目が視認できる」は**ユーザー実機目視待ち**（§7）。
+→ 「メニューバーに KD アイコンが出る・ メニュー項目が視認できる」は**ユーザー実機目視待ち**（§7）。
 コード側の保証としては、§1 の target-action 全数 `respondsToSelector` + trampoline 実呼び出し +
 `--gui-selftest` の窓可視化までを通している。
 
@@ -114,12 +114,12 @@ kb-signing-tcc の記述と完全に一致。正式署名・ notarize・ spctl �
 
 - 依存方向: :ui は platform.* のみ。:core/:bind 非依存。外部依存ゼロ（AppKit interop は K/N 同梱の platform へ）
 - **quit sentinel（`/tmp/konpe-ui-demo-quit`）はデモ専用の自動検証フック**。本番 shell には入れないこと（コード内コメント済み）
-- 局所 monitor の順序（kb-hotkey-recorder 準守）: 後足し（録音）が先に受け、nil で吞むので
+- 局所 monitor の順序（kb-hotkey-recorder 準守）: 後足し（録音）が先に受け、nil で呑むので
   アプリ全体ショートカット monitor と二重発火しない。打鍵カウンタは録音中のキーを数えない仕様
 - `main` の delegate は strong 保持（NSApp.delegate は assign。解放防止）
 - NSApp を触る非同期（sentinel スレッド）は `NSOperationQueue.mainQueue.addOperationWithBlock` でメインへ写してから `terminate:`
 
-## 5. K/N × AppKit interop の陷阱（**kb 行き推奨**・ 実測で確定）
+## 5. K/N × AppKit interop の罠（**kb 行き推奨**・ 実測で確定）
 
 1. **カスタムメソッドが ObjC runtime に露出しない（最重要）**。`class X : NSObject()` の
    `fun demoMenuAction(sender: Any?)` は `respondsToSelector("demoMenuAction:") == false`。
@@ -176,11 +176,11 @@ open Kmp/ui/build/bundle/KonpeUiDemo.app
 #    ⌥⌘S でも開閉。stepper/checkbox/録音ボタンが効く。起動時に青い全選択リングが出ない
 # 3) 「履歴リストを開閉…」→ 5 行ダミー
 # 4) 情報タブ「デモを終了」またはメニュー「終了」→ プロセスが消える
-#    （菜单栏のアイコンが見えない場合: 本番 KonpeTools の KD と混同しないよう「KD」はデモ専用）
+#    （メニューバーのアイコンが見えない場合: 本番 KonpeTools の KD と混同しないよう「KD」はデモ専用）
 # 終了確認: pgrep -f MacOS/KonpeUiDemo → 何も出ないこと
 ```
 
-## 8. 実機反馈ラウンド 2（2026-12-26 対処）
+## 8. 実機フィードバックラウンド 2（2026-12-26 対処）
 
 ### 8.1 症状 → 原因 → 修正
 
@@ -197,7 +197,7 @@ open Kmp/ui/build/bundle/KonpeUiDemo.app
      伸びて見えた）、initialFirstResponder 未設定で起動時にフィールド全選択の青リング
 - **修正**（`DemoSettingsWindow.build()` 再建・手本 Sources/SettingsWindow.swift の
   タブ+NSGridView 構成を踏襲）:
-  - 全行を**きっちり 4 列**に統一（空セルは NSView ス페이サ）
+  - 全行を**きっちり 4 列**に統一（空セルは NSView スペーサ）
   - checkbox 行・状態行は `mergeCellsInHorizontalRange:verticalRange:` で全列マージ
     （→ truncation 解消・文言は短縮せず全文維持）
   - grid は **Auto Layout（leading/top アンカー）で tab 内左上に固定**。NSGridView は
@@ -239,7 +239,7 @@ open Kmp/ui/build/bundle/KonpeUiDemo.app
   フォーム（grid 317x108）が tab view コンテンツ領域内に収まり、録音ボタンの表示が
   codepoint レベルで ⌥⌘U 不変。sentinel → `terminate:` → 消滅まで確認
 
-### 8.3 ラウンド 2 追加陷阱（§5 の続き・kb 行き推奨）
+### 8.3 ラウンド 2 追加罠（§5 の続き・kb 行き推奨）
 
 16. `NSGridView.mergeCellsInRow:fromColumnIndex:toColumnIndex:` は**この SDK に存在しない**
     （巷の Swift 記事頻出）。実 API は `mergeCellsInHorizontalRange:verticalRange:`
@@ -270,7 +270,7 @@ open /Users/konpeto/github/konpetools/Kmp/ui/build/bundle/KonpeUiDemo.app
 3. 「情報」タブ: 説明文と「デモを終了」ボタンがタブ枠内に収まる → 終了で消滅
    （`pgrep -f MacOS/KonpeUiDemo` が空）
 
-## 9. 実機反馈ラウンド 3（2026-12-26・tab 見出しのタイトルバー切り出し）
+## 9. 実機フィードバックラウンド 3（2026-12-26・tab 見出しのタイトルバー切り出し）
 
 **症状**: フォーム・checkbox・初期フォーカスは改善確認済み。tab 見出し（一般/情報）だけ
 タイトルバーに半分切れる（tabView が窓の天辺へはみ出し）。
@@ -281,7 +281,7 @@ open /Users/konpeto/github/konpetools/Kmp/ui/build/bundle/KonpeUiDemo.app
 （証拠: ラウンド 2 ログの `tabContent … at(13,-7)` の **y=-7** が天辺はみ出しの実数値）。
 分類は「**座標系取り違え**」（frame 式・原点左下の発想で Auto Layout 定数に負の inset を書いた）。
 
-**深层（修正後も上 6px 残った理由・陷阱 21）**: 定数を +12/-12 に直しても実測は上 6px/下 2px。
+**深層（修正後も上 6px 残った理由・罠 21）**: 定数を +12/-12 に直しても実測は上 6px/下 2px。
 制約ダンプで 4 本とも active・break ログ無しで解がズレることを確認 →
 **`NSTabView` は `isFlipped=true`**（content=false。内部は tab strip `minY==-2`・
 item view `minY==27` の flipped 構造）で、非 flipped 親に対する top/bottom 定数が
@@ -318,19 +318,19 @@ gui-selftest layout: form 317x108 at(40,131) tabContent 420x230 at(20,25) formIn
 
 `ui/demo` は薄い消費者（`DemoSettingsTarget`/`DummyHistorySource` 注入）に移行。demo 独自ファイルは `DemoMain/DemoDelegate/DemoLog/DemoSettings/DemoTargets/SelfTest` の 6 本のみに縮小。
 
-### 10-2. 移行で動いた検査 / 新出の陷阱
+### 10-2. 移行で動いた検査 / 新出の罠
 
 - 動いた（= components 経由でも壊れずに緑）: `--selftest` 全項目（strcheck・trampoline performSelector 往復・protocol selector 露出・**データソース 5 行 + 空 0 行**）・`--gui-selftest` layout（`formInsideTab=true tabClip=false tab上余白=12px 録音ボタン='⌥⌘U' 表示不変=true`、§9 と同値を再現）
-- 新出陷阱 ①: **ファイル先頭に `@file:OptIn(ExperimentalForeignApi::class)` を忘れたファイルを 1 つ移すと、移した先の行番号で大量 opt-in エラー**になる（demo では効いていた file 単位 opt-in は移譲しない）
-- 新出陷阱 ②: `NSTextField(labelWithString = …)`（コンストラクタ風）は無く **`NSTextField.labelWithString(…)`（パッケージスコープ拡張）** のみ。KDoc の Swift 名を鵜呑みにすると別関数候補に解決されて分かりにくいエラーになる
-- 新出陷阱 ③: `NSEventModifierFlag*` 定数はこの klib で既に **ULong**。demo 時代からの `.toULong()` は冗長警告（今回全除去）
-- 新出陷阱 ④: `NSMenu.forEach` は無く **`item.menu?.itemArray?.forEach`**（Kotlin イテラブル拡張は `NSArray` に直接は効かない）
+- 新出罠 ①: **ファイル先頭に `@file:OptIn(ExperimentalForeignApi::class)` を忘れたファイルを 1 つ移すと、移した先の行番号で大量 opt-in エラー**になる（demo では効いていた file 単位 opt-in は移譲しない）
+- 新出罠 ②: `NSTextField(labelWithString = …)`（コンストラクタ風）は無く **`NSTextField.labelWithString(…)`（パッケージスコープ拡張）** のみ。KDoc の Swift 名を鵜呑みにすると別関数候補に解決されて分かりにくいエラーになる
+- 新出罠 ③: `NSEventModifierFlag*` 定数はこの klib で既に **ULong**。demo 時代からの `.toULong()` は冗長警告（今回全除去）
+- 新出罠 ④: `NSMenu.forEach` は無く **`item.menu?.itemArray?.forEach`**（Kotlin イテラブル拡張は `NSArray` に直接は効かない）
 
-### 10-3. `shell/uimods`（SettingsModule・新規领域）
+### 10-3. `shell/uimods`（SettingsModule・新規領域）
 
 - `PreferencesStore.kt`: `PreferencesKeyValueStore`（**suiteName = 本番 bundle ID** → Swift 版 standard UserDefaults と同一 plist。設定引き継ぎが効く）+ `MemoryKeyValueStore`（検証用）。
-  - **陷阱**: `NSNumber.numberWithLongLong/numberWithDouble/numberWithBool` はこの platform klib で**参照解決できない**（klib メタデータに名はあるが compile 不可）。→ **Kotlin 数値/Boolean を `setObject` の `id` 引数に直接渡して自動ブリッジ**（NSNumber/__NSCFBoolean）する方針に変更。読取は `objectForKey as? NSNumber` + `longLongValue()`（こちらは可）
-- `SettingsModule.kt`: `AppSettings` ⇔ `SettingsFormTarget` 結線。件数上限は core の 1..2000 clamp・ショートカットは **NSEvent→Carbon 換算して生値保存**（⌥⌘=0x900・B の `RegisterEventHotKey` が読む形）・ログイン時起動は AppSettings にキーが無いので **意図フラグを `loginLaunchEnabled` でKeyValueStore に保存のみ**（実体=LaunchAgent は B。core 冻结のためキー定数は uimods に集約）
+  - **罠**: `NSNumber.numberWithLongLong/numberWithDouble/numberWithBool` はこの platform klib で**参照解決できない**（klib メタデータに名はあるが compile 不可）。→ **Kotlin 数値/Boolean を `setObject` の `id` 引数に直接渡して自動ブリッジ**（NSNumber/__NSCFBoolean）する方針に変更。読取は `objectForKey as? NSNumber` + `longLongValue()`（こちらは可）
+- `SettingsModule.kt`: `AppSettings` ⇔ `SettingsFormTarget` 結線。件数上限は core の 1..2000 clamp・ショートカットは **NSEvent→Carbon 換算して生値保存**（⌥⌘=0x900・B の `RegisterEventHotKey` が読む形）・ログイン時起動は AppSettings にキーが無いので **意図フラグを `loginLaunchEnabled` でKeyValueStore に保存のみ**（実体=LaunchAgent は B。core 凍結のためキー定数は uimods に集約）
 - `settingsModuleSelfTest()`（facade public・main 未結線）: メモリストアで **11 項目全 PASS(exit 0)** — 件数 123 往復・clamp 0→1/5000→2000・Carbon 0x900・keyCode 9・表示 ⌥⌘V・reset で消滅+既定フォールバック・autostart OFF→ON→OFF 往復
 
 ### 10-4. 司会への Main.kt 結線依頼（1 行級）
@@ -358,11 +358,11 @@ val historyPanel = HistoryPanel(source = <B/A の実データ HistoryRowSource>,
 **既存 core/ui klib に対する隔離コンパイル成功 + 往復自己検証の実行 PASS** で担保済み。
 core が緑になり次第 `:shell:build` の再実行だけ残作業。
 
-## 11. 実機反馈ラウンド 4 / P2-R2（2026-12-26・履歴窓が半透明オーバーレイでない）
+## 11. 実機フィードバックラウンド 4 / P2-R2（2026-12-26・履歴窓が半透明オーバーレイでない）
 
 ### 症状 → Swift との差分 → 修正
 
-ユーザー反馈「常駐結線 ①〜④ OK。**履歴ウインドウが移行前の半透明のウインドウになっていない**」。
+ユーザーフィードバック「常駐結線 ①〜④ OK。**履歴ウインドウが移行前の半透明のウインドウになっていない**」。
 本番 `Sources/HistoryPanel.swift`（D-3 オーバーレイ）が `borderless + nonactivatingPanel` の
 `NSPanel` + `NSVisualEffectView(.hudWindow)` ガラスなのに対し、K/N 部品は
 **titled 通常窓 + 不透明背景 + level normal** のままだった。
@@ -395,7 +395,7 @@ core が緑になり次第 `:shell:build` の再実行だけ残作業。
   **NSWindow の `canBecomeKeyWindow` / `swizzledCanBecomeKeyWindow` / `becomeKeyWindow`**
   （AppKit が実際に引くのは `canBecomeKeyWindow` と判明）
 - **sel register 方式は必要 → Yes**。実装は二重がけ:
-  1. Kotlin `override fun canBecomeKeyWindow(): Boolean = true`（klib 実在 → 正しい导出）
+  1. Kotlin `override fun canBecomeKeyWindow(): Boolean = true`（klib 実在 → 正しい導出）
   2. `class_addMethod(実クラス, sel_registerName("canBecomeKey"), IMP(→YES), "B@:")`
      （P1 §5-1 と同じ runtime 口。`canBecomeKey` を名乗る要求にも将来応える）
   実クラス method list に両方が生えていることをダンプで確認済み
@@ -414,9 +414,9 @@ level=3（floating=3 一致=true） glassInContentView=true material=13（hud=13
 cornerRadius=14 isKey=false（開発シェルは activate 拒否のため実機でのみ true を期待）
 ```
 
-### 副産物: K/N 陷阱 2 件 + 司会向け修正 1 行
+### 副産物: K/N 罠 2 件 + 司会向け修正 1 行
 
-- **陷阱: NSObject サブクラスに純 Kotlin interface を mix できない**（`Mixing Kotlin and
+- **罠: NSObject サブクラスに純 Kotlin interface を mix できない**（`Mixing Kotlin and
   Objective-C supertypes is not supported`）。司会 WIP の `ClipboardModule.kt:32`
   （`NSObject(), HistoryRowSource`）がこれで赤く、`:shell:build` が通らない（**私の変更とは
   無関係**、当該 1 行のみがエラー）。修正提案（components 側にアダプタ追加済み）:
@@ -425,7 +425,7 @@ cornerRadius=14 isKey=false（開発シェルは activate 拒否のため実機�
   // ShellApplication 側の窓構築:
   source = HistoryRowSourceFn(rows = { store.items.size }, text = { store.items[it].text })
   ```
-- 陷阱: `isOpaque`/`isFloatingPanel`/`isVisible` 等は getter `isX`+setter `setX:` 組でも
+- 罠: `isOpaque`/`isFloatingPanel`/`isVisible` 等は getter `isX`+setter `setX:` 組でも
   **K/N はプロパティ合成しない**（`isOpaque()` 関数 + `setOpaque(..)`）。`blendingMode`/`state` の
   定数は enum メンバ形式 `NSVisualEffectBlendingMode.NSVisualEffectBlendingModeBehindWindow` で参照
 - 追加 API: `HistoryPanel.showFront()`（開いたまま前面化・再ホットキー結線用）、
@@ -438,7 +438,7 @@ codesign OK → `open --args --gui-selftest` で `gui-selftest historyOverlay:` 
 sentinel 終了 OK。`:shell:build` は上記司会 WIP 1 行のみが障害（部品差し替え起因エラーはゼロ、
 `:core` は緑復帰済み）。
 
-**ユーザー再確認（1 行）**: konpeShell 常駐で **⌥⌘V**（デモなら菜单栏から履歴開閉）→
+**ユーザー再確認（1 行）**: konpeShell 常駐で **⌥⌘V**（デモならメニューバーから履歴開閉）→
 **画面中央に半透明 HUD ガラス（角丸・タイトルバー無し）の履歴オーバーレイ**が見えていれば OK。
 
 ## 12. P2 ラウンド 3（2026-12-26・選択→貼り出しの受け口 onSelect）
@@ -464,7 +464,7 @@ fun choose(row: Long)
   `choose(clickedRow)`（Swift `doubleClicked` と同じ）
 - **フォーカス**: open/showFront 時に `makeFirstResponder(table)`（Swift は検索欄。部品は table。
   開いてすぐ ↑↓ が効く）
-- **閉じ统一**: `closeIfKey` を performClose → **orderOut** に修正（borderless に閉じるボタン無し。
+- **閉じ統一**: `closeIfKey` を performClose → **orderOut** に修正（borderless に閉じるボタン無し。
   Swift close() と同じ）。`HistoryRowSource` / `HistoryRowSourceFn` は**無変更**
 
 ### 結線例（司会向け・ShellApplication 1 行）
@@ -503,7 +503,7 @@ gui-selftest historyChoose: 空選択no-op=true(呼び出し=1 表示維持)
 
 ## 13. P2 ラウンド 4（2026-12-26・検索欄 M16 の 1:1 移植＋透明度点検）
 
-ユーザー実機反馈「ガラスUIの透明度とウインドウ幅が変わってる気がする」→ 司会確定の主因
+ユーザー実機フィードバック「ガラスUIの透明度とウインドウ幅が変わってる気がする」→ 司会確定の主因
 （本番 Swift の `NSSearchField`（M16）が K/N 部品に無くヘッダ構成が寂しい）を移植で解消。
 
 ### 検索移植の実装状態（`components/HistoryPanel`・公開 API は `HistoryRowSource`/`HistoryRowSourceFn`/`onSelect` とも不変）
@@ -512,7 +512,7 @@ gui-selftest historyChoose: 空選択no-op=true(呼び出し=1 表示維持)
 |---|---|---|
 | ヘッダ直下 左右±16 フル幅 / placeholder「検索」/ font 13 | 同一（constraints 定数一致: search.top=header.bottom+8・scroll.top=search.bottom+6） | ✅ |
 | open: `searchField.stringValue=""` → `applyFilter` → center → makeKeyAndOrderFront → `makeFirstResponder(searchField)` | `openPanel()` が同順（toggle/showFront 共用）。開いてすぐ打鍵=Spotlight 式 | ✅ |
-| `controlTextDidChange` → applyFilter | **`NSSearchFieldDelegateProtocol` の protocol override で実装・コンパイル/导出確認**。実打鍵での発火は実機のみ検証可（K/N protocol 導出は P1 以来の実績経路）。✕ クリアは `action`（installTargetAction `konpeHistorySearchAction:`）で applyFilter | ✅（発火=実機確認待ち） |
+| `controlTextDidChange` → applyFilter | **`NSSearchFieldDelegateProtocol` の protocol override で実装・コンパイル/導出確認**。実打鍵での発火は実機のみ検証可（K/N protocol 導出は P1 以来の実績経路）。✕ クリアは `action`（installTargetAction `konpeHistorySearchAction:`）で applyFilter | ✅（発火=実機確認待ち） |
 | 絞り込み `localizedCaseInsensitiveContains` | klib に `NSLocalizedCaseInsensitiveSearch` 無く `rangeOfString:options:` も Kotlin 名で導出なし（selector は klib に存在するが呼べない・実測）→ Kotlin `contains(ignoreCase=true)` で近似。日本語＋ASCII では差なし（局所依存大小=トルコ語 i 等のみ別） | 近似（正直注記） |
 | **表示・選択・貼り出しは表示配列基準** | `displayed: List<Int>`（表示行→元行番号写像）。numberOfRows/viewFor/choose/数字選択/Enter/doubleAction 全部表示配列経由。`choose(row)` の門番も絞り込み後件数 | ✅ |
 | open 時 `allItems` スナップショット（開いている間の裏追加を映さない） | `allRows` スナップショット同意味。`refresh()` は**閉じているときのみ**再スナップショット（Swift 意味論。選択→store 追加→refresh が閉じる前に走っても一覧不変） | ✅ |
@@ -522,7 +522,7 @@ gui-selftest historyChoose: 空選択no-op=true(呼び出し=1 表示維持)
 | セル「N. 最初の行だけ」+ 全文 toolTip・`HistoryRowView`（centerY・左右 16pt） | `HistoryRowCell`（NSTableCellView サブクラス・reuse 付き）で同構造。ヒント文言も Swift と同一化 | ✅ |
 | 選択行の文字色反転（backgroundStyle didSet→alternateSelectedControlTextColor） | **未移植**（K/N の ObjC property override 回避。選択ハイライト自体は NSTableView が描画するので差は文字色のみ） | 差（軽微・記載済み） |
 
-**フォーカス実測の陷阱（新）**: `makeFirstResponder(searchField)` 後も `window.firstResponder` は
+**フォーカス実測の罠（新）**: `makeFirstResponder(searchField)` 後も `window.firstResponder` は
 検索欄でなく **field editor（NSTextView）** に変わる（AppKit 制御系フォーカスの正常挙動）。
 検査は `firstResponder == searchField or == currentEditor()` で判定 → 実測
 `focusedOnSearch=true editor=true firstResponder=NSTextView`。
@@ -549,7 +549,7 @@ focusedOnSearch=true editor=true firstResponder=NSTextView query='' displayed=5
 0件確定no-op=true クリアで5件=true 表示基準選択(3行目受領+閉じた)=true(受領='ダミー履歴 3 …') => PASS
 ```
 - **表示配列基準の実証**: 「ダミー履歴 3」で 1 件にした状態の `choose(0)` が元行 3 行目の
-  テキストを返して閉じる（表示行→元行マッピング通過证明）
+  テキストを返して閉じる（表示行→元行マッピング通過証明）
 - **正直注記**: 検索欄への実打鍵はシミュレーション不能のため、絞り込み検証は
   `controlTextDidChange` と同一経路（applyFilter）へ至る `setQuery` の direct call。
   protocol override 自体の実発火は実機打鍵でのみ確認可能
@@ -578,21 +578,21 @@ Swift 正は `didAddRowView`/`willDisplayCell` は**使っておらず**、`NSTa
 
 - **Kotlin override は不可（実測）**: `override var backgroundStyle` →
   `'backgroundStyle' in 'NSTableCellView' is final and cannot be overridden`
-  （klib が final 扱い。canBecomeKey と同系列的な「klib が塞ぐ」陷阱）
+  （klib が final 扱い。canBecomeKey と同系列的な「klib が塞ぐ」罠）
 - → **ObjC runtime 口**（P1 §5-1 / P2 R2 の実績機構）で `setBackgroundStyle:` を
   `HistoryRowCell` の実クラスに class_addMethod（encoding `v@:q` =
   `void (id, SEL, NSInteger)`。**NSBackgroundStyle は klib で Long=NSInteger typealias**。
   ULong/Q ではない・実測）。IMP 内で Swift `didSet` と同じ分岐:
   `style == NSBackgroundStyleEmphasized → alternateSelectedControlTextColor : labelColor`
-- **新陷阱（有用）**: `staticCFunction` の `self` 引数を **`Any?` 型にすると ObjC id →
+- **新罠（有用）**: `staticCFunction` の `self` 引数を **`Any?` 型にすると ObjC id →
   Kotlin 実体へ自動 bridging** される（actionTrampoline と同じ機構）。
-  `self as? HistoryRowCell` で实例に直接届くため **per-cell レジストリ不要**。
+  `self as? HistoryRowCell` でインスタンスに直接届くため **per-cell レジストリ不要**。
   一方、C 関数 pointer の `.invoke` は `Any?` 引数形を解決できない（実測）ため
   **super 転送は意図的に省略**（NSTableCellView 側 setter は内部保存のみで可視挙動なし・
   getter を部品から読み戻す箇所なし。実機で異常が出れば objc_msgSendSuper 版を足す）
 - `class_getInstanceMethod` は **super のメソッドを拾う**ので「未結線判定」に使えない
   （常に非 null → 初回から add をスキップしてしまう）。canBecomeKey と同じく
-  class_addMethod 無条件実行（2 实例目以降は false を返すだけ・無害）
+  class_addMethod 無条件実行（2 インスタンス目以降は false を返すだけ・無害）
 
 ### 検査（`--gui-selftest`・構造検査＝Reachable まで・正直注記つき）
 
@@ -653,7 +653,7 @@ Spotlight 系定石）を 1:1 移植。
     当部品の key monitor は keyWindow ガードの常設型。再入源が存在しない。設計差として正直記録）
   - 「赤ボタン/他経路で観察者を確実に外す」→ borderless に赤ボタンは元々無く、
     観察者の除去は窓の生命と一体（窓は一生もの・取り外し不要）
-- **K/N 陷阱（新）**: `addObserverForName(... object: ...)` の **`object:` 引数は Kotlin
+- **K/N 罠（新）**: `addObserverForName(... object: ...)` の **`object:` 引数は Kotlin
   予約語と衝突**し named argument が構文エラー（`Variable expected`）。位置指定で渡す
 
 ### 検査（`--gui-selftest`・構造検査＝programmatic post・正直注記つき）
@@ -761,7 +761,7 @@ ui 公開 API 後方互換 = ShellApplication 既存呼び出しそのまま可�
 （⌘←・⌘→）が表示される**ことと、「バッテリー 87%（デモ）」行の表示（アイコンは macOS 27 では
 上記のとおり既定で隠れる — 隠れていればむしろ OS 挙動どおり）。
 
-### §16 訂正（R8・2026-12-26・ArrowKeys コードポイント 1 ズレの実機反馈）
+### §16 訂正（R8・2026-12-26・ArrowKeys コードポイント 1 ズレの実機フィードバック）
 
 **症状（実機）**: メニュー「その他…」のキー表記が `左半分 ⌘←`（正しい）に対し
 `右半分 ⌘F1`・`最大化 ⌘▶`・`右上 1/4 ^⌘F1` と化けていた。
@@ -856,7 +856,7 @@ menuV tileIcon 22x15=22.0x15.0 template=true 格子(半分2/隅2x2/max1x1/2of3=3
 数字素描き（「100」のみ 10pt）まで数値 1:1。⚡ は `bolt.fill` を
 `drawInRect(rect, fromRect, operation, fraction 0.85)` の**全形**で描画。
 
-- 列挙子導出形の实测（`NS_OPTIONS` vs `NS_ENUM` で形が違う）:
+- 列挙子導出形の実測（`NS_OPTIONS` vs `NS_ENUM` で形が違う）:
   - `NS_OPTIONS` 系（compositing）= **`型名.定数名` コンパニオンメンバ形**
     （`NSCompositingOperation.NSCompositingOperationSourceOver`）。トップレベル名は未解決
   - `NS_ENUM` 系（`NSScrollerStyleLegacy`・`NSGridCellPlacementLeading`）= トップレベル定数。
@@ -943,11 +943,11 @@ menuV 4 項 + 既存全検査) → `scripts/kn-bundle.sh Debug adhoc` → `--gui
 
 **ユーザー実機確認（4 行）**: ①メニューのタイル項目に間取りミニ図が出る（KVC visible 効果）
 ②バッテリー項目の数字入りアイコン（充電中 ⚡ 込み）③設定窓 5 タブのレイアウト（タイル tab
-スクロール上詰め含む）④「贴付権限」相当のライブ行がクリックで動くこと。
+スクロール上詰め含む）④「貼付権限」相当のライブ行がクリックで動くこと。
 
 ---
 
-## 18. 実機反馈ラウンド 2 F1（2026-12-26・設定窓のはみ出し + ポート桁区切り）
+## 18. 実機フィードバックラウンド 2 F1（2026-12-26・設定窓のはみ出し + ポート桁区切り）
 
 症状（ユーザー実機・プレゼンタブのスクリーンショット）:
 1. base URL フィールドと「※ 保存は手動…」注記がタブ枠（窓枠）からはみ出す
@@ -1157,4 +1157,4 @@ gui-selftest r3: D-9 show前面化不閉窗=true/true toggle閉じる=true show�
 
 **実機目視待ち**: ①録音中に ⌘← 等を押してもホットキーが発火せず録音できる（D-3 退避）
 ②履歴窓ヘッダが司会結線後に「履歴」へ（D-14）③メニュー「設定…」再選択で窓が閉じず前面化（
-D-9・司会結線後）④件数入力中の即时反映の体感（D-10）⑤⌦/␣ の実グリフ描画（D-12）。
+D-9・司会結線後）④件数入力中の即時反映の体感（D-10）⑤⌦/␣ の実グリフ描画（D-12）。

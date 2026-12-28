@@ -105,7 +105,7 @@ class AppSettingsTests {
     @Test
     fun testTilingDragRestore既定trueと書き込み往復() {
         val store = InMemoryKeyValueStore()
-        assertTrue(AppSettings(store).tilingDragRestoreEnabled, "既定は ON（甜品）")
+        assertTrue(AppSettings(store).tilingDragRestoreEnabled, "既定は ON（おまけ）")
         AppSettings(store).tilingDragRestoreEnabled = false
         assertFalse(AppSettings(store).tilingDragRestoreEnabled, "off が保存・再読込で保持")
     }

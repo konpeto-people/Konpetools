@@ -22,7 +22,7 @@ import platform.darwin.dispatch_time
 import platform.posix.fflush
 import platform.posix.getpid
 
-/// 的アプリ（P2-R2・タイル②の被操作側・`bindTilingTarget.kexe`）。
+/// 対象アプリ（P2-R2・タイル②の操作される側・`bindTilingTarget.kexe`）。
 ///
 /// NSApp(.accessory) + NSWindow 1 枚をttl秒だけ表示するだけの**AX を一切呼ばない**的。
 /// 操る側（[main] の TilingWriteDemo / 将来の KonpeTools 本体）が AX でこの窓を動かし、
@@ -90,7 +90,7 @@ private fun targetWatchAndExpire(ttlMs: Long) {
     dispatch_after(dispatch_time(0uL, stepMs * 1_000_000L), dispatch_get_main_queue()) { tick() }
 }
 
-/// 的アプリのエントリ（gradle entryPoint `...tilingdemo.targetMain`・コントローラの main と別名必須）。
+/// 対象アプリのエントリ（gradle entryPoint `...tilingdemo.targetMain`・コントローラの main と別名必須）。
 fun targetMain(args: Array<String>) {
     args.firstOrNull { it.startsWith("--ttl=") }?.substringAfter("=")?.toLongOrNull()?.let { ttlSeconds = it }
     val app = NSApplication.sharedApplication
@@ -98,7 +98,7 @@ fun targetMain(args: Array<String>) {
     val delegate = TargetDelegate()
     targetDelegateHolder = delegate
     app.setDelegate(delegate)
-    println("$TAG NSApplication 起動（Accessory・的専用。AX は呼ばない）")
+    println("$TAG NSApplication 起動（Accessory・対象専用。AX は呼ばない）")
     fflush(null)
     app.run()
     exitProcess(0)

@@ -30,7 +30,7 @@ log "== 2) serve mode + external curl (port $PORT) =="
 SRV=$!
 trap 'kill "$SRV" 2>/dev/null || true' EXIT
 
-# LISTENING が出るまで待機（失敗=进程死亡なら即失敗）
+# LISTENING が出るまで待機（失敗=プロセス死亡なら即失敗）
 ready=0
 for _ in $(seq 1 50); do
   if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/ping" 2>/dev/null; then

@@ -129,7 +129,7 @@ private fun applySymbolIcon(item: NSMenuItem, symbolName: String) {
 /// 自作 template 画像を menu 項目に載せる（P2-V・Swift `makeTileItem` の
 /// `item.image = tileIcon(...)` + `preferredImageVisibility = .visible` 相当）。
 ///
-/// **macOS 27 の落とし穴と对策の歴史（正直記録・P1-REPORT §16 → §17）**:
+/// **macOS 27 の落とし穴と対策の歴史（正直記録・P1-REPORT §16 → §17）**:
 /// 27 では AppKit がメニュー項目画像を既定で隠す。宣言には NSInteger 引数の setter
 /// `setPreferredImageVisibility:`（`v@:q`）が必要で、platform klib はこれを未導出
 /// （R7 実測・不変）。R7 で「結線不能」とした NSInvocation のプリミティブ引数書き込みは、
@@ -188,7 +188,7 @@ class MenuController : NSObject(), platform.AppKit.NSMenuDelegateProtocol {
 
     /// `menuNeedsUpdate` 直後の追加フック（ライブ行再評価「後」に走る）。
     /// メニューを開く直前の rebuild（プレゼンツールの項目組み替え等）に使う（P2-V・司会結線）。
-    /// **main メニューの menuNeedsUpdate でだけ発火**（submenu 開放時は呼ばない・F3 実機陷阱）。
+    /// **main メニューの menuNeedsUpdate でだけ発火**（submenu 開放時は呼ばない・F3 実機罠）。
     var onMenuNeedsUpdate: (() -> Unit)? = null
 
     init {
@@ -273,10 +273,10 @@ class MenuController : NSObject(), platform.AppKit.NSMenuDelegateProtocol {
         }
         // サブメニューの「開く直前の組み替え」用フック（正 AppDelegate.menuNeedsUpdate の
         // presentation.refresh() 相当・P2-V 司会結線）。
-        // **main メニューのときだけ**発火させる（実機陷阱 F3: submenu にも同じ delegate が
+        // **main メニューのときだけ**発火させる（実機罠 F3: submenu にも同じ delegate が
         // 飛ぶため、submenu 開放時に rebuild すると開いた submenu が removeAllItems で
         // 一瞬で壊れて選択不能になった。2026-12-26 ユーザー実機）。
-        // K/N 陷阱（F5・2026-12-26 実機）: NSMenu のような **external class の ObjC
+        // K/N 罠（F5・2026-12-26 実機）: NSMenu のような **external class の ObjC
         // インスタンスは Kotlin 同一性（`===`）が保証されない** — AppKit が渡してくる
         // 同じメニューでもブリッジラッパは別物で、`menu === this.menu` は常に false。
         // ガードにするとフックが黙って一度も発火しなくなり、プレゼンの稼働状態反映が

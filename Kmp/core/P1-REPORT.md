@@ -88,7 +88,7 @@ TilingTests 11 / UpdateTests 8。
   フェイルセーフ側へ倒れる。公開面は無変更）
 - Swift が 64bit `Int` で読んでいた箇所（`fromSnapshot` の seq/startedAt・topics/items の
   createdAt・seq 等の状態復旧経路）は **internal の `longValueOrNull()`**（同幅 64bit・同じ境界定数）
-  で読んでおり、**Swift と挙動一致**（golden test `testSnapshotのJSON字节列…` は byte 一致で通過）
+  で読んでおり、**Swift と挙動一致**（golden test `testSnapshotのJSONバイト列…` は byte 一致で通過）
 - 移管テスト `PresentationJSONTests.test通常の整数は従来どおり通る` の 1 行のみ、
   `9.0e18 → 9e18` 検証を `longValueOrNull()`（internal・同テストから可視）で固定した（注記コメント済）
 
@@ -136,7 +136,7 @@ internal 穴で運用するか。どちらでも現コードは対応可能。
   → pretty golden で 1 バイトズレた（`removePrefix("\n")` で吸収）。**Kotlin → Swift 逆方向の
   golden 移植時も同じ罠**。
 - `formatISO8601`: Hinnant civil_from_days の「1-2 月は年 +1」調整漏れで 1 年ズレた
-  （round-trip テストで検出）。ISO8601 自前実装時の定番陷阱。
+  （round-trip テストで検出）。ISO8601 自前実装時の定番罠。
 
 ## 契約変更（非）確認
 

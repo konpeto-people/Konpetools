@@ -69,5 +69,5 @@
 
 - `echo "$VER（ pbxproj…"` のように **`$VAR` の直後に全角文字**が来ると、
   GUI ターミナル（bash 3.2 / ja_JP.UTF-8）では全角の先頭バイトまで変数名に吸われて
-  `VER…: unbound variable` で落ちる。開発シェルでは再现せず、GUI 側だけ落ちるlocale依存の罠
+  `VER…: unbound variable` で落ちる。開発シェルでは再現せず、GUI 側だけ落ちるlocale依存の罠
 - 対策: **全角・記号の直後に置く変数は必ず `${VAR}` と波括弧**で書く（スクリプト全体の作法に）

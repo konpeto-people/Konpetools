@@ -48,7 +48,7 @@ import platform.posix.getpid
 /// 「バッテリー無し経路」（blob は取れる・list 空・TimeRemaining は kIOPSUnknownTime）が
 /// 正しく取れることを green とする（kb-battery-menubar の落とし穴の裏側検証）。
 ///
-/// メモリ管理（K/N の陷阱）: K/N の CoreFoundation バインディングには `CFRelease` /
+/// メモリ管理（K/N の罠）: K/N の CoreFoundation バインディングには `CFRelease` /
 /// `CFRetain` が**生成されない**（ランタイムが CFTypeRef の参照カウントを自動管理）。
 /// 手動解放は不要かつ不可能なので、リーク検査は「GC.collect 前後の resident size 増分」で
 /// 実測検証する（leakLoop）。
@@ -104,7 +104,7 @@ private fun readOnce(quiet: Boolean): Boolean {
         }
         if (quiet) continue
         // 辞書値は素の CF アクセサで読む（K/N では CFDictionaryRef を `as? NSDictionary`
-        // できない — コンパイルは通るが「cast can never succeed」で常に null。陷阱として kb 行き）。
+        // できない — コンパイルは通るが「cast can never succeed」で常に null。罠として kb 行き）。
         memScoped {
             val name = cfDictString(desc, "Name")
             val state = cfDictString(desc, "PowerSourceState")

@@ -69,7 +69,7 @@ private class InspectionHistorySource : HistoryRowSource {
     }
 }
 
-/// trampoline 検査の的（カスタムセレクタを生やすだけの NSObject・旧検査の DemoDelegate 相当の壁）。
+/// trampoline 検査対象（カスタムセレクタを生やすだけの NSObject・旧検査の DemoDelegate 相当の壁）。
 private class TrampolineHost : NSObject()
 
 /// SettingsFormWindow の protocol 露出検査用の最小ターゲット（デモ壁の代替・保存はメモリのみ）。
@@ -417,7 +417,7 @@ class UiComponentsSelfTest {
     }
 
     /** b) 矢印 keyEquivalent: **Apple 正式マッピング ↑=U+F700 / ↓=U+F701 / ←=U+F702 / →=U+F703**
-     * （R8 訂正。当初 F702〜F705 並べで → が F1 表示になった実機反馈うけ）が NSMenuItem の
+     * （R8 訂正。当初 F702〜F705 並べで → が F1 表示になった実機フィードバックうけ）が NSMenuItem の
      * 生文字列として不変（codepoint 検証・mojibake チェーン非依存）。mask=⌘。
      * **表示（⌘← グリフ）は AppKit の描画仕事**なので実機目視（自己宣言できるのは
      * 「生値が不変に渡っている」まで・正直記録）。shell 実メニューのコードポイント実値は
@@ -481,7 +481,7 @@ class UiComponentsSelfTest {
     }
 
     /** a) バッテリーアイコン構造: 充電キャンバス 34(+10)×20 / 非充電 34×20・template。
-     * （充电=`BASE_WIDTH+BOLT_ZONE`×`HEIGHT`・**実描画は実機目視**） */
+     * （充電=`BASE_WIDTH+BOLT_ZONE`×`HEIGHT`・**実描画は実機目視**） */
     @Test
     fun menuVBatteryIconStructure() {
         val battCharging = BatteryIcon.icon(87, isCharging = true)
