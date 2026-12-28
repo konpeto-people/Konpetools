@@ -1,19 +1,16 @@
 // :ui — AppKit interop UI（所有: エージェント C・P1）。
 // ステータスメニュー・設定窓・履歴パネル・録音部品。AppKit は K/N 同梱の
-// `platform.AppKit`（ObjC interop）を直呼びする。.app バンドル化は scripts/kn-bundle.sh（C 所有）。
+// `platform.AppKit`（ObjC interop）を直呼びする。.app バンドル化は製品側で
+// scripts/kn-bundle-shell.sh（demo）/ scripts/kn-release.sh（本番）。ui/demo 足場は退役済（K23-4 T2）。
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
 }
 
 kotlin {
     macosArm64 {
-        binaries {
-            // P0 足場: AppKit interop が link まで通ることを証明する最小実行ファイル。
-            // 注意: K/N 2.4 で binaryOption("entryPoint") は廃止。Executable.entryPoint（`-e` 相当）で指定。
-            executable("konpeUiDemo") {
-                entryPoint = "app.konpeto.konpetools.ui.demo.main"
-            }
-        }
+        // K23-4 T2: ui/demo 足場（konpeUiDemo executable・SelfTest）は退役。
+        // 部品検査は `macosArm64Test`（UiComponentsSelfTest）へ移管済。
+        // 製品成果物はこのモジュール単体では executables を持たない（shell がリンクして .app 化）。
     }
 
     sourceSets {
@@ -24,6 +21,12 @@ kotlin {
                 // OS 非依存のまま）。P1 の「:core 非依存」はデモ足場の制約で、結線本体が
                 // 実データ型を扱う P2 では境界を跨ぐ型が要る。
                 implementation(project(":core"))
+            }
+        }
+        // K23-4 T2: 部品検査の移管先（ui/demo SelfTest → ここ）。kotlin.test のみ。
+        named("macosArm64Test") {
+            dependencies {
+                implementation(kotlin("test"))
             }
         }
     }
