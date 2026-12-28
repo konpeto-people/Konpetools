@@ -9,6 +9,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
+import app.konpeto.konpetools.bind.appservices.CFRelease
 import platform.CoreFoundation.CFArrayGetCount
 import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreFoundation.CFBooleanGetValue
@@ -44,8 +45,13 @@ import platform.IOKit.kIOMainPortDefault
 /// 辞書値は**素の CF アクセサで読む**（`CFDictionaryGetValue` + unchecked pointer cast +
 /// `CFStringGetCStringPtr`/`CFNumberGetValue`/`CFBooleanGetValue`）。
 /// `as? NSDictionary` は K/N では不可（"cast can never succeed"・ラウンド2実測）。
-/// `CFRelease` 系も生成されない — CF/IO 参照の解放は K/N 自動 RC に任せる
-/// （`IOObjectRelease` は mach ポートなので**明示解放が必要**。ここだけ手動）。
+/// **CF/IO 参照の解放は手動（M24 裁定・2026-12-28）**: K/N 自動 RC は注釈の無い C 関数の
+/// CFTypeRef 返り値に効かない（leaks 実測: IOPS blob が 1 tick 1 個 ROOT LEAK として堆積、
+/// registry プロパティ辞書も +1 が放置され 1Hz で ~KB/tick 増加 = 常駐 footprint 増加の元凶）。
+/// Copy/Create ルールで +1 された参照（IOPSCopy*/IORegistryEntryCreateCF*/CFStringCreate*）は
+/// **`CFRelease`（自作 appservices.def）で明示解放**する。Get ルール由来
+/// （CFDictionaryGetValue / CFArrayGetValueAtIndex / IOPSGetPowerSourceDescription）は非解放。
+/// `IOObjectRelease` は mach ポートなので従来どおり手動。
 ///
 /// 表示規則（テキスト化・⚡・ワット計算）は **Core の `BatteryDisplay` 純関数**の役目。
 /// 本 facade は生値だけを渡す（D-11: OS 固有型を Core に流さない / D-7: bind に表示ロジックを入れない）。
@@ -87,24 +93,30 @@ object BindPowerReader {
         val viaIops = readViaIops()
         val registryMain = registryProps("AppleSmartBattery")
         val registryPack = registryProps("AppleSmartBatteryPack")
+        try {
+            val base = viaIops ?: parseRegistry(registryMain)
+            val reading = base ?: PowerReading(hasBattery = false, via = "none")
 
-        val base = viaIops ?: parseRegistry(registryMain)
-        val reading = base ?: PowerReading(hasBattery = false, via = "none")
+            // 補助項目（健康度/電圧/電流/電源名）は registry から補う（IOPS 成功時もマージ・M13）。
+            val auxHealth = registryMain?.let { healthPercent(it, registryPack) }
+            val volts = registryMain?.let { dictInt(it, registryPack, "Voltage") }?.takeIf { it > 0 }
+            val amps = registryMain?.let { signedIntProp(it, registryPack, "Amperage") }
 
-        // 補助項目（健康度/電圧/電流/電源名）は registry から補う（IOPS 成功時もマージ・M13）。
-        val auxHealth = registryMain?.let { healthPercent(it, registryPack) }
-        val volts = registryMain?.let { dictInt(it, registryPack, "Voltage") }?.takeIf { it > 0 }
-        val amps = registryMain?.let { signedIntProp(it, registryPack, "Amperage") }
+            // 残り時間: バッテリー駆動時はシステム統一推定を優先（registry/IOPS 素値より実機一致）。
+            val systemRemaining = if (reading.isOnBattery) systemRemainingMinutes() else null
 
-        // 残り時間: バッテリー駆動時はシステム統一推定を優先（registry/IOPS 素値より実機一致）。
-        val systemRemaining = if (reading.isOnBattery) systemRemainingMinutes() else null
-
-        return reading.copy(
-            healthPercent = auxHealth ?: reading.healthPercent,
-            voltageMillivolts = volts ?: reading.voltageMillivolts,
-            amperageMilliamps = amps ?: reading.amperageMilliamps,
-            remainingMinutes = systemRemaining ?: reading.remainingMinutes,
-        )
+            return reading.copy(
+                healthPercent = auxHealth ?: reading.healthPercent,
+                voltageMillivolts = volts ?: reading.voltageMillivolts,
+                amperageMilliamps = amps ?: reading.amperageMilliamps,
+                remainingMinutes = systemRemaining ?: reading.remainingMinutes,
+            )
+        } finally {
+            // Create ルール（M24）: registryProps の返りは +1 の所有辞書。1Hz 経路なので
+            // 置き忘れはそのまま常駐 footprint 増加になる（parse/health の読み終え後に解放）。
+            registryMain?.let { CFRelease(it) }
+            registryPack?.let { CFRelease(it) }
+        }
     }
 
     /** `IOPSGetTimeRemainingEstimate` の解釈値（分）。負値（-1 不明 / -2 無制限=AC 等）は null。
@@ -121,30 +133,38 @@ object BindPowerReader {
     @OptIn(ExperimentalForeignApi::class)
     private fun readViaIops(): PowerReading? {
         val blob = IOPSCopyPowerSourcesInfo() ?: return null
-        val list = IOPSCopyPowerSourcesList(blob) ?: return null
-        val count = CFArrayGetCount(list)
-        for (i in 0 until count) {
-            val ps = CFArrayGetValueAtIndex(list, i) ?: continue
-            val desc = IOPSGetPowerSourceDescription(blob, ps) ?: continue
-            val name = cfDictString(desc, "Name")
-            // internal 電源のみ採用（UPS 等は対象外・Swift 版と同条件）。
-            if (name != null && name != "__PSInternalPowerSource") continue
-            val state = cfDictString(desc, "PowerSourceState")
-            val current = cfDictNumber(desc, "CurrentCapacity")
-            val max = cfDictNumber(desc, "MaxCapacity")
-            val remaining = cfDictNumber(desc, "TimeRemaining")?.takeIf { it > 0 }
-            val toFull = cfDictNumber(desc, "TimeToFull")?.takeIf { it > 0 }
-            val isCharging = cfDictBool(desc, "IsCharging") ?: false
-            return PowerReading(
-                hasBattery = true,
-                isOnBattery = state == "Battery",
-                isCharging = isCharging,
-                percent = percentFromCapacity(current, max),
-                remainingMinutes = remaining?.toInt(),
-                minutesToFull = toFull?.toInt()?.takeIf { it in 1..360 },
-                sourceName = name,
-                via = "iops",
-            )
+        try {
+            val list = IOPSCopyPowerSourcesList(blob) ?: return null
+            try {
+                val count = CFArrayGetCount(list)
+                for (i in 0 until count) {
+                    val ps = CFArrayGetValueAtIndex(list, i) ?: continue
+                    val desc = IOPSGetPowerSourceDescription(blob, ps) ?: continue
+                    val name = cfDictString(desc, "Name")
+                    // internal 電源のみ採用（UPS 等は対象外・Swift 版と同条件）。
+                    if (name != null && name != "__PSInternalPowerSource") continue
+                    val state = cfDictString(desc, "PowerSourceState")
+                    val current = cfDictNumber(desc, "CurrentCapacity")
+                    val max = cfDictNumber(desc, "MaxCapacity")
+                    val remaining = cfDictNumber(desc, "TimeRemaining")?.takeIf { it > 0 }
+                    val toFull = cfDictNumber(desc, "TimeToFull")?.takeIf { it > 0 }
+                    val isCharging = cfDictBool(desc, "IsCharging") ?: false
+                    return PowerReading(
+                        hasBattery = true,
+                        isOnBattery = state == "Battery",
+                        isCharging = isCharging,
+                        percent = percentFromCapacity(current, max),
+                        remainingMinutes = remaining?.toInt(),
+                        minutesToFull = toFull?.toInt()?.takeIf { it in 1..360 },
+                        sourceName = name,
+                        via = "iops",
+                    )
+                }
+            } finally {
+                CFRelease(list) // Copy ルール（M24・list は +1 の所有参照）
+            }
+        } finally {
+            CFRelease(blob) // Copy ルール（M24・blob は +1 の所有参照）
         }
         return null // list 空 / internal 無し → registry 経路へ
     }
@@ -270,7 +290,12 @@ object BindPowerReader {
     ): platform.CoreFoundation.CFTypeRef? {
         d ?: return null
         val cfKey = CFStringCreateWithCString(null, key, kCFStringEncodingUTF8) ?: return null
-        return CFDictionaryGetValue(d, cfKey)
+        try {
+            // GetValue はキーを保持しない → キーは即解放してよい（Create ルール・M24）。
+            return CFDictionaryGetValue(d, cfKey)
+        } finally {
+            CFRelease(cfKey)
+        }
     }
 
     @OptIn(ExperimentalForeignApi::class)

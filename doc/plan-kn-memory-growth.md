@@ -55,3 +55,33 @@ retained か、K/N が OS に返さない回収済みページかのどちらか
 |---|---|
 | 長時間稼働依存で切り分けが遅い | コピー本数・開閉回数を駆動量として傾斜（MB/イベント）で測る。1 時間以内に再現狙い |
 | 元凶が K/N GC のページ返却（アプリ側の非リーク） | 手順 3 で層を割る。GC 側なら binary options/アップライク回避の運用記録で足りる |
+
+## 局所化結果と修正（2026-12-28・`--mem-probe` 位相 + leaks/heap 実測）
+
+**判定器具**: `--mem-probe`（Main 引数・一時的検査。メニュー rebuild/記録/窓/battery/AX の
+経路をプロセス内で駆動し、1 反復ごとに autoreleasepool を抜いて GC 後 footprint 増分を印字）。
+`leaks <pid>`（非到達リーク）と `heap <pid>`（生存ヒストグラム）を窓睡眠中に司会が実行。
+
+| 経路 | Δ/回（GC 後・プール抜） | 判定 |
+|---|---|---|
+| batteryRefresh（1Hz 同経路） | **修正前 13KB → 修正後 8KB** | 元凶① CF 参照置き忘れ（下記）。残 8KB は Kotlin arena 高水位と推定（leaks 0 のため追跡停止） |
+| menuRebuild 全経路 | **~30KB（静的宣言リストでも同量）** | 元凶②。**捨てた NSMenuItem 全個が生存**（heap 実測: NSMenuItem 56,279 個/9MB・NSInvocation 23,478・NSImage 16,298）。GC+プール+12s idle でも返らず → AppKit 内部保持。設計で回避する（次タスク） |
+| record+save（コピー 1 件） | 5〜24KB（揺れ大） | 高水位主体（実機 23→19MB 回収と整合） |
+| historyRefresh / installAction / representedObject / submenu / tileIcon 単体 | ~0〜13KB | 微少（rebuild 全経路の加算成分） |
+| nsMenuPlain（item 作って捨て） | 4KB/回 | 単体では小 |
+
+**元凶①修正（このコミット）**: `PowerReader.read()` の Copy/Create 参照（IOPS blob/list・
+registry プロパティ辞書×2・キー CFString）を明示 `CFRelease`。`CFRelease` は
+platform klib に生成されないため `appservices.def` に `extern void CFRelease(const void*)` を
+宣言してリンク（新規 cinterop 增加なし）。検証: leaks 90/5.2KB→**0**・demo-ps leakcheck
+1000 loop PASS・core 246・gui-selftest 22。**idle 傾斜（+3MB/h ≈ 1Hz×KB 台）の主因だった**
+ため、本番デプロイ後の傾斜再実測が締めゲート（`footprint -p <pid>` を 1h 間隔で 2 点）。
+
+**AX 系（Accessibility.kt）は未修正**: 同じ Create/Copy 置き忘れのパターンが多数あるが、
+demo bundle は TCC アクシビリティ未許可のため **成否 path の Δ が測れない**（ヒット 0/50 実測）。
+安易な手動解放は over-release クラッシュリスク。**本番デプロイ後にタイル操作を伴う傾斜実測**
+で成否を確定してから着手する（次タスク候補 M24-b。MenuKit rebuild 抑制と併走）。
+
+**次タスク（M24-b として PROGRESS 登録）**: ① MenuKit: 開くたび rebuild → 署名ゲート
+（宣言の可変部分=プレゼン submenu 実態のみ比較、不変なら rebuild せずライブ行再評価だけ）
+② 傾斜再実測（修正後ビルド・バッテリー 1Hz 稼働状態で 1h）で ① の効果確認と残傾斜の所在確定

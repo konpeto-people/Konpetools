@@ -20,7 +20,7 @@
 # 27.3 未満 OS では起動時にシンボル解決失敗となる（配布対象は 27.3。落とすなら
 # weak import 化が必要 — P2-REPORT に記録）。
 package = app.konpeto.konpetools.bind.appservices
-linkerOpts = -framework ApplicationServices
+linkerOpts = -framework ApplicationServices -framework CoreFoundation
 ---
 #include <CoreFoundation/CoreFoundation.h>
 
@@ -30,3 +30,10 @@ linkerOpts = -framework ApplicationServices
 extern const CFStringRef kAXTrustedCheckOptionTargetBundleIdentifier __attribute__((weak_import));
 /* 全アプリ対象の意味の特殊値（同上・27.3）。 */
 extern const CFStringRef kAXTrustedCheckTargetAllApplications __attribute__((weak_import));
+
+/* CF の手動解放口（M24・2026-12-28）。platform.CoreFoundation klib に CFRelease が
+   生成されない（実測）ため、`const void*`（CFTypeRef の C ABI 実体）そのままの
+   シグネチャで宣言する。実体は CoreFoundation.framework が持つ。
+   用途: Copy/Create ルールで +1 された参照を明示解放する（K/N 自動 RC は
+   **注釈の無い C 関数の CFTypeRef 返り値には効かない** — leaks 実測で裏付け）。 */
+extern void CFRelease(const void *cf);

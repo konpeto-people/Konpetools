@@ -61,11 +61,13 @@ private fun stdoutIsPipe(): Boolean = memScoped {
     }
 }
 
-/// konpeShell 入口。モードは 4 つ:
+/// konpeShell 入口。モードは 5 つ:
 /// - `--lt-serve` … プレゼンサーバ専走（exitProcess で終わるため返らない）
 /// - `--gui-selftest` … 常駐結線を自己検査して 2.5s 後に自動終了（司会 HEADLESS 検証口）
 /// - `--clip-selftest` … クリップ記録ループ自走検査（/tmp の使い捨て store。
 ///   **`open` 起動必須** — 開発シェルは GUI のペーストボードセッションに繋がらないため）
+/// - `--mem-probe` … M24 メモリ局所化の一時的検査（メニュー再構築/記録/窓/battery の
+///   経路をプロセス内で駆動し per-回 footprint 増分を印字して終了。実履歴は触らない）
 /// - 既定 … 常駐（菜单栏に常時表示・NSApp.run() で待つ）
 fun main(args: Array<String>) {
     // `open` 起動（launchd 親）で stdout が/dev/null 行きになるため、tty でないときだけ
@@ -85,11 +87,12 @@ fun main(args: Array<String>) {
     app.setActivationPolicy(NSApplicationActivationPolicy.NSApplicationActivationPolicyAccessory)
     val selftest = "--gui-selftest" in args
     val clipSelftest = "--clip-selftest" in args
-    val delegate = ShellApplication(guiSelfTest = selftest, clipSelfTest = clipSelftest)
+    val memProbe = "--mem-probe" in args
+    val delegate = ShellApplication(guiSelfTest = selftest, clipSelfTest = clipSelftest, memProbe = memProbe)
     delegateHolder = delegate
     app.setDelegate(delegate)
 
-    println("konpe-shell: NSApplication starting (Accessory${if (selftest) "・gui-selftest" else if (clipSelftest) "・clip-selftest" else ""})")
+    println("konpe-shell: NSApplication starting (Accessory${if (selftest) "・gui-selftest" else if (clipSelftest) "・clip-selftest" else if (memProbe) "・mem-probe" else ""})")
     app.run() // applicationDidFinishLaunching で結線。終了はメニュー/selftest の terminate 1 経路
     println("konpe-shell: exited cleanly")
 }

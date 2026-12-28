@@ -290,3 +290,49 @@ D-25/D-26/D-27 の裁定根拠（差分表 `kb-swift-kotlin-divergence.md` G-4/G
   `MainQueueDispatcher.kt` をソースに追加済。klib の**ファイル名はキャメルケース**
   （`kotlinx-coroutines-core-macosArm64Main-<ver>.klib`）なので find の `-name` グロブでは
   当たらない。**ディレクトリ名**（`kotlinx-coroutines-core-macosarm64/<ver>/`）で引くこと。
+
+## 13. CF/IO 参照の解放は「自動 RC」ではない — M24 常駐リークの真因（2026-12-28 実測）
+
+**誤信の経緯**: bind 初期から「platform klib に `CFRelease` が生成されないのだから、
+CF/IO 参照の解放は K/N 自動 RC の役目」とコメント化されていた。**これは誤り**。
+K/N は CF オブジェクト（`CFTypeRef`/`AXUIElementRef` 等の C ポインタ）を一切追跡しない。
+解放されるのは注釈付き経路だけで、注釈の無い C 関数（IOKit IOPS 系等）の
+Create/Copy 返り値 (+1) は**置き忘れたまま毎tick堆積した**。
+
+**M24（15→171MB/9h・idle +3MB/h）の実測分解**:
+- 元凶①（確定・修正済）: `PowerReader.read()` が 1Hz で
+  `IOPSCopyPowerSourcesInfo/List`・`IORegistryEntryCreateCFProperties`・
+  `CFStringCreateWithCString`（キー生成）の +1 を毎ティック放置。
+  `leaks` が 1 tick 周期で `NSMutableDictionary` ROOT LEAK を量産している形で可視化、
+  明示 `CFRelease` 導入後 **90 leaks/5.2KB → 0 leaks**、`--mem-probe` の
+  batteryRefresh Δも 13KB/tick → 8KB/tick（残りは Kotlin arena 高水位と推定・未追跡）。
+- 元凶②（設計確定・修正未）: **メニュー開くたびの全項目作り直し**。
+  `heap` ヒストグラムで NSMenuItem **56,279 生存（9MB）/ NSInvocation 23,478（+retdata 15MB）/
+  NSImage 16,298 / KonpeShellKotlinObjectHolder 14,485 / __NSMallocBlock__ 14,988** —
+  churn 中に作って捨てた ObjC オブジェクトが**ほぼ全個生存**（removeAllItems+GC+プール
+  ドレイン+12s idle でも dealloc されず = ObjC malloc の「リーク」ではないので `leaks` には
+  出ず、`heap` の生存数で初めて見える）。AppKit 内部（target-action/検証機構と推定）が
+  保持しており、アプリケーション側では戻せない。→ **対策は「開くたび rebuild やめ、
+  構造が変わったときだけ rebuild + ライブ行はタイトル再評価のみ」**（MenuKit 側タスク化）。
+
+**解放の実装作法（本リポジトリの裁定）**:
+- `CFRelease` は platform klib に生成されない（実測）ので **自作 `appservices.def` の
+  `---` ブロックに `extern void CFRelease(const void *cf);` を宣言**し、
+  `-framework CoreFoundation` とリンクする（`CFTypeRef` は C ABI 上 `const void*` なので
+  シグネチャ実一致。新規 cinterop を増やさない・既存 def 拡張までが「自作 1 個」の範囲）。
+- Copy/Create ルール（`IOPSCopy*`/`IORegistryEntryCreateCF*`/`CFStringCreate*`）は受領後
+  必ず `CFRelease`。Get ルール由来（`CFDictionaryGetValue`/`CFArrayGetValueAtIndex`/
+  `IOPSGetPowerSourceDescription`/CFArray の要素）は**解放禁止**（over-release クラッシュ）。
+- **配列から取った要素をハンドルで保持する design は「配列より長生きできない」**
+  （要素は借用。配列を解放したら要素も死ぬ）。保持するなら `CFRetain` が要る（未導入）。
+  ※ Accessibility.kt の AX 系（`AXUIElementCreateApplication` 等）も Same 疑いだが、
+  **demo bundle は TCC 未許可で成功 path を実測できない**（TCC は bundle ID+署名紐付）。
+  成功 path の Δ 実測（本番 bundle or demo に一時許可） antes of 手当て。安易な
+  手動解放は over-release のため禁止—`--mem-probe` H 位相が判定ゲート。
+- **検証道具の罠**: ① `leaks` は「到達不能」のみ映す — AppKit が保持する見かけ上リークは
+  `heap`（生存ヒストグラム）でないと見えない ② 「battery 1s loop leakcheck 清白」は
+  **バッテリー無し機では registry/IOPS の主経路が空振りする偽陰性**（本リポジトリの実測）。
+  傾斜系の実験は必ず**バッテリー有りの実機**で ③ `GC.collect()` は ObjC オブジェクトの
+  ページを OS に返さない（resident/fp は高水位を維持する）— 「GC 後 Δ」は
+  autoreleasepool を **1 反復ごとに**抜いて初めて意味を持つ（抜かないとプール溜め込みで
+  線形に盛れる。menuRebuild 最初の数値はそれが本体だった）
