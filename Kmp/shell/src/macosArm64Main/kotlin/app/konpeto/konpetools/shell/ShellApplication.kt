@@ -429,8 +429,9 @@ class ShellApplication(
     /**
      * メニュー「アップデートを確認…」（正 `Updater.checkFromMenu`）。NSAlert の装配は司会、
      * 文案と結果構造化は B の UpdateModule.manualCheck/AlertCopy（一字 golden）。
-     * 「今アップデート」は **dryRun 既定**（本番適用は Swift Updater 続投の設計決定・21ed1fd）で、
-     * demo では適用スクリプトの計画表示にとどまる。appName は demo 名（本番装い回避・報告正直）。
+     * 「今アップデート」は **本番自己適用**（D-23・裁定①廃止）: 検証3段を通れば切り離し
+     * swap スクリプトを発火し、このプロセスは終了する — スクリプトが終了を待って差し替え→
+     * `open` 再起動する（正 downloadAndApply→terminate と同形状）。失敗時のみ従来文面。
      */
     private fun runManualUpdateCheck() {
         // D-4（R3・B）: 同期 manualCheck は診断/selftest 専用へ。メニュー経路は
@@ -448,16 +449,27 @@ class ShellApplication(
                             AlertCopy.BUTTON_UPDATE_NOW, AlertCopy.BUTTON_LATER,
                         )
                     ) {
-                        // demo: 自 bundle への dryRun（本番名は BindUpdate が常時拒否）。適用結果は
-                        // 正と同じ分岐で Failed/Rejected は「アップデートに失敗…」文面。
-                        // busy は callback 開期中マーク→applyUpdate の handoff gate で握り継ぎ（正 U-2 と同区間）
+                        // D-23: 自 bundle への実適用（背景 download/検証 → detached swap）。
+                        // busy は applyUpdateAsync がコールバック同期中にハンドオフを取る（正 U-2）。
                         val selfPath = NSBundle.mainBundle.bundlePath ?: ""
-                        when (val a = update.applyUpdate(r.target, selfPath)) {
-                            is UpdateModule.ApplyResult.Failed ->
-                                showNoticeAlert(AlertCopy.applyFailed(a.reason))
-                            is UpdateModule.ApplyResult.Rejected ->
-                                showNoticeAlert(AlertCopy.applyFailed(a.reasons.joinToString("\n")))
-                            else -> println("$TAG update apply(dryRun): $a")
+                        update.applyUpdateAsync(r.target, selfPath) { a ->
+                            when (a) {
+                                is UpdateModule.ApplyResult.Applied -> {
+                                    // swap スクリプトが自終了を待って再起動する。ここは terminate のみ
+                                    //（正 downloadAndApply の .relaunching 分岐と同形・busy 握ったまま）
+                                    println("$TAG update: swap script spawned. terminating")
+                                    fflush(null)
+                                    quit()
+                                }
+                                is UpdateModule.ApplyResult.Failed ->
+                                    showNoticeAlert(AlertCopy.applyFailed(a.reason))
+                                is UpdateModule.ApplyResult.Rejected ->
+                                    showNoticeAlert(AlertCopy.applyFailed(a.reasons.joinToString("\n")))
+                                else -> {
+                                    println("$TAG update apply: 想定外分岐 $a")
+                                    showNoticeAlert(AlertCopy.applyFailed("想定外の結果: $a"))
+                                }
+                            }
                         }
                         fflush(null)
                     } else {

@@ -58,9 +58,11 @@ main 直 push も「外部変更」として採番に数えられる（kb-releas
 4. GUI ターミナルで `bash scripts/kn-release.sh`（zip 名は pbxproj の版数＝タグと一致・**K/N 産**）
 5. `gh release upload vX.Y.Z dist/KonpeTools-X.Y.Z-Release.zip --clobber`
 
-**Updater 裁定①確定（P3-S5・2026-12-27）**: K/N の updater は**チェックまで**（適用経路を
-作らない設計決定 `21ed1fd`。Swift 退役で「Swift Updater 続投」の実体も無くなり、
-**適用は人運用に収束**）。したがって **Releases に添付する zip は必ず K/N 産にすること**。
+**Updater 裁定改訂②（D-23・2026-12-28・ユーザー裁定で裁定①「チェックまで」を廃止）**: K/N の
+updater は**本番自己適用あり**（「今アップデート」→ 検証3段 → 切り離しスクリプトで差し替え →
+自動再起動。Swift era と同じ挙動を K/N で復活。`doc/plan-kn-selfupdate-apply.md`）。安全装置の本体は
+**版数一致 + codesign --strict + TeamID 行頭一致**（名前による一律拒否ではない）。したがって
+**Releases に添付する zip は必ず K/N 産にすること**。
 Swift 産 zip が最新として残ると、過去の実体が拾ってしまう余地が残る（手順の遵守が安全側）
 
 ビルドが GitHub Actions でできないのは正式署名が login 鍵束を要するため（kb-signing-tcc）。

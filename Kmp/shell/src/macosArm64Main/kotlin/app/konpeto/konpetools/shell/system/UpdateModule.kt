@@ -28,10 +28,10 @@ import platform.CoreFoundation.kCFRunLoopDefaultMode
 /// - Publish 後・zip upload 前の谷間は WaitingAsset で見送り（D-14）。
 /// - 「あとで」版数のメモリ保持（同一プロセス中、自動チェックのみ再通知しない）は Swift と同じ。
 ///
-/// **安全装置（本番置き換えを K/N 側で絶対にしない・LaunchAgent/BindUpdate と同じ流儀）**:
-/// - `BindUpdate.installSwap` が本番バンドル名（`KonpeTools.app`）を**常に拒否**（dryRun も）。
-///   本番適用は当面 Swift Updater が担う。解放フラグは存在しない。
-/// - [applyUpdate] は **dryRun 既定 true**。実適用が通るのは使い捨てフェイク dir のみ。
+/// **安全装置（D-23・2026-12-28 改訂。裁定①「本番名パス常に拒否」は廃止・自己適用が本分）**:
+/// - 安全装置の本体は**検証3段**（版数一致 → `codesign --verify --strict` → TeamID 行頭一致）。
+///   不合格は差し替え前に必ず中断（フェイルセーフ）。本番結線は [applyUpdateAsync]（detached swap）。
+/// - 同期 [applyUpdate] は **dryRun 既定**（selftest/診断専用）。実適用は検証通過後のみ。
 /// - `verifyTeamId = null` は **デモ/CI 専用**（TeamID チェックスキップ）。既定は本番 TeamID。
 ///
 /// 周期（Swift と同じ設計値・**Timer 結線は司会**）:
@@ -131,6 +131,8 @@ class UpdateModule(
      * workDir 既定は本番と同じ「対象 bundle の隣 `.konpetools-update-<版数>`」（同一ボリューム前提）。
      * [downloadUrlOverride] はフェイク検証専用（本番 manifest の https URL が検証環境から
      * 到達不能なときの差し替え・本番結線では null のこと）。
+     * [detached]（D-23 本番形状）: 検証を通った後の swap スクリプトを切り離し発火する。
+     * **同期版は selftest/診断専用**（download が同期ブロッキング）。本番結線は [applyUpdateAsync]。
      */
     fun applyUpdate(
         target: SelfUpdate.UpdateTarget,
@@ -140,6 +142,7 @@ class UpdateModule(
         waitPid: Int = 0,
         relaunch: Boolean = false,
         dryRun: Boolean = true,
+        detached: Boolean = false,
     ): ApplyResult {
         // 二重実行ガード（正 isBusy と同趣旨）。**唯一の例外**: manualCheckAsync の確認ダイアログ開期中の
         // 「今アップデート」からの引き継ぎ（正は confirmUpdate から isBusy を握ったまま downloadAndApply へ
@@ -148,54 +151,105 @@ class UpdateModule(
         if (wasBusy && !checkBusyHeldInCallback) return ApplyResult.Rejected(listOf("既に適用/チェック進行中"))
         if (wasBusy) checkBusyHeldInCallback = false // 握り引き継ぎ（apply の finally まで途切れさせない）
         try {
-            val parent = targetBundlePath.substringBeforeLast("/")
-            val work = workDir ?: "$parent/${BindUpdate.DEBRIS_PREFIX}${target.version}"
-            // 正 Updater.swift:190-192 のガード移植（popenscape はクォートをエスケープできるが、
-            // swap スクリプト内でもパスを組むため正と同じく拒否で寄せる）。
-            if (targetBundlePath.contains("'") || work.contains("'")) {
-                return ApplyResult.Rejected(listOf("アプリのパスにクォート文字が含まれるため自動更新できません"))
+            return applyUpdateInternal(target, targetBundlePath, workDir, downloadUrlOverride, waitPid, relaunch, dryRun, detached)
+        } finally {
+            // D-23: detached 実適用（relaunching）は busy を**握ったまま**（正 U-2「terminate まで」）。
+            // 呼び出し側（司会）は Applied を受けたら terminate する責任。dryRun/同期実行はここで解く。
+            val relaunching = !dryRun && detached
+            if (!relaunching) busy.value = 0
+        }
+    }
+
+    /**
+     * 本番適用の結線口（D-23・正 `downloadAndApply` の対応物）。**メインスレッドから、
+     * manualCheckAsync の callback（ダイアログ開期中）同期中に呼ぶ** — busy のハンドオフを
+     * この呼び出し時点で完了させ、以降の download/検証は `Dispatchers.Default` で背景実行、
+     * 結果はメイン復帰で [onDone] に届ける（checkOnceAsync と同じ GCD/coroutine 橋渡し）。
+     * - `Applied` = swap スクリプト発火済み（waitPid=自 pid・relaunch=true）。司会は alert を出さず
+     *   **即終了**すること — スクリプトが自終了を待って差し替え→`open` 再起動する（busy は握ったまま）。
+     * - `Failed`/`Rejected` = 差し替え前中断（本番バンドル無傷）。busy を解いて失敗文面へ。
+     */
+    fun applyUpdateAsync(
+        target: SelfUpdate.UpdateTarget,
+        targetBundlePath: String,
+        onDone: (ApplyResult) -> Unit,
+    ) {
+        val wasBusy = busy.getAndSet(1) != 0
+        if (wasBusy && !checkBusyHeldInCallback) {
+            onDone(ApplyResult.Rejected(listOf("既に適用/チェック進行中")))
+            return
+        }
+        checkBusyHeldInCallback = false // ハンドオフはここで完了（コールバック同期中に取らないと finally に解かれる）
+        checkScope.launch {
+            val r = withContext(Dispatchers.Default) {
+                applyUpdateInternal(
+                    target, targetBundlePath,
+                    workDir = null, downloadUrlOverride = null,
+                    waitPid = platform.posix.getpid().toInt(), relaunch = true,
+                    dryRun = false, detached = true,
+                )
             }
-            // 過去の中断残骸を掃く（D-5 実装・正 Updater.swift:194-199「対象版数が移ると個別の名前は
-            // 二度と消えない」）。正は bundle 親 dir を掃くが、K/N は **workDir 明示指定時のみ**掃く —
-            // 本番親 dir に触れない運用の継続（U-4 安全装置。本番実運用の掃引は Swift Updater 続投の正が
-            // 担うので系としての正味効果は同等・差分表 U-10 に正直追記）。
-            if (workDir != null) {
-                val sweepParent = work.substringBeforeLast("/")
-                if (sweepParent.isNotEmpty() && sweepParent != "/") {
-                    for (name in BindUpdate.listDirNames(sweepParent)) {
-                        if (name.startsWith(BindUpdate.DEBRIS_PREFIX)) {
-                            BindUpdate.removeUpdateDebris("$sweepParent/$name") // ガードは facade 側二重
-                        }
+            val relaunching = r is ApplyResult.Applied // busy は握ったまま（司会が terminate する）
+            if (!relaunching) busy.value = 0
+            onDone(r)
+        }
+    }
+
+    /** applyUpdate の本体（busy ガード/finally 除く・同期/非共有）。検証を通らなければ差し替えない。 */
+    private fun applyUpdateInternal(
+        target: SelfUpdate.UpdateTarget,
+        targetBundlePath: String,
+        workDir: String?,
+        downloadUrlOverride: String?,
+        waitPid: Int,
+        relaunch: Boolean,
+        dryRun: Boolean,
+        detached: Boolean,
+    ): ApplyResult {
+        val parent = targetBundlePath.substringBeforeLast("/")
+        val work = workDir ?: "$parent/${BindUpdate.DEBRIS_PREFIX}${target.version}"
+        // 正 Updater.swift:190-192 のガード移植（popenscape はクォートをエスケープできるが、
+        // swap スクリプト内でもパスを組むため正と同じく拒否で寄せる）。
+        if (targetBundlePath.contains("'") || work.contains("'")) {
+            return ApplyResult.Rejected(listOf("アプリのパスにクォート文字が含まれるため自動更新できません"))
+        }
+        // 過去の中断残骸を掃く（D-5 実装・正 Updater.swift:194-199「対象版数が移ると個別の名前は
+        // 二度と消えない」）。実適用（!dryRun・D-23）は正と同じ bundle 親を掃き、
+        // dryRun/selftest は workDir 明示指定時のみに掃く（本番親 dir に触れない運用の継続）。
+        if (workDir != null || !dryRun) {
+            val sweepParent = work.substringBeforeLast("/")
+            if (sweepParent.isNotEmpty() && sweepParent != "/") {
+                for (name in BindUpdate.listDirNames(sweepParent)) {
+                    if (name.startsWith(BindUpdate.DEBRIS_PREFIX)) {
+                        BindUpdate.removeUpdateDebris("$sweepParent/$name") // ガードは facade 側二重
                     }
                 }
             }
-            BindUpdate.ensureDir(work)
-            val zipPath = "$work/update.zip"
-            val url = downloadUrlOverride ?: target.downloadUrl
-            val dl = BindUpdate.downloadTo(url, zipPath)
-            if (dl.exitCode != 0 || !BindUpdate.fileExists(zipPath)) {
-                return ApplyResult.Failed("ダウンロード失敗 exit=${dl.exitCode} ${dl.output.take(160)}")
-            }
-            val unzip = BindUpdate.unzipZip(zipPath, work)
-            val staged = "$work/$stagedBundleName"
-            if (!unzip.ok || !BindUpdate.fileExists(staged)) {
-                return ApplyResult.Failed("展開失敗 exit=${unzip.exitCode}（staged 不在? ${unzip.output.take(120)}）")
-            }
-            when (val v = BindUpdate.verifyStaged(staged, target.version, verifyTeamId)) {
-                is BindUpdate.VerifyResult.Ok -> Unit
-                is BindUpdate.VerifyResult.VersionMismatch ->
-                    return ApplyResult.Failed("更新 zip の版数が約束と違う（actual=${v.actual}・期待 ${target.version}）")
-                is BindUpdate.VerifyResult.SignatureFailed -> return ApplyResult.Failed("署名検証失敗: ${v.detail}")
-                is BindUpdate.VerifyResult.TeamMismatch ->
-                    return ApplyResult.Failed("署名の TeamID が正式署名と違う（actual=${v.actualTeamId}）")
-            }
-            return when (val swap = BindUpdate.installSwap(staged, targetBundlePath, work, waitPid, relaunch, dryRun)) {
-                is BindUpdate.SwapResult.Planned -> ApplyResult.Planned(swap.script)
-                is BindUpdate.SwapResult.Applied -> ApplyResult.Applied(swap.exitCode, swap.output)
-                is BindUpdate.SwapResult.Rejected -> ApplyResult.Rejected(swap.reasons)
-            }
-        } finally {
-            busy.value = 0
+        }
+        BindUpdate.ensureDir(work)
+        val zipPath = "$work/update.zip"
+        val url = downloadUrlOverride ?: target.downloadUrl
+        val dl = BindUpdate.downloadTo(url, zipPath)
+        if (dl.exitCode != 0 || !BindUpdate.fileExists(zipPath)) {
+            return ApplyResult.Failed("ダウンロード失敗 exit=${dl.exitCode} ${dl.output.take(160)}")
+        }
+        val unzip = BindUpdate.unzipZip(zipPath, work)
+        val staged = "$work/$stagedBundleName"
+        if (!unzip.ok || !BindUpdate.fileExists(staged)) {
+            return ApplyResult.Failed("展開失敗 exit=${unzip.exitCode}（staged 不在? ${unzip.output.take(120)}）")
+        }
+        when (val v = BindUpdate.verifyStaged(staged, target.version, verifyTeamId)) {
+            is BindUpdate.VerifyResult.Ok -> Unit
+            is BindUpdate.VerifyResult.VersionMismatch ->
+                return ApplyResult.Failed("更新 zip の版数が約束と違う（actual=${v.actual}・期待 ${target.version}）")
+            is BindUpdate.VerifyResult.SignatureFailed -> return ApplyResult.Failed("署名検証失敗: ${v.detail}")
+            is BindUpdate.VerifyResult.TeamMismatch ->
+                return ApplyResult.Failed("署名の TeamID が正式署名と違う（actual=${v.actualTeamId}）")
+        }
+        return when (val swap = BindUpdate.installSwap(staged, targetBundlePath, work, waitPid, relaunch, dryRun, detached)) {
+            is BindUpdate.SwapResult.Planned -> ApplyResult.Planned(swap.script)
+            is BindUpdate.SwapResult.Applied -> ApplyResult.Applied(swap.exitCode, swap.output)
+            is BindUpdate.SwapResult.Rejected -> ApplyResult.Rejected(swap.reasons)
         }
     }
 
@@ -227,8 +281,9 @@ class UpdateModule(
      * メニュー「アップデートを確認…」の口（auto=false・**declined スキップせず必ず結果を返す**）。
      * 司会のボタン動作対応（正 confirmUpdate / handle と同じ）:
      * - `Notice` → 「OK」→ nothing（閉じるだけ）
-     * - `ConfirmUpdate` → 「今アップデート」→ `applyUpdate(target, …)`（**dryRun 既定・本番名常時拒否の
-     *   安全装置不変**。当面の本番適用は Swift Updater 続投・R3 方針）／「あとで」→ `markDeclined(target.version)`
+     * - `ConfirmUpdate` → 「今アップデート」→ `applyUpdateAsync(target, 自 bundle)`（**D-23 本番自己適用**。
+     *   検証3段を通ったら切り離し swap スクリプトを発火し、司会は終了 → スクリプトが再起動）／
+     *   「あとで」→ `markDeclined(target.version)`
      * - `Busy` → 何も出さない
      * 正との差分（正直）: **同期版** manualCheck は同期 return のためダイアログ開期中の busy を
      * 握らない（applyUpdate 側に個別 busy gate あり・selftest/診断用なので許容）。**本番用の
@@ -418,7 +473,7 @@ class UpdateModule(
 
             // ---- 安全装置 ----
             val dryProd = mod.applyUpdateDryProdProbe()
-            check("本番パス dryRun でも拒否", dryProd, "installSwap Rejected")
+            check("本番名パスは拒否されない（D-23・staged 実在の dryRun は Planned）", dryProd, "!Planned")
             val m2 = UpdateModule(currentVersionProvider = { "0.9.0" })
             val planned = m2.applyUpdateNoNetwork(
                 target = SelfUpdate.UpdateTarget("0.9.1", "https://example.invalid/x.zip"),
@@ -477,6 +532,22 @@ class UpdateModule(
                         "after=$after log=${log.replace("\n", " | ").take(140)}")
                     check("D-5 掃引: keeper は live apply 後も不触",
                         BindUpdate.fileExists("$fakeWork/keep-me.txt"))
+
+                    // ---- D-23 detached 発火 golden: 本番形状（`&` 孤児化背景）。relaunch=false で
+                    // フェイク .app を起動せず、log の "swap ok" 増加で「親と無関係に走り切った」を判定 ----
+                    val logPath2 = fakeTarget.substringBeforeLast("/") + "/.konpetools-update.log"
+                    fun swapOkCount(): Int = (BindUpdate.readText(logPath2) ?: "").split("swap ok").size - 1
+                    val okBefore = swapOkCount()
+                    val det = fake.applyUpdate(target, fakeTarget, workDir = "$fakeWork/det", downloadUrlOverride = "$fakeBase/files/$fakeAssetName", waitPid = 0, relaunch = false, dryRun = false, detached = true)
+                    var detSwapped = false
+                    var detTries = 0
+                    while (!detSwapped && detTries < 50) { // ≤5s ポーリング（背景 mv は ms 台）
+                        if (swapOkCount() > okBefore) detSwapped = true else platform.posix.usleep(100_000u)
+                        detTries++
+                    }
+                    check("D-23 detached: Applied（発火）+ 背景スクリプトが差し替え完了（log swap ok 増）",
+                        det is UpdateModule.ApplyResult.Applied && detSwapped, "$det ok=$okBefore->${swapOkCount()}")
+                    check("D-23 detached: 実適用は busy を握ったまま（正 U-2・terminate まで）", fake.isBusySnapshot())
                 }
             } else {
                 println("shell-system-update: NOTE フェイク未指定（pure golden のみ）・実機構成は demo-update.sh 経由")
@@ -562,10 +633,16 @@ class UpdateModule(
             }
         }
 
-        /** 本番パス dryRun 拒否の探り（BindUpdate 直接・rejected=true なら安全装置が生きている）。 */
-        private fun UpdateModule.applyUpdateDryProdProbe(): Boolean =
-            (BindUpdate.installSwap("/tmp/x/KonpeTools.app", "/Applications/KonpeTools.app", "/tmp/x", dryRun = true)
-                is BindUpdate.SwapResult.Rejected)
+        /** 本番名パス拒否の廃止探り（D-23）: /tmp 内の `KonpeTools.app` 宛 dryRun が Planned なら合格。 */
+        private fun UpdateModule.applyUpdateDryProdProbe(): Boolean {
+            val dir = "/tmp/konpe-selfupdate-probe"
+            BindUpdate.ensureDir(dir)
+            val staged = "$dir/StagedProd.probe"
+            if (!BindUpdate.writeText(staged, "selftest probe\n")) return false
+            return BindUpdate.installSwap(
+                staged, "$dir/${BindUpdate.PRODUCTION_BUNDLE_NAME}", dir, dryRun = true,
+            ) is BindUpdate.SwapResult.Planned
+        }
 
         /** dry-run の Planned 経路だけをみたい test-only（download 不要・使い捨て probe ファイルで作る）。 */
         private fun UpdateModule.applyUpdateNoNetwork(target: SelfUpdate.UpdateTarget): ApplyResult {
