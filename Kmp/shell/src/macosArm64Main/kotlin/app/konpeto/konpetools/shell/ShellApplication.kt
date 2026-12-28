@@ -12,22 +12,18 @@ import app.konpeto.konpetools.bind.facade.BindAccessibility
 import app.konpeto.konpetools.bind.facade.BindHotKeys
 import app.konpeto.konpetools.bind.facade.HotKeyRegisterResult
 import app.konpeto.konpetools.core.api.AppSettings
-import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
 import app.konpeto.konpetools.core.api.HistoryStore
 import app.konpeto.konpetools.core.api.Tile
 import app.konpeto.konpetools.shell.presentation.PresentationMenuSpec
 import app.konpeto.konpetools.shell.presentation.PresentationToolModule
 import app.konpeto.konpetools.shell.system.AlertCopy
 import app.konpeto.konpetools.shell.system.BatteryModule
-import app.konpeto.konpetools.shell.system.MainQueueDispatcher
 import app.konpeto.konpetools.shell.system.TilingModule
 import app.konpeto.konpetools.shell.system.UpdateModule
 import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
 import app.konpeto.konpetools.shell.uimods.SettingsModule
-import app.konpeto.konpetools.shell.uimods.settingsModuleSelfTest
 import app.konpeto.konpetools.ui.components.BatteryIcon
 import app.konpeto.konpetools.ui.components.HistoryPanel
-import app.konpeto.konpetools.ui.components.KeyRecorder
 import app.konpeto.konpetools.ui.components.MenuController
 import app.konpeto.konpetools.ui.components.MenuDivider
 import app.konpeto.konpetools.ui.components.MenuEntry
@@ -39,24 +35,10 @@ import app.konpeto.konpetools.ui.components.SettingsFormWindow
 import app.konpeto.konpetools.ui.components.StatusItemHost
 import app.konpeto.konpetools.ui.components.TileIcons
 import app.konpeto.konpetools.ui.components.installTargetAction
-// K23-1: coroutine 導入（D-22）。スコープ拡張形しか通らない（全局 launch(scope) は deprecated 実測）。
-// Dispatchers.Main は不使用（NSApplication 手起動で発火しない実測 → MainQueueDispatcher を使う）
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.sizeOf
-import kotlinx.cinterop.value
-import kotlinx.cinterop.asStableRef
 import platform.AppKit.NSAlert
 import platform.AppKit.NSAlertFirstButtonReturn
 import platform.AppKit.NSApplication
-import platform.AppKit.NSApplicationActivationPolicy
 import platform.AppKit.NSApplicationDelegateProtocol
 import platform.AppKit.NSEventModifierFlagCommand
 import platform.AppKit.NSEventModifierFlagOption
@@ -64,7 +46,6 @@ import platform.AppKit.NSImageLeft
 import platform.AppKit.NSImageOnly
 import platform.AppKit.NSMenu
 import platform.AppKit.NSMenuItem
-import platform.AppKit.NSPasteboard
 import platform.AppKit.NSStatusItem
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNotification
@@ -76,7 +57,7 @@ import platform.darwin.dispatch_time
 import platform.darwin.sel_registerName
 import platform.posix.fflush
 
-private const val TAG = "konpe-shell"
+internal const val TAG = "konpe-shell"
 
 /// 常駐アプリ本体。NSApplication の delegate として、GUI セッション接続が確立した
 /// 直後（applicationDidFinishLaunching）にメニュー・ホットキー・窓を構築する。
@@ -92,13 +73,13 @@ class ShellApplication(
     // --- 結線するモジュール群（生成順: store → settings → 各部品） ---
     private val prefs = PreferencesKeyValueStore()
     private val settingsModule = SettingsModule(AppSettings(prefs))
-    private val settings: AppSettings get() = settingsModule.settings
-    private val battery = BatteryModule()
+    internal val settings: AppSettings get() = settingsModule.settings
+    internal val battery = BatteryModule()
 
     // AX タイル（B・shell/system）。既定キー ⌘←→↑・4 隅を BindHotKeys 一元管理に登録する
     // （Swift AppDelegate.TilingShortcuts と同じ既定・同じ「常に登録」）。設定 OFF ゲートは
     // R3（core に tilingEnabled キーが無い — Swift も常時登録なので既定 true で一致）。
-    private val tiling = TilingModule(dragRestoreEnabled = { settings.tilingDragRestoreEnabled })
+    internal val tiling = TilingModule(dragRestoreEnabled = { settings.tilingDragRestoreEnabled })
 
     // 更新チェック（B UpdateModule）。demo/dev 版数は checkOnce の guard で fetch 前に no-op。
     // 本番版数での実行は当面 Swift Updater 続投（K/N 側に本番書き換え経路なし・21ed1fd の設計決定）。
@@ -108,14 +89,14 @@ class ShellApplication(
      *  を供給する（既定 provider は "development" のまま構築すると、本番ビルドでも永久に
      *  「dev=fetch 前 no-op」で手動確認が失敗ダイアログになっていた・2026-12-28 実機で露見）。
      *  バンドル外 kexe 実行はBundle 版数が読めず "development" のまま=正しく更新対象外。 */
-    private val update = UpdateModule(currentVersionProvider = {
+    internal val update = UpdateModule(currentVersionProvider = {
         NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String
             ?: "development"
     })
 
     // プレゼンツール常駐操作盤（A の PresentationToolModule・正 PresentationModule 対応）。
     // アラート口は司会が NSAlert に差し替え（既定 println のまま据置かない）
-    private val presentation = PresentationToolModule(settings).also { m ->
+    internal val presentation = PresentationToolModule(settings).also { m ->
         m.onNotice = { message, informative ->
             showNoticeAlert(message, informative) // 二択/単独の装配は共有ヘルパ（重複調査 #2）
         }
@@ -131,15 +112,15 @@ class ShellApplication(
             ) d.copyParticipantURL()
         }
     }
-    private var updateFirstTimer: NSTimer? = null
-    private var updateDailyTimer: NSTimer? = null
+    internal var updateFirstTimer: NSTimer? = null
+    internal var updateDailyTimer: NSTimer? = null
 
     // ドラッグ復帰の監視 Timer（.common mode・armed の間だけ張る。B R4 §E の sync 形）
-    private var dragTimer: NSTimer? = null
+    internal var dragTimer: NSTimer? = null
 
     // バッテリー独立ステータスアイテム（P2-V V2・正 BatteryCenter の対応口）
     private val batteryHost = StatusItemHost()
-    private var batteryStatusItem: NSStatusItem? = null
+    internal var batteryStatusItem: NSStatusItem? = null
     private var batteryInfoHealth: NSMenuItem? = null
     private var batteryInfoPower: NSMenuItem? = null
     private var batteryLastKey: String? = null
@@ -149,7 +130,7 @@ class ShellApplication(
     // Application Support/KonpeTools で、**history.json を共有する**（移行期間の連続性重視。
     // Swift 版と同時起動すると last-writer-wins で競合するため同時運用しないこと）。
     // --clip-selftest ときだけ /tmp の使い捨て store（本番履歴を汚さない）
-    private val clipboard = ClipboardModule(
+    internal val clipboard = ClipboardModule(
         bridge = MacPasteboardBridge,
         store = HistoryStore(
             directory = if (clipSelfTest) "/tmp/konpe-clip-selftest"
@@ -160,11 +141,11 @@ class ShellApplication(
         settings = settingsModule.settings,
     )
 
-    private val menuController = MenuController()
+    internal val menuController = MenuController()
     private val statusHost = StatusItemHost()
 
     /** `--mem-probe` だけが見る宣言ビルダの捕縛（通常運用では未使用・常駐動作に影響なし）。 */
-    private var menuNodesSource: (() -> List<app.konpeto.konpetools.ui.components.MenuNode>)? = null
+    internal var menuNodesSource: (() -> List<app.konpeto.konpetools.ui.components.MenuNode>)? = null
 
     /**
      * 設定窓から見た結線先。SettingsModule へ全部委譲するが、**ログイン時起動は
@@ -189,12 +170,12 @@ class ShellApplication(
             }
     }
 
-    private val historyPanel = HistoryPanel(
+    internal val historyPanel = HistoryPanel(
         source = clipboard.rowSource, // 実データ供給（0 件なら部品側の空状態表示）
         windowTitle = "履歴", // D-14（R3・C）: 正 HistoryPanel.swift:144 のヘッダ「履歴」一字一致（件数注記なし）
         titleSuffix = settingsModule.historyTitleSuffix(),
     )
-    private val settingsWindow = SettingsFormWindow(
+    internal val settingsWindow = SettingsFormWindow(
         target = settingsFormTarget,
         windowTitle = "KonpeTools 設定",
         aboutText = "KonpeTools Kotlin/Native shell（M22・P2 結線中）",
@@ -205,8 +186,8 @@ class ShellApplication(
         autostartTitle = "ログイン時に起動（LaunchAgent・demo ラベルのみ実体化）",
     )
 
-    private var statusItem: NSStatusItem? = null
-    private var launchError: String? = null
+    internal var statusItem: NSStatusItem? = null
+    internal var launchError: String? = null
 
     override fun applicationDidFinishLaunching(notification: NSNotification) {
         println("$TAG NSApp launched (Accessory) — GUI セッション接続確立")
@@ -289,7 +270,7 @@ class ShellApplication(
     }
 
     /** バッテリー表示の再評価（正 refresh の対応口・changeKey で無変化時なにもしない）。 */
-    private fun refreshBatteryStatus() {
+    internal fun refreshBatteryStatus() {
         val item = batteryStatusItem ?: return
         val state = battery.currentMenuState(settingsEnabled = settings.batteryMenuBarEnabled)
         if (!state.visible) {
@@ -659,438 +640,13 @@ class ShellApplication(
         println("$TAG update checks scheduled（10s 後初回・以後 1 日。dev 版数は fetch 前に no-op）")
     }
 
-    // MARK: - --mem-probe（M24 一時的局所化 probe・実履歴は触らない・終了自動）
-
-    /**
-     * インタラクション経路をプロセス内で駆動し、経路ごとに **GC.collect 前後**の resident を
-     * 取って per-回 増分を印字する（`memprobe <phase>: before→after (Δ/回=KB)`）。
-     * GC 後 Δ≈0 → その経路は GC 回収可のごみ（高水位のみ）。GC 後も残る → **retention 源**
-     * で確定、当該経路の保持構造（クロージャ/表）を深掘りする。
-     * メニュー駆動は本番 menuNeedsUpdate と同一経路（`onMenuNeedsUpdate` フック）、
-     * 記録は /tmp/konpe-mem-probe の使い捨て store、battery は読み取りのみ、窓は refresh のみ。
-     */
-    @OptIn(kotlin.native.runtime.NativeRuntimeApi::class)
-    private fun runMemProbeAndQuit() {
-        fun residentMB(): Double = memScoped {
-            val info = alloc<platform.osx.proc_taskinfo>()
-            val rc = platform.osx.proc_pidinfo(
-                platform.posix.getpid(), platform.osx.PROC_PIDTASKINFO, 0uL,
-                info.ptr, sizeOf<platform.osx.proc_taskinfo>().toInt(),
-            )
-            if (rc <= 0) -1.0 else info.pti_resident_size.toDouble() / 1048576.0
-        }
-        /** phys_footprint（footprint -p と同じ口径。malloc の自由済み未返却ページを除外できる）。
-         *  task_vm_info の field 名は klib 実測に従う（無ければ resident のみで判定）。 */
-        fun footprintMB(): Double = memScoped {
-            val info = alloc<platform.darwin.task_vm_info_data_t>()
-            val count = alloc<platform.darwin.mach_msg_type_number_tVar>()
-            // TASK_VM_INFO_COUNT マクロは klib に生成されないため natural(4B) 数で等価計算
-            count.value = (sizeOf<platform.darwin.task_vm_info_data_t>() / 4).toUInt()
-            val kr = platform.darwin.task_info(
-                platform.darwin.mach_task_self_, platform.darwin.TASK_VM_INFO.toUInt(),
-                info.ptr.reinterpret(), count.ptr,
-            )
-            if (kr != 0) -1.0 else info.phys_footprint.toDouble() / 1048576.0
-        }
-        /** Kotlin ヒープ使用量 API は 2.4.21 に不在（実測）。fp/rss 分離で代替判定する。 */
-        kotlin.native.runtime.GC.collect()
-        var prev = footprintMB()
-        fun mark(label: String, times: Int) {
-            kotlin.native.runtime.GC.collect()
-            val now = footprintMB()
-            val kbPer = ((now - prev) * 1024.0 / times).toLong()
-            println("$TAG memprobe $label: fp ${prev.toLong()}MB -> ${now.toLong()}MB / rss ${residentMB().toLong()}MB (GC後 Δ/回=${kbPer}KB)")
-            prev = now
-        }
-
-        // A) メニュー開閉相当: 本番 menuNeedsUpdate と同一の rebuild 経路。
-        //    **1 回ごとに Autoreleasepool で囲む**（本番は 1 runloop 反復=1 回でプールが空く。
-        //    囲まない probe はプール溜め込みで線形増になる実測アリ=アーティファクト）
-        //    3 バッチの Δ が線形 → **retention（無界リーク）**、収束 → ヒープ高水位（ページ返却問題）
-        fun rebuildOnce() = kotlinx.cinterop.autoreleasepool { menuController.onMenuNeedsUpdate?.invoke() }
-        repeat(5) { rebuildOnce() } // 暖機
-        mark("warmup", 1)
-
-        // A0) NSMenuItem 寿命の局所化: action 無し item を作って add→removeAll（AppKit/K-N 間
-        //     item の alloc/free が返っているか。これが線形なら rebuild 全経路は読む必要が無い）
-        val scratch = NSMenu()
-        repeat(300) {
-            kotlinx.cinterop.autoreleasepool {
-                repeat(14) { i -> scratch.addItem(NSMenuItem(title = "t$i", action = null, keyEquivalent = "")) }
-                scratch.removeAllItems()
-            }
-        }
-        mark("nsMenuPlain×300", 300)
-
-        // A1) target-action 機構の局所化: item 無し・installTargetAction の再登録 churn のみ
-        //     （handler 表の同一名差し替えと class_addMethod スキップが本当に有界か）
-        repeat(300) {
-            kotlinx.cinterop.autoreleasepool {
-                for (i in 1..14) installTargetAction(this@ShellApplication, "konpeProbe$i:") { }
-            }
-        }
-        mark("installAction×300", 300)
-
-        // A0b) representedObject 添付の局所化: Kotlin String を `id` プロパティに強参照で貼る
-        //     （K/N の逆ブリッジ被覆が item 解放後も table に残る疑いの確認）
-        repeat(300) {
-            kotlinx.cinterop.autoreleasepool {
-                repeat(14) { i ->
-                    val mi = NSMenuItem(title = "t$i", action = null, keyEquivalent = "")
-                    mi.representedObject = "id$i"
-                    scratch.addItem(mi)
-                }
-                scratch.removeAllItems()
-            }
-        }
-        mark("representedObject×300", 300)
-
-        // A0c) submenu 付けの局所化: NSMenu(title:) 新造→submenu 添付→removeAll の churn
-        //     （本番 rebuild は submenu NSMenu を毎回新造する・MenuKit:234）
-        repeat(300) {
-            kotlinx.cinterop.autoreleasepool {
-                val parentItem = NSMenuItem(title = "s", action = null, keyEquivalent = "")
-                val sub = NSMenu(title = "s")
-                repeat(8) { j -> sub.addItem(NSMenuItem(title = "q$j", action = null, keyEquivalent = "")) }
-                parentItem.submenu = sub
-                scratch.addItem(parentItem)
-                scratch.removeAllItems()
-            }
-        }
-        mark("submenuChurn×300", 300)
-
-        // A0d) tileIcon churn: 本番 rebuild は 12 個の lazy drawingHandler NSImage を毎回新造する
-        //     （TileIcons.tileIcon → +imageWithSize:drawingHandler:。ブロック付き NSImage の
-        //     生成→item 添付→removeAll で fp が上がるか＝元凶の本体確認）
-        val tileVals = app.konpeto.konpetools.core.api.Tile.entries
-        repeat(300) {
-            kotlinx.cinterop.autoreleasepool {
-                for (t in tileVals) {
-                    val mi = NSMenuItem(title = "tile", action = null, keyEquivalent = "")
-                    mi.image = app.konpeto.konpetools.ui.components.TileIcons.tileIcon(t)
-                    scratch.addItem(mi)
-                }
-                scratch.removeAllItems()
-            }
-        }
-        mark("tileIconChurn×300", 300)
-
-        // A2) 本番 menuNeedsUpdate と同一の rebuild 経路（A0/A1 が清白なら MenuKit/宣言側の残部件）
-        repeat(300) { rebuildOnce() }
-        mark("menuHookGated batch1×300（ゲート後 Δ≈0 が目標）", 300)
-        repeat(300) { rebuildOnce() }
-        mark("menuHookGated batch2×300", 300)
-        repeat(300) { rebuildOnce() }
-        mark("menuHookGated batch3×300", 300)
-
-        // F) leaks 窓: churn 直後・GC 済みの定常状態で 45s 寝る。この間に司会が
-        //    `leaks <pid>` を実行し、retained クラスと本数を直接読む（B/C/D のAttribution
-        //    ノイズを跨がず、menuRebuild の保持本体を名指しする決定的一手）
-        kotlin.native.runtime.GC.collect()
-        println("$TAG memprobe LEAK-WINDOW pid=${platform.posix.getpid()}（25s・CF 修正後の leaks 再検査）")
-        fflush(null)
-        platform.posix.sleep(25u)
-        mark("post-leak-window", 1)
-
-        // A3) 宣言側 vs MenuKit 側の切り分け: menuNodes() を呼ばず、**同一リストを 300 回
-        //     rebuild だけ**する。Δ≈0 → menuNodes() 構築（宣言・クロージャ・画像）側が元凶、
-        //     Δ≈フルと同量 → MenuKit.rebuild の AppKit 接触面（removeAll/add/trampoline）側。
-        val staticNodes = menuNodesSource?.invoke() ?: emptyList()
-        repeat(300) { kotlinx.cinterop.autoreleasepool { menuController.rebuild(staticNodes) } }
-        mark("rebuildStaticNodes×300", 300)
-
-        // B) コピー記録相当: add ごとに history.json 全再エンコード+保存（正と同動作）
-        val probeStore = HistoryStore(directory = "/tmp/konpe-mem-probe")
-        probeStore.load()
-        val junk = "x".repeat(300)
-        repeat(200) { kotlinx.cinterop.autoreleasepool { probeStore.add("$junk-p$it") } }
-        mark("record+save×200", 200)
-
-        // C) 履歴窓 refresh（開いていなくても再結線される窓側更新経路）
-        repeat(200) { kotlinx.cinterop.autoreleasepool { historyPanel.refresh() } }
-        mark("historyRefresh×200", 200)
-
-        // D) battery 表示更新（1s フォールバックと同経路）
-        repeat(200) { kotlinx.cinterop.autoreleasepool { refreshBatteryStatus() } }
-        mark("batteryRefresh×200", 200)
-
-        // H) AX 経路 churn（タイル/ドラッグの高频面）: focusedWindowHandle+frame を自进程で
-        //    回す。Δ が KB 台なら Create/Copy ルール参照が漏れている（= platform klib の
-        //    注釈が効いていない）ので手動解放が必要。Δ≈0 なら自動管理が効いていて不要
-        //    （安易な CFRelease は over-release クラッシュなので、この実測が判定ゲート）。
-        val ownPid = platform.posix.getpid().toInt()
-        // 対象は TextEdit（窓を持つ確定対象・`open -g -e` で用意）→ 無ければ frontmost → 自进程。
-        // 注意: demo bundle は TCC アクシビリティ未許可のためヒット 0 になりうる（成功 path の
-        // 実測は権限を持つ本番 bundle で行う・TCC は bundle ID+署名 紐付）。
-        val textEdit = platform.AppKit.NSRunningApplication
-            .runningApplicationsWithBundleIdentifier("com.apple.TextEdit")
-            .filterIsInstance<platform.AppKit.NSRunningApplication>().firstOrNull()
-        val axPid = textEdit?.processIdentifier?.toInt()
-            ?: platform.AppKit.NSWorkspace.sharedWorkspace.frontmostApplication?.processIdentifier?.toInt()
-            ?: ownPid
-        var hits = 0
-        repeat(50) { BindAccessibility.focusedWindowHandle(axPid)?.frame()?.let { hits++ } }
-        println("$TAG memprobe axPid=$axPid 窓取得ヒット=$hits/50（0 なら権限/対象エラー・判定不可）")
-        mark("axFocused+frame warmup×50", 1)
-        repeat(400) { kotlinx.cinterop.autoreleasepool { BindAccessibility.focusedWindowHandle(axPid)?.frame() } }
-        mark("axFocused+frame×400", 400)
-
-        // E) idle: GC 後に 3s 置いて fp が下がるか（K/N のページ返却の実挙動確認）
-        kotlin.native.runtime.GC.collect()
-        platform.posix.sleep(3u)
-        mark("idle3s(after GC)", 1)
-
-        // G) 段階 idle: GC を 1s ごとに繰り返して fp を毎秒追う。「GC.collect() 直後は高いが
-        //     数秒で大幅に下がる」なら **ObjC 解放の遅延実行（cleaner 後追い）**が確定し、
-        //     churn 中の mark は全部見かけ上盛れる（= mark 直後測定のアーティファクト）。
-        println("$TAG memprobe idle-track start fp=${footprintMB().toLong()}MB")
-        repeat(12) { i ->
-            kotlinx.cinterop.autoreleasepool { }
-            kotlin.native.runtime.GC.collect()
-            platform.posix.usleep(1_000_000u)
-            println("$TAG memprobe idle-track t+${i + 1}s fp=${footprintMB().toLong()}MB")
-        }
-        fflush(null)
-
-        fflush(null)
-        quit()
-    }
-
-    // MARK: - --clip-selftest（記録ループの自走検査・本番 history.json は触らない）
-
-    /**
-     * 同じプロセス（= 同じペーストボードセッション）で
-     * 「書き込み → ポーリング記録 → 書き戻し（self 目印）→ 再記録されない」までを検証する。
-     * 開発シェルから叩く `pbcopy` は別セッションのペーストボードに当たるため、
-     * 記録ループ自体の検査はプロセス内完結が確実（GUI 実機 E2E はユーザー確認項目のまま残す）。
-     */
-    private fun runClipSelfTestAndQuit() {
-        // 実行ごとに一意マーカー（/tmp store の残数据での偽 PASS を防ぐ）
-        val marker = "kotlin-clip-selftest-${platform.posix.time(null)}"
-        val results = mutableListOf<Pair<String, Boolean>>()
-        fun check(label: String, ok: Boolean, detail: String = "") {
-            results += label to ok
-            println("$TAG selfcheck $label ok=$ok${if (detail.isNotEmpty()) " ($detail)" else ""}")
-        }
-        // 1) 目印なしの素の書き込み → タイマーポーリング（0.5s）で記録されるはず
-        val pb = NSPasteboard.generalPasteboard
-        val cc0 = pb.changeCount
-        pb.clearContents()
-        pb.writeObjects(listOf(marker))
-        val cc1 = pb.changeCount
-        val direct = pb.stringForType(PASTEBOARD_PLAIN_TEXT_UTI)
-        println("$TAG clipdiag cc:$cc0->$cc1 direct=$direct record=${MacPasteboardBridge.stringForRecord()} bridgeCc=${MacPasteboardBridge.changeCount}")
-        clipboard.pollOnce() // 周期を待てない場合の保険（timer 周りと二重でも add は冪等）
-        val timerFired = clipboard.rowSource.rowCount()
-        val recorded = clipboard.store.items.any { it.text == marker }
-        check("clipRecorded", recorded, "rows=$timerFired")
-        // 2) 書き戻し（self 目印付き）→ 直後のポーリングで**再記録されない**こと（ループ防止）
-        val before = clipboard.rowSource.rowCount()
-        clipboard.returnToPasteboard(marker)
-        clipboard.pollOnce()
-        check("clipNoSelfLoop", clipboard.rowSource.rowCount() == before, "before=$before")
-        val failed = results.count { !it.second }
-        println(if (failed == 0) "$TAG clip-selftest: PASS (${results.size} 項目)" else "$TAG clip-selftest: FAIL failed=$failed")
-        fflush(null)
-        quit()
-    }
-
     /** 終了 1 経路: 記録停止・ホットキー全解除 → terminate（メニュー項目と同一経路）。 */
-    private fun quit() {
+    internal fun quit() {
         clipboard.stop()
         BindHotKeys.unregisterAll()
         NSApplication.sharedApplication.terminate(null)
     }
 
-    /** 自己検査ログ用: 保存先ファイルの表示（Swift 版と同じ history.json を共有していることの確認口）。 */
-    private fun clipboardStoreFileNote(): String = clipboard.store.fileURL
-
-    // MARK: - --gui-selftest（司会 HEADLESS 検証口）
-
-    private fun runGuiSelfTestAndQuit() {
-        val results = mutableListOf<Pair<String, Boolean>>()
-        fun check(label: String, ok: Boolean, detail: String = "") {
-            results += label to ok
-            println("$TAG selfcheck $label ok=$ok${if (detail.isNotEmpty()) " ($detail)" else ""}")
-        }
-        check("launch", launchError == null, launchError ?: "")
-        check("statusItem", statusItem != null)
-        check("menuItems>=4", menuController.menu.numberOfItems >= 4, "n=${menuController.menu.numberOfItems}")
-        // 履歴トグル 1 + タイル既定 7 = 8（Swift TilingShortcuts と同じ全数登録）
-        check("hotkey", BindHotKeys.registeredCount == 8, BindHotKeys.statusSummary())
-        // タイル: 計算一致 golden（読み取り/計算のみ・書き込みなし。B selftest の軽量版が
-        // 内部で画面幾何を使うため、ここでは「モジュール生成済み＋キー全数登録」で担保し、
-        // 計算 golden 本体は bind の tiling-module-selftest（HEADLESS 緑）に委ねる）
-        check("tilingWired", tiling.id == "window-tiling", tiling.displayName)
-        // ドラッグ復帰: 初期状態は「未アーム＝Timer なし」が正（張るのはタイル適用後だけ）
-        check(
-            "dragWatchIdle", dragTimer == null && !tiling.isDragWatchArmed(),
-            "armed=false timer=null（タイル適用時のみ .common 0.1s を張る sync 形・設定=${settings.tilingDragRestoreEnabled}）",
-        )
-        // Updater: 結線のみ（dev 版数で checkOnce は fetch 前に no-op・Timer 手配済み）
-        check(
-            "updateWired", update.id == "self-update" && updateFirstTimer != null,
-            "first=${updateFirstTimer != null} daily=${updateDailyTimer != null}（dev 版数=fetch 前 no-op）",
-        )
-        // 窓の開閉（accessory でも makeKeyAndOrderFront は効う — ui デモ実測の挙動）
-        settingsWindow.toggle()
-        val sv = settingsWindow.isVisible()
-        settingsWindow.toggle()
-        check("settingsOpenClose", sv && !settingsWindow.isVisible())
-        // P3-S3 陷阱回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
-        // （本番 ID 起動で起動直 NPE した実測・2026-12-27）。実ストアに自己テストキー
-        // 往復 — demo ID 稼働では suite 経路、本番稼働では standard 経路。どちらでも捕まえる
-        val prefsProbe = PreferencesKeyValueStore()
-        prefsProbe.setInteger(forKey = "selftest.prefsRoundTrip", value = 7L)
-        val prefsOk = prefsProbe.integer(forKey = "selftest.prefsRoundTrip") == 7L
-        prefsProbe.remove(forKey = "selftest.prefsRoundTrip")
-        check(
-            "prefsRoundTrip", prefsOk,
-            "bundle=${platform.Foundation.NSBundle.mainBundle.bundleIdentifier}（nil store ならここで落ちる）",
-        )
-        // uimods selftest（MemoryKeyValueStore 基・実設定を汚さない）— 設定保存/clamp/
-        // Carbon 換算/タイル上書き/P3-S1 金庫ピンまで一括。従来司会の手動口だったものを
-        // gate に組み込み（ピンを発火させる口を持つ意味を持たせる）
-        check("uimodsSelfTest", settingsModuleSelfTest())
-        // 実機不良調査（2026-12-27）①録音退避: 結線の各段を実アプリの窓で sendAction 実経路
-        // ごと検証する — SettingsModule 構築で backoff 登録済み → 録音ボタン発火 → 録音状態
-        // → facade suspend（Carbon 全解除）→ cancel で resume（全数再登録）。
-        check("backoffWired", KeyRecorder.backoff != null, "backoff=${KeyRecorder.backoff != null}")
-        val recording = settingsWindow.selfTestRecorderClick()
-        val suspended = recording && BindHotKeys.isSuspended()
-        KeyRecorder.cancelActiveRecording()
-        check(
-            "recorderBackoff", suspended && !BindHotKeys.isSuspended() && BindHotKeys.registeredCount == 8,
-            "recording=$recording suspended=$suspended after=${BindHotKeys.statusSummary()}",
-        )
-        // 実機不良調査②件数 Enter: sendAction（実 Enter 同形）で clamp 確定が欄へ戻るか +
-        // 確定文言が状態行へ出るか（D-37・正超越の改善。期待 "2000|履歴の件数上限を 2000 件にしました"）
-        val entered = settingsWindow.selfTestCountEnter()
-        check(
-            "countEnterClamp", entered == "2000|履歴の件数上限を 2000 件にしました",
-            "結果=$entered（期待 2000|確定文言）",
-        )
-        check("clipboardRunning", clipboard.isRunning, "store=${clipboard.rowSource.rowCount()}件 file=${clipboardStoreFileNote()}")
-        historyPanel.toggle()
-        val hv = historyPanel.isVisible()
-        historyPanel.toggle()
-        check("historyOpenClose", hv && !historyPanel.isVisible())
-        if (settings.batteryMenuBarEnabled) {
-            val st = battery.currentMenuState()
-            // AC 給電フル充電などで Swift 版も非表示になる状態は normal。
-            // visible=true なら文言が入っていること、が整合性の検査（なし機/満充電は visible=false）
-            check(
-                "batteryConsistent", if (st.visible) st.buttonText.isNotEmpty() else true,
-                "visible=${st.visible} via=${st.reading.via} percent=${st.percent ?: "-"}",
-            )
-            // P2-V V2: バッテリーは**独立 status item**（正 BatteryCenter）。装配済みで、
-            // item.visible が状態と一致していること（バッテリー無し機は false が正常）
-            check(
-                "batteryStatusItem", batteryStatusItem != null && batteryStatusItem!!.visible == st.visible,
-                "item=${batteryStatusItem != null} itemVisible=${batteryStatusItem?.visible} state=${st.visible}",
-            )
-            // プレゼンツール: 結線済み・selftest 中は停止状態（submenu は停止中の項目数）
-            check(
-                "presentationIdle", !presentation.isRunning && presentation.menuItems().isNotEmpty(),
-                "running=${presentation.isRunning} submenu=${presentation.menuItems().size} 項目",
-            )
-            // F3/F5 回帰検査（使い捨てコントローラで機構のみ検証）:
-            // ① submenu の menuNeedsUpdate では rebuild を発火しない（開いた submenu が壊れない）
-            // ② main でも**発火する** — しかも AppKit と同じ状況、つまり「ObjC 側から
-            //    作り直されたブリッジラッパ」で呼んだとき。external class は `===` が
-            //    保証されないので、`==`（isEqual: 写像）でないとここで落ちる（F5 実機陷阱:
-            //    === ガードだとプレゼンの稼働状態反映が黙って死んだ。2026-12-26）
-            run {
-                var fired = 0
-                val probe = MenuController()
-                probe.onMenuNeedsUpdate = { fired++ }
-                probe.rebuild(
-                    listOf(
-                        MenuEntry("a", "probe.a") {},
-                        MenuSubmenu("s", items = listOf(MenuEntry("b", "probe.b") {})),
-                    ),
-                )
-                val sub = probe.menu.itemAtIndex(1)?.submenu
-                probe.menuNeedsUpdate(sub ?: probe.menu)
-                val submenuSafe = fired == 0 && sub != null
-                // probe.menu を別メニューにぶら下げて Getter で読み戻す = 同一 ObjC
-                // インスタンスの**新ラッパ**（AppKit が menuNeedsUpdate に渡す状況と同型）
-                val holder = NSMenu()
-                val holderItem = NSMenuItem()
-                holderItem.submenu = probe.menu
-                holder.addItem(holderItem)
-                val rebound = holder.itemAtIndex(0)?.submenu
-                val freshWrapper = rebound != null && rebound !== probe.menu
-                probe.menuNeedsUpdate(rebound ?: probe.menu)
-                check(
-                    "submenuNoRebuild", submenuSafe && fired == 1,
-                    "submenu発火=${!submenuSafe} main(新ラッパ=$freshWrapper)発火=${fired == 1}",
-                )
-                // S1 回帰検査（selector 蓄積）: rebuild を繰り返しても同一項目の action
-                // selector が**名前再利用で収束**すること（tag+seq リセット方式・2026-12-27）。
-                // sel_registerName は intern されるので、名前が同じなら SEL ポインタも一致
-                probe.rebuild(listOf(MenuEntry("a", "probe.s1") {}))
-                val sel1 = probe.menu.itemAtIndex(0)?.action
-                probe.rebuild(listOf(MenuEntry("a", "probe.s1") {}))
-                val sel2 = probe.menu.itemAtIndex(0)?.action
-                check("selectorReuse", sel1 != null && sel1 == sel2, "sel再利用=${sel1 != null && sel1 == sel2}")
-                // M24-b rebuild ゲート: 偽 sig で決定的検証（本番ゲートはプレゼン実態が必要で
-                // 自己検証から決定的に切り替えられないため、同一実装を注入驱动で検査する）。
-                var gateSig = "a"
-                var gateFires = 0
-                val gate = MenuRebuildGate(
-                    signature = { gateSig },
-                    rebuild = { probe.rebuild(listOf(MenuEntry("g", "probe.g") {})); gateFires++ },
-                )
-                val firstBuild = gate.tick()
-                val skippedTwice = !gate.tick() && !gate.tick()
-                check(
-                    "rebuildGateSameSigSkips", firstBuild && skippedTwice && gateFires == 1,
-                    "初回構築=$firstBuild スキップ=$skippedTwice 発火=$gateFires",
-                )
-                gateSig = "b"
-                val rebuilt = gate.tick() && gateFires == 2
-                check("rebuildGateChangedSigRebuilds", rebuilt, "発火=$gateFires（署名変化で 2 回目）")
-            }
-        }
-        // ログイン時起動: 読み取りのみ（実体化はしない）。.app 起動なら label が見えること
-        // （demo ラベル or **本番 label = 本番 ID 稼働の証拠・P3-S4**）。
-        // kexe 直実行は label=null = noop の証
-        val auto = KonpeAutostart.currentState()
-        check(
-            "autostartState",
-            auto.label == null || auto.label == app.konpeto.konpetools.bind.facade.PRODUCTION_LAUNCH_LABEL ||
-                auto.label.startsWith("app.konpeto.konpetools."),
-            "label=${auto.label ?: "-"} installed=${auto.installed} ${auto.note}",
-        )
-        // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
-        // coroutine を launch し、**別の** main queue コールバック（400ms 後の dispatch_after）
-        // で判定する。
-        // 【実測陷阱 2026-12-27】同期ポンプでは検証不能 — 本 selftest 自身が
-        // dispatch_after(main queue) のコールバック中に走っており、main queue の drain は
-        // 現在のコールバックに占有される。入れ子の CFRunLoopRunInMode では新規 item が
-        // 絶対に空かない（素の dispatch_async_f ですら ticks 満了で false 実測）。
-        // コンソール probe（切り分け後・用済みで削除）ではコールバック外なので
-        // MainQueueDispatcher も Dispatchers.Main も即発火した（切り分けの証）。
-        // 教訓: **main queue 上の検証は「同じコールバックの中」では絶対にできない**。
-        // 判定は必ず後続の独立コールバックに譲る（kb-kotlin-native §12）。
-        var smokeRan = false
-        CoroutineScope(MainQueueDispatcher).launch {
-            delay(20)
-            smokeRan = true
-        }
-        dispatch_after(dispatch_time(0uL, 400_000_000L), dispatch_get_main_queue()) {
-            check("coroutinesSmoke", smokeRan, "phase2@400ms（独立 drain 下の GCD 橋渡し）")
-            val failed = results.count { !it.second }
-            if (failed == 0 && launchError == null) {
-                println("$TAG shell-gui: PASS (${results.size} 項目)")
-            } else {
-                println("$TAG shell-gui: FAIL failed=$failed")
-            }
-            fflush(null)
-            quit() // 判定は独立コールバックの中完結（run() に戻らない terminate 経路）
-        }
-    }
 }
 
 /**

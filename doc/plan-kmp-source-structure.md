@@ -22,6 +22,11 @@
 
 ## 作業項目
 
+> **進捗（2026-12-28）**: T1 完了（ gui-selftest/clip-selftest/mem-probe を同 package の
+> `GuiSelfTest.kt`(256 行) / `MemProbe.kt`(216 行) へ抽出。検査項目・順序不変で gui 24 項目緑、
+> ShellApplication 1117→673 行。自己検証アクセス用に一部 private→internal 化）。
+> T4 基準文を AGENTS 設計規則に追加済。残 T2 / T3 / T4 実体。
+
 | # | 内容 | 実行形態 |
 |---|---|---|
 | T1 | gui-selftest を `ShellApplication.kt` から同パッケージ `GuiSelfTest.kt` へ抽出（検査項目は不変・22 個維持） | 実装者体（機械的）→ 司会 |

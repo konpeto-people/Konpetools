@@ -76,6 +76,10 @@ Swift 産 zip が最新として残ると、過去の実体が拾ってしまう
 - 新しい機能はモジュール単位で出す（メニュー・ホットキー・設定の出稿単位）。
   既存モジュール同士は direct import せず core の型 / protocol 経由でやり取りする
   （D-9 のクラッシュ波及緩和）
+- **系呼びの境界（K23-4 T4 基準）**: UI (AppKit/Cocoa) は shell/ui から直呼びしてよい。
+  **非 UI のシステム呼び（socket/net・プロセス・launchctl・IOKit 等）は bind/core の
+  facade / 既存プリミティブ経由**に寄せる（例: `getifaddrs` → bind `NetworkInfo`、
+  popen launchctl → core `Process`）。散在すると検査・権限・移植境界が見えなくなるため
 - ホットキーは **`HotKeyCenter` 1 個で全モジュール分を一元管理**する。各モジュールが
   勝手に Carbon レジスタしない（衝突検出のため）
 - **funnel 禁止不変（司会・エージェント全員の絶対遵守）**: この機械の `tailscale serve` は
