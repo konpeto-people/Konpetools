@@ -388,8 +388,16 @@ class ShellApplication(
         // プレゼンツール項目はメニューを開く直前に実態へ組み替える（onMenuNeedsUpdate は
         // MenuKit のライブ行再評価「後」に走る・P2-V 司会結線）
         menuNodesSource = { menuNodes() } // --mem-probe 用捕縛（local fun を静的再構築試験に渡す口）
-        menuController.onMenuNeedsUpdate = { menuController.rebuild(menuNodes()) }
-        menuController.rebuild(menuNodes())
+        // M24-b rebuild ゲート: プレゼン署名が変わったときだけ rebuild する（開くたび全項目
+        // 作り直しは AppKit が捨て項目を内部保持して ~30KB/回 高水位になる・M24 元凶②）。
+        // ライブ行（貼付権限など）は MenuKit の menuNeedsUpdate でゲートより先に再評価されるため、
+        // ゲートとは無関係に毎回更新される。menuNodes() の可変要素増＝menuSignature() 更新（契約）。
+        val menuGate = MenuRebuildGate(
+            signature = { menuSignature() },
+            rebuild = { menuController.rebuild(menuNodes()) },
+        )
+        menuController.onMenuNeedsUpdate = { menuGate.tick() }
+        menuGate.tick() // 起動時初回構築（署名のシードを兼ねる）
         statusItem = statusHost.install(
             // 正: wrench.and.screwdriver template の画像のみ（squareLength・title なし）。
             // StatusItemHost は variableLength のため title="" で画像のみに寄せる
@@ -448,7 +456,7 @@ class ShellApplication(
         // **バックグラウンド fetch → メイン復帰 callback**（funnel と同一の GCD 型）。
         // onResult はメインで届くので NSAlert はそのまま出せる。実行中の再トリガーは
         // 正 `guard !isBusy` と同一の「無視」（callback なし・二重ダイアログなし）
-        update.manualCheckAsync(appName = "KonpeShell") { r ->
+        update.manualCheckAsync(appName = "KonpeTools") { r ->
             when (r) {
                 is UpdateModule.ManualCheckResult.Busy -> Unit // 正 guard !isBusy: 何も出さない
                 is UpdateModule.ManualCheckResult.Notice -> showNoticeAlert(r.messageText)
@@ -540,6 +548,21 @@ class ShellApplication(
                 PresentationMenuSpec.Separator -> MenuDivider
             }
         }
+
+    /**
+     * `menuNodes()` の構造的可変部=プレゼンのみを映す署名（M24-b・rebuild ゲート用）。
+     * プレゼンの構造は `runtime.isRunning / funnelURL / resumeAvailable` の 3 状態が
+     * spec の **id 集合と title** としてのみ表面化する（`menuItems()` 実読で確認済）。
+     * **menuNodes() に可変要素を増やしたら必ずここも更新すること** — 取り逃すとゲートが
+     * 変更を無視し続ける。迷ったら「含める」方向（過検出=余剰 rebuild のコストで正しさは
+     * 保たれるが、過検出漏れは表示の劣化になる）。
+     */
+    private fun menuSignature(): String = presentation.menuItems().joinToString(";") { spec ->
+        when (spec) {
+            is PresentationMenuSpec.Item -> "${spec.id}|${spec.title}"
+            PresentationMenuSpec.Separator -> "-"
+        }
+    }
 
     /**
      * 起動時の funnel 死亡証跡チェック（正 checkFunnelLeak）。開いたまま終了した痕跡があれば
@@ -754,11 +777,11 @@ class ShellApplication(
 
         // A2) 本番 menuNeedsUpdate と同一の rebuild 経路（A0/A1 が清白なら MenuKit/宣言側の残部件）
         repeat(300) { rebuildOnce() }
-        mark("menuRebuild batch1×300", 300)
+        mark("menuHookGated batch1×300（ゲート後 Δ≈0 が目標）", 300)
         repeat(300) { rebuildOnce() }
-        mark("menuRebuild batch2×300", 300)
+        mark("menuHookGated batch2×300", 300)
         repeat(300) { rebuildOnce() }
-        mark("menuRebuild batch3×300", 300)
+        mark("menuHookGated batch3×300", 300)
 
         // F) leaks 窓: churn 直後・GC 済みの定常状態で 45s 寝る。この間に司会が
         //    `leaks <pid>` を実行し、retained クラスと本数を直接読む（B/C/D のAttribution
@@ -1011,6 +1034,23 @@ class ShellApplication(
                 probe.rebuild(listOf(MenuEntry("a", "probe.s1") {}))
                 val sel2 = probe.menu.itemAtIndex(0)?.action
                 check("selectorReuse", sel1 != null && sel1 == sel2, "sel再利用=${sel1 != null && sel1 == sel2}")
+                // M24-b rebuild ゲート: 偽 sig で決定的検証（本番ゲートはプレゼン実態が必要で
+                // 自己検証から決定的に切り替えられないため、同一実装を注入驱动で検査する）。
+                var gateSig = "a"
+                var gateFires = 0
+                val gate = MenuRebuildGate(
+                    signature = { gateSig },
+                    rebuild = { probe.rebuild(listOf(MenuEntry("g", "probe.g") {})); gateFires++ },
+                )
+                val firstBuild = gate.tick()
+                val skippedTwice = !gate.tick() && !gate.tick()
+                check(
+                    "rebuildGateSameSigSkips", firstBuild && skippedTwice && gateFires == 1,
+                    "初回構築=$firstBuild スキップ=$skippedTwice 発火=$gateFires",
+                )
+                gateSig = "b"
+                val rebuilt = gate.tick() && gateFires == 2
+                check("rebuildGateChangedSigRebuilds", rebuilt, "発火=$gateFires（署名変化で 2 回目）")
             }
         }
         // ログイン時起動: 読み取りのみ（実体化はしない）。.app 起動なら label が見えること
@@ -1050,5 +1090,28 @@ class ShellApplication(
             fflush(null)
             quit() // 判定は独立コールバックの中完結（run() に戻らない terminate 経路）
         }
+    }
+}
+
+/**
+ * 署名が変わったときだけ rebuild するゲート（M24-b・`doc/plan-kn-menu-rebuild-gate.md`）。
+ * メニューを開くたびの全項目再構築は、捨てた NSMenuItem 等を AppKit が内部保持して
+ * ~30KB/回 高水位を押し上げる（heap 実測・解放の口は無い）ため、**構造が変わったときだけ**
+ * 作り直す。呼び出し側（本番=menuNeedsUpdate フック / 自己検証=偽 sig）で比較対象を注入する。
+ * 初回 [tick] は必ず rebuild（署名未初期化=構築前）。
+ */
+internal class MenuRebuildGate(
+    private val signature: () -> String,
+    private val rebuild: () -> Unit,
+) {
+    private var lastSig: String? = null
+
+    /** rebuild を走らせたなら true。署名不変なら false（rebuild せず）。 */
+    fun tick(): Boolean {
+        val sig = signature()
+        if (sig == lastSig) return false
+        lastSig = sig
+        rebuild()
+        return true
     }
 }

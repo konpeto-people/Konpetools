@@ -122,6 +122,27 @@ ShellApplication の本番フックもこのゲートを使う（自己検証と
 - ライブ行の hidden↔表示反転は rebuild 不要（MenuKit のタイトル再評価側が担う・F3/F5 実測済み経路）
 - 変更は `ShellApplication.kt`（shell）+ `TileIcons.kt`（ui）の 2 ファイルだけ。MenuKit/結線契約不変
 
-## 実施結果
+## 実施結果（2026-12-28・自動検証完・残=実機）
 
-（実装後に記入）
+計画どおり実装（変更 2 ファイル + 自己検証）。**実測で計画より良かった点**: ゲート後は
+rebuild 自体が走らないので `menuNodes()` 構築（tileIcon 新造含む）ごと跳过された。
+
+- T1/T2/T4: `MenuRebuildGate`（shell・ファイル末尾 internal class）+ `menuSignature()`
+  （`presentationMenuNodes()` の隣・契約コメント付き）。本番フックは
+  `onMenuNeedsUpdate = { gate.tick() }` + 起動時 `gate.tick()` でシード
+- T3: `TileIcons.tileIcon` を Tile キーの HashMap キャッシュ化（main thread 前提をコメント化）
+- gui-selftest **24 項目 PASS**: `rebuildGateSameSigSkips`（初回構築→同一署名 2 回スキップ・
+  発火 1 のまま）+ `rebuildGateChangedSigRebuilds`（署名変化で発火 2）。`submenuNoRebuild`/
+  `selectorReuse` はそのまま緑
+- **`--mem-probe` 回帰実証**: ゲート経由 `menuHookGated×300` が batch2/3 **Δ/回=0KB**
+  （batch1 の 4KB は初回構築+揺れ）。対照群の direct rebuild（A3）は **28KB/回 のまま**で
+  AppKit 内部保持そのものは不変であることが確認できた（=回避設計の意義が数値で対比）。
+  `tileIconChurn` も 13→6KB/回 に低下（キャッシュ効き）
+- 付随: 更新確認ダイアログの表示名 `KonpeShell`→`KonpeTools`（`runManualUpdateCheck` の
+  appName 呼び出し側上書きが原因。`AlertCopy.DEFAULT_APP_NAME`="KonpeTools" と統一・
+  ユーザー実機で「v0.7.0 は最新です」表示確認済）
+- ゲート: core 246/0・gui-selftest 24・check-api 180/0・drift 検査はコミット時実施
+
+**残=ユーザー実機**: メニュー開閉でプレゼン項目が実態どおり（起動⇄停止の切り替えが反映、
+「参加者 URL をコピー」等が従来どおり動作）+ メニュー開閉を繰り返しても footprint が高水位化
+しないこと（任意: `footprint -p $(pgrep -x KonpeTools)` を開閉 20 回前後で比較）。

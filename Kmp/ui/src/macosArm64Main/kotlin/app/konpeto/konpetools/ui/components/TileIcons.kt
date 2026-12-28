@@ -33,11 +33,17 @@ object TileIcons {
     const val WIDTH: Double = 22.0
     const val HEIGHT: Double = 15.0
 
-    /** タイル種別からミニ図 template 画像を作る（メニュー項目・設定窓の行アイコン共用）。 */
-    fun tileIcon(tile: Tile): NSImage {
+    /** タイル種別からミニ図 template 画像を作る（メニュー項目・設定窓の行アイコン共用）。
+     *  画像は Tile ごとに静的不変なので**キャッシュ**（M24-b: rebuild ごとに
+     *  `+imageWithSize:drawingHandler:` を新造すると捨て画像が AppKit 側に残留する
+     *  tileIconChurn 実測 ~13KB/回の発生源でもあった）。main thread 前提は
+     *  TargetAction と同じ約束（メニュー/設定窓はすべて main）。 */
+    fun tileIcon(tile: Tile): NSImage = cache.getOrPut(tile) {
         val (cols, rows) = tileGrid(tile)
-        return tileDiagram(tile.unit, cols, rows)
+        tileDiagram(tile.unit, cols, rows)
     }
+
+    private val cache = HashMap<Tile, NSImage>()
 
     /// アイコンの格子割り = タイルの属する家族（Swift `tileGrid` と 1:1）。
     /// どのセルが塗られるかは [Tile.unit] の矩形から決まる。
