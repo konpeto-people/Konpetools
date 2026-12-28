@@ -2,6 +2,7 @@
 
 package app.konpeto.konpetools.shell.presentation
 
+import app.konpeto.konpetools.core.api.KonpeFileIO
 import app.konpeto.konpetools.core.api.AppSettings
 import app.konpeto.konpetools.core.api.HttpListenException
 import app.konpeto.konpetools.core.api.PRESENTATION_CMD_TIMEOUT_MS
@@ -16,28 +17,14 @@ import app.konpeto.konpetools.core.api.presentationCloseFunnel
 import app.konpeto.konpetools.core.api.presentationOpenFunnel
 import app.konpeto.konpetools.core.api.presentationResolveBase
 import app.konpeto.konpetools.core.api.presentationRun
+import app.konpeto.konpetools.bind.facade.BindSleepAssertion
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.UIntVar
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.cstr
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
-import platform.CoreFoundation.CFRelease
-import platform.CoreFoundation.CFStringRef
-import platform.CoreFoundation.CFStringCreateWithCString
-import platform.CoreFoundation.kCFStringEncodingUTF8
 import platform.Foundation.NSLock
-import platform.IOKit.IOPMAssertionCreateWithName
-import platform.IOKit.IOPMAssertionRelease
-import platform.IOKit.kIOPMAssertionTypePreventUserIdleDisplaySleep
-import platform.IOKit.kIOPMAssertionTypePreventUserIdleSystemSleep
 import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
-import platform.posix.F_OK
-import platform.posix.access
 import platform.posix.fflush
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.Volatile
@@ -70,9 +57,6 @@ import kotlin.concurrent.Volatile
 
 /** 終了フックで funnel 閉じを待つ上限（Swift stopForTermination の 5 秒。+grace で有界）。 */
 private const val FUNNEL_TERM_TIMEOUT_MS: Long = 5_000L
-
-/** IOPMAssertionLevel on（klib に定数が出ないため ABI 値。Swift の kIOPMAssertionLevelOn=1 と同値）。 */
-private const val IOPM_LEVEL_ON: UInt = 1u
 
 class PresentationRuntime(
     private val settings: AppSettings,
@@ -145,10 +129,6 @@ class PresentationRuntime(
     /** 後続処理の警告（停止時の funnel 閉じ損ないなど）。メインで呼ばれる（モジュールがアラート表示）。 */
     var onWarning: ((String) -> Unit)? = null
 
-    /** スリープ防止アサーション（トグル ON 期間のみ・D-18）。0 = 未保持。 */
-    private var systemAssertion: UInt = 0u
-    private var displayAssertion: UInt = 0u
-
     val isRunning: Boolean get() = server != null
 
     /** 稼働中 base（停止中は空）。セッションの base とは**funnel 開閉でだけ**差分が出る（ミラー不変の確認済み経路のみ更新）。 */
@@ -161,7 +141,7 @@ class PresentationRuntime(
     val hostLocalURL: String get() = if (server == null) "" else "http://localhost:$startedPort/h/${sessionTokens?.h ?: ""}"
 
     /** 「続きを再開」の的。autosave ファイルが実在するときだけメニューに出す。 */
-    val resumeAvailable: Boolean get() = access(presentationDefaultAutosaveFile(), F_OK) == 0
+    val resumeAvailable: Boolean get() = KonpeFileIO.exists(presentationDefaultAutosaveFile())
 
     // MARK: - 開始 / 停止
 
@@ -348,7 +328,7 @@ class PresentationRuntime(
     /** 復旧。**base はその回のものへ差し替える**（CLI `resume()` の GUI 版。失敗は exit でなく文で返す）。 */
     private fun restore(state: PresentationState, path: String, baseURL: String): String? {
         val full = presentationResolveRelative(path)
-        if (access(full, F_OK) != 0) return "resume ファイルが見つからない: $full"
+        if (!KonpeFileIO.exists(full)) return "resume ファイルが見つからない: $full"
         val text = presentationReadText(full)
         val restored = text?.let { parsePresentationJSON(it) }?.let { state.fromSnapshot(it) }
         if (restored == null) return "resume できない（form が違うか壊れている）: $full"
@@ -363,35 +343,14 @@ class PresentationRuntime(
      * - `PreventUserIdleSystemSleep`: アイドルシステムスリープ防止（`caffeinate -s` 相当）
      * - `PreventUserIdleDisplaySleep`: 上映が暗くなる防止（この Mac が上映機でもある運用向け）
      * （App Nap 防止の beginActivityWithOptions は本 K/N で結線不能 — ファイル冒頭の既知の差 2）
+     * K23-4 T4: IOKit 実体は bind `BindSleepAssertion`（系呼びの境界）。意味・所持期間は不変。
      */
     private fun beginSleepAssertions() {
-        memScoped {
-            val reason = cfString("座談会プレゼン配信中")
-            val typeSys = cfString(kIOPMAssertionTypePreventUserIdleSystemSleep)
-            val typeDisp = cfString(kIOPMAssertionTypePreventUserIdleDisplaySleep)
-            val sysRef = alloc<UIntVar>()
-            val dispRef = alloc<UIntVar>()
-            if (IOPMAssertionCreateWithName(typeSys, IOPM_LEVEL_ON, reason, sysRef.ptr) == 0) {
-                systemAssertion = sysRef.value
-            }
-            if (IOPMAssertionCreateWithName(typeDisp, IOPM_LEVEL_ON, reason, dispRef.ptr) == 0) {
-                displayAssertion = dispRef.value
-            }
-            typeSys?.let { CFRelease(it) }
-            typeDisp?.let { CFRelease(it) }
-            reason?.let { CFRelease(it) }
-        }
+        BindSleepAssertion.begin("座談会プレゼン配信中")
     }
 
     private fun endSleepAssertions() {
-        if (systemAssertion != 0u) {
-            IOPMAssertionRelease(systemAssertion)
-            systemAssertion = 0u
-        }
-        if (displayAssertion != 0u) {
-            IOPMAssertionRelease(displayAssertion)
-            displayAssertion = 0u
-        }
+        BindSleepAssertion.end()
     }
 
     // MARK: - 小道具
@@ -416,9 +375,4 @@ internal fun background(action: () -> Unit) {
  */
 internal fun onMain(action: () -> Unit) {
     dispatch_async(dispatch_get_main_queue()) { action() }
-}
-
-/** String → CFString（UTF-8 直渡し・呼び出し側で CFRelease。アサーション型・理由の定数専用）。 */
-private fun cfString(value: String): CFStringRef? = memScoped {
-    CFStringCreateWithCString(null, value.cstr.getPointer(this), kCFStringEncodingUTF8)
 }

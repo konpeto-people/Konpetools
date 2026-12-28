@@ -29,6 +29,9 @@ internal expect fun makeDirectories(path: String, mode: UInt = 0x1FFu): Boolean
 /** ファイルを byte 列で読む。存在しない・読めないなら null。 */
 internal expect fun readFileBytes(path: String): ByteArray?
 
+/** 存在確認（種別は問わない・F_OK 相当）。K23-4 T4: shell 散在の access(F_OK) をここへ集約。 */
+internal expect fun fileExists(path: String): Boolean
+
 /** ファイルをアトミックに書く（途中失敗で半成品が残らない）。失敗は false。 */
 internal expect fun writeFileBytesAtomic(path: String, bytes: ByteArray): Boolean
 

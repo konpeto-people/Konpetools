@@ -31,7 +31,8 @@
 - **ユニットテスト口は K/N のみ**: `cd Kmp && ./gradlew :core:macosArm64Test :ui:macosArm64Test --no-daemon`
   （ui は部品検査 `UiComponentsSelfTest`・K23-4 T2 で ui/demo SelfTest から移管）。
   gui-selftest は `open <バンドル> --args --gui-selftest`（ログ `~/Library/Logs/KonpeShell/`）。
-  bind 検査台は `Kmp/bind/scripts/demo-*.sh`（`macosArm64Demo` 隔離ソースセット・K23-4 T3）
+  bind 検査台は `Kmp/bind/scripts/demo-*.sh`（`macosArm64Demo` 隔離ソースセット・K23-4 T3）。
+  系呼び境界監査: `bash scripts/audit-shell-syscalls.sh`（製品コードの非 UI 系呼び直呼び=宣言済み例外のみ。K23-4 T4）
 - プレゼン検査台（`scripts/lt-check/`・bun/python3 前提。実行口と依存 runtime）:
   - `bash scripts/lt-check/check-api.sh` — API 黒箱。`--lt-serve` を**新しい LOG ファイル**へ
     出してから `BASE=... LOG=... bash ...`（ヘッダに例。curl 完結 + python3。`timeout` 不要）

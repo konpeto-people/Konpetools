@@ -5,14 +5,8 @@ package app.konpeto.konpetools.shell
 import app.konpeto.konpetools.bind.facade.BindLaunchAgent
 import app.konpeto.konpetools.bind.facade.LaunchAgentSpec
 import app.konpeto.konpetools.bind.facade.PRODUCTION_LAUNCH_LABEL
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.toKString
-import kotlinx.cinterop.usePinned
+import app.konpeto.konpetools.core.api.presentationRun
 import platform.Foundation.NSBundle
-import platform.posix.fgets
-import platform.posix.pclose
-import platform.posix.popen
 
 /// ログイン時起動の実体化（Swift `Sources/LaunchAgent.swift` の K/N 側・D-12）。
 ///
@@ -81,25 +75,16 @@ object KonpeAutostart {
     }
 
     /**
-     * `/bin/launchctl` を 1 発叩いて (status, 出力) を返す。Swift は Process を使っていたが、
-     * K/N 側は popen で十分（短い同期呼び出し・launchd 相手なので待って良い）。
-     * 出力は stderr も 2>&1 で一同に集める（bootstrap 失敗理由をそのまま見たい）。
+     * `/bin/launchctl` を 1 発叩いて (終了コード, 合成出力) を返す。
+     * K23-4 T4: 自前 popen から core `presentationRun`（fork/exec+pipe+poll・stdout/stderr
+     * 同一 pipe 合成 = 旧 `2>&1` と同じ意味）へ寄せる。argv 直渡しなのでシェルクォートの
+     * 罠が消え、ハング時は timeout で terminate→SIGKILL（launchd 相手なので待つ前提は従来どおり）。
+     * 旧 pclose の返り値は wait ステータス生の値（表示のみで使用）→ 復元済み exit code に改善。
      */
     private fun runLaunchctl(args: List<String>): Pair<Int, String> {
-        val cmd = "/bin/launchctl " + args.joinToString(" ") { "'$it'" } + " 2>&1"
-        val buf = ByteArray(4096)
-        return memScoped {
-            val fp = popen(cmd, "r") ?: return@memScoped -1 to "popen 失敗"
-            val sb = StringBuilder()
-            buf.usePinned { pin ->
-                while (fgets(pin.addressOf(0), buf.size, fp) != null) {
-                    // fgets は行末 \n の後に \0 を書く。以降は前回の残骸なので NUL 手前まで only
-                    val end = buf.indexOf(0).let { if (it < 0) buf.size else it }
-                    if (end > 0) sb.append(buf.decodeToString(0, end))
-                }
-            }
-            val rc = pclose(fp)
-            rc to sb.toString().trim()
-        }
+        val res = presentationRun(listOf("/bin/launchctl") + args, LAUNCHCTL_TIMEOUT_MS)
+        return res.code to res.out.trim()
     }
+
+    private const val LAUNCHCTL_TIMEOUT_MS = 10_000L
 }

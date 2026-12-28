@@ -22,6 +22,9 @@ public object KonpeFileIO {
      */
     public fun mkdirs(path: String, mode: UInt = 0x1FFu): Boolean = makeDirectories(path, mode)
 
+    /** 存在確認（種別問わない・F_OK 相当）。K23-4 T4: shell の access 直呼びを集約（#1 系 IO 集約）。 */
+    public fun exists(path: String): Boolean = fileExists(path)
+
     /** アトミック書き込み（Boolean 版・失敗で半成品を残さない）。 */
     public fun writeAtomic(path: String, bytes: ByteArray): Boolean =
         writeFileBytesAtomic(path, bytes)

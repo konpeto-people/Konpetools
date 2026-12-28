@@ -32,8 +32,9 @@
 > カスタムコンパイル `macosArm64Demo` へ隔離。`bind/build.gradle.kts` の `compilations.create`+
 > `Executable.compilation` 付け替え・`associateWith(main)` で internal と cinterop klib が
 > 伝播（KGP 2.4 実測可）。binary 名・kexe 経路・link タスク名は不変で demo-*.sh 全門無修正緑。
-> main compilation は製品 facade のみ）。残=**T4 実体**（getifaddrs→bind NetworkInfo、
-> runLaunchctl popen→core Process、posix/darwin 直呼び grep 監査と例外宣言）。
+> main compilation は製品 facade のみ）。**T4 完了**（getifaddrs→bind `BindNetworkInfo`、
+> runLaunchctl popen→core `presentationRun`、IOKit→bind `BindSleepAssertion`、access→`KonpeFileIO.exists`、
+> 常設監査 `scripts/audit-shell-syscalls.sh`。詳細=下記実施結果）。**T1〜T4 完了・残=実機スモーク**。
 
 | # | 内容 | 実行形態 |
 |---|---|---|
@@ -65,3 +66,37 @@
 | T3 のカスタムソースセット×executable が KMP 2.4 で嵌まる | 司会が 1 executable で先行検証。失敗したら `:tools` モジュール案に切替（どちらでも製品コードは同じ） |
 | T2 で検査の網羅が細る | 移管前后で gui-selftest 項目数と検査名の一覧を diff（減り 0 を機械確認） |
 | T4 で LaunchAgent 実体化の挙動が変わる（S4 資産） | runLaunchctl は戻り値・順序の不変を selftest `autostartState` + 実機で確認 |
+
+## 実施結果（2026-12-28・自動検証完・残=実機スモーク）
+
+- **T1**: gui/clip-selftest・mem-probe を同 package `GuiSelfTest.kt`/`MemProbe.kt` へ抽出
+  （ShellApplication 1117→673 行・検査項目/順序/文言不変で gui 24 緑）。未使用 import 掃除。
+- **T2**: ui/demo 足場 6 ファイル退役・`konpeUiDemo` 削除。SelfTest 検査は
+  `:ui:macosArm64Test` へ 22 @Test 移植（`UiComponentsSelfTest.kt`・codepoint/呼び順/不採条件不変）+
+  gui-selftest 代替 3 件を `doc/k23-4-t2-coverage.md` に全行数宣言（旧印字 29・減り 0）。
+  P0 スタブ `konpeCoreDemo` と `scripts/kn-bundle.sh` も退役（kn-build.sh run-stubs は案内表示化）。
+- **T3**: bind 検査台 9 executable を `demo` カスタムコンパイル（`macosArm64Demo`）へ隔離。
+  `compilations.create("demo")+associateWith(main)` で internal と cinterop klib が伝播（KGP 2.4 実測・
+  罠=macosArm64 ブロック内暗黙レシーバの `compilations` accessor 衝突 → `val bindTarget = this` で回避）。
+  binary 名・kexe 経路・link タスク名は不変 → `demo-*.sh` 全門無修正緑。main compilation は製品 facade のみ。
+- **T4**: ①`getifaddrs` → bind `BindNetworkInfo.lanIPv4()`（shell は薄口 delegate）
+  ②`runLaunchctl` の popen → core `presentationRun`（fork/exec+poll・stdout/stderr 合成=旧 2>&1 同義。
+  argv 直渡しでシェルクォート罠消滅・pclose の wait 生値→復元済み exit code に改善）
+  ③おまけで PresentationRuntime の IOKit スリープ防止 → bind `BindSleepAssertion`、
+  shell 散在の `access(F_OK)`×3 → core `KonpeFileIO.exists`（expect/actual `fileExists` 追加）。
+  ④**常設監査 `scripts/audit-shell-syscalls.sh`**: shell 製品コードの非 UI 系呼び直呼びを
+  宣言済み例外（GCD/ObjC runtime 接着/ログ配管/プロセス寿命/AX 自己照射 pid/selftest bench/
+  入力合成 ⌘V/RunLoop wait）と照合、違反 exit 1。現状 OK。
+- **ゲート**: core 246/0・**ui 23/0（新）**・bind build/demo-ps/demo-facade 緑・gui 24・clip 2・
+  check-api 180/0・check-start 52/0（検査台 1 件は PORT 既定外実行時の `:8799` ハードコード偽陽性→
+  `PORT` 参照へ修正済・両ポートで 52/0 確認）・audit OK・drift OK。
+
+### 実機スモーク（次ビルドで・ユーザー）
+- 設定窓「ログイン時起動」OFF→ON→OFF が従来どおり（`runLaunchctl` の exec 経路化の実動作確認）
+- プレゼン起動中 `pmset -g assertions | grep -i konpe` に PreventUserIdle 系が出る
+  （`BindSleepAssertion` 移管の実動作。終了で消える）— 実 funnel は触らない運用のまま任意
+- メニュー/履歴窓/⌥⌘V の従来動作（結線不変の確認）
+
+### 据置記録（次ラウンド候補）
+- `TileTimingMain.kt`/`DragLiveMain.kt`（bench main）と gui-selftest companion 群は main sourceSet 同居のまま
+  （T1 は gui-selftest 抽出までが範囲。監査側は「bench 対象外」を宣言済みなので安全側で据置）

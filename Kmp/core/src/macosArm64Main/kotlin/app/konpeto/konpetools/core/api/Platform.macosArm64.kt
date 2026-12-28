@@ -53,25 +53,25 @@ internal actual fun platformSecureBytes(count: Int): ByteArray {
 @OptIn(ExperimentalForeignApi::class)
 internal actual fun makeDirectories(path: String, mode: UInt): Boolean {
     val segments = path.split("/").filter { it.isNotEmpty() }
-    if (segments.isEmpty()) return pathExists(path)
+    if (segments.isEmpty()) return fileExists(path)
     val absolute = path.startsWith("/")
     var current = if (absolute) "" else segments.first()
     val rest = if (absolute) segments else segments.drop(1)
     if (!absolute) {
         // 相対パスの先頭分（"." 等）は存在前提で素通し
-        if (!pathExists(current) && mkdir(current, mode.convert()) != 0 && !pathExists(current)) return false
+        if (!fileExists(current) && mkdir(current, mode.convert()) != 0 && !fileExists(current)) return false
     }
     for (seg in rest) {
         current = "$current/$seg"
-        if (pathExists(current)) continue
+        if (fileExists(current)) continue
         // mkdir 失敗でも後から存在する（競合作成）なら許す
-        if (mkdir(current, mode.convert()) != 0 && !pathExists(current)) return false
+        if (mkdir(current, mode.convert()) != 0 && !fileExists(current)) return false
     }
-    return pathExists(path)
+    return fileExists(path)
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun pathExists(path: String): Boolean = access(path, F_OK) == 0
+internal actual fun fileExists(path: String): Boolean = access(path, F_OK) == 0
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual fun readFileBytes(path: String): ByteArray? {

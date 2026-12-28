@@ -271,7 +271,7 @@ await dot.interrupt();
 // 空値の回帰: `PUBLIC_BASE_URL=`（空）で base が空になり、URL が `/p/<token>` になっていた（実測）
 const blank = await boot([], { PUBLIC_BASE_URL: "" });
 const outBlank = blank.out();
-check("空値なら自動（LAN IP）へ落ちる", true, /base\s+http:\/\/[\w.-]+:8799/.test(outBlank));
+check("空値なら自動（LAN IP）へ落ちる", true, new RegExp(`base\\s+http:\\/\\/[\\w.-]+:${PORT}`).test(outBlank));
 check("★参加者 URL が http:// で始まる（`/p/` だけになっていない）", true, /参加者\s+http:\/\//.test(outBlank));
 await blank.interrupt();
 

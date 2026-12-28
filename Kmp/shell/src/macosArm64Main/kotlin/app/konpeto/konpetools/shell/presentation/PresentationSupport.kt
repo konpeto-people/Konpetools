@@ -5,29 +5,14 @@ package app.konpeto.konpetools.shell.presentation
 import app.konpeto.konpetools.core.api.AppSettings
 import app.konpeto.konpetools.core.api.KonpeFileIO
 import app.konpeto.konpetools.core.api.PresentationDefaults
-import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pointed
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.value
 import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
-import platform.darwin.freeifaddrs
-import platform.darwin.getifaddrs
-import platform.darwin.ifaddrs
-import platform.posix.AF_INET
-import platform.posix.F_OK
-import platform.posix.access
 import platform.posix.getenv
 import platform.posix.write
-import platform.posix.sockaddr
-import platform.posix.sockaddr_in
 
 // presentation パッケージ共通の素朴ヘルパ（`--lt-serve`（PresentationServe）と常駐ランタイム
 // （PresentationRuntime）が**同じ byte 契約**で読む書き込み・パス解決・LAN IP を 1 本に集めた
@@ -60,7 +45,7 @@ internal fun presentationReadFileBytes(path: String): ByteArray? = KonpeFileIO.r
 /** 成功時 null、失敗時「なぜ失敗したか」（Swift の throw の代わりに文言を返す）。 */
 internal fun presentationWriteTextAtomic(path: String, text: String): String? {
     val dir = path.substringBeforeLast('/', "")
-    if (dir.isNotEmpty() && access(dir, F_OK) != 0 && !presentationMkdirs(dir)) {
+    if (dir.isNotEmpty() && !KonpeFileIO.exists(dir) && !presentationMkdirs(dir)) {
         return "ディレクトリを作れない: $dir"
     }
     return KonpeFileIO.writeAtomicReport(path, text.encodeToByteArray(), tmpSuffix = ".tmp")
@@ -78,45 +63,11 @@ internal fun presentationWriteStderr(s: String) {
 // MARK: - LAN IP
 
 /**
- * LAN の IPv4。`en0` 優先、無ければ非 loopback IPv4 の fallback 選択（Swift `lanIPv4()` と同じ「1 個目」精神）。
- * `getifaddrs` は platform.darwin、IPv4 は byte 手書き整形（inet_ntop は klib 生成済みだが
- * AF_INET 専用なので engine と同じやり方で揃える）。IFF_UP/IFF_LOOPBACK は net/if.h の ABI 値
- * （platform klib に定数が生成されないためここに書く — 値は macOS ABI で固定）。
+ * LAN の IPv4（K23-4 T4: 実装は bind `BindNetworkInfo` へ移管。getifaddrs は
+ * 非 UI のシステム呼びなので facade 経由 — AGENTS 設計規則「系呼びの境界」）。
+ * 呼び出し側（base URL 解決）の byte 契約は不変。
  */
-internal fun presentationLanIPv4(): String? {
-    memScoped {
-        val holder = alloc<CPointerVar<ifaddrs>>()
-        if (getifaddrs(holder.ptr) != 0) return null
-        var fallback: String? = null
-        var cur = holder.value
-        while (cur != null) {
-            val entry = cur.pointed
-            val addr = entry.ifa_addr
-            val flags = entry.ifa_flags.toULong()
-            val name = entry.ifa_name?.toKString() ?: ""
-            if (addr != null && addr.pointed.sa_family.toInt() == AF_INET &&
-                flags and IFF_UP.toULong() != 0UL && flags and IFF_LOOPBACK.toULong() == 0UL
-            ) {
-                val b = addr.reinterpret<sockaddr_in>().pointed.sin_addr.s_addr.toInt()
-                val ip = "${b and 0xff}.${(b shr 8) and 0xff}.${(b shr 16) and 0xff}.${(b ushr 24) and 0xff}"
-                if (name == "en0") {
-                    freeifaddrs(holder.value)
-                    return ip // 有線/主インターフェース優先
-                }
-                if (fallback == null || ((name.startsWith("en") || name.startsWith("awdl")) && fallback.startsWith("utun"))) {
-                    fallback = ip
-                }
-            }
-            cur = entry.ifa_next
-        }
-        freeifaddrs(holder.value)
-        return fallback
-    }
-}
-
-/** net/if.h の ABI 定数（platform klib に生成されないため自前。macOS ABI で固定値）。 */
-private const val IFF_UP = 0x1
-private const val IFF_LOOPBACK = 0x8
+internal fun presentationLanIPv4(): String? = app.konpeto.konpetools.bind.facade.BindNetworkInfo.lanIPv4()
 
 // MARK: - funnel 証跡（presentationFunnelAttempted）
 

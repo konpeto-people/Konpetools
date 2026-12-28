@@ -2,6 +2,7 @@
 
 package app.konpeto.konpetools.shell.presentation
 
+import app.konpeto.konpetools.core.api.KonpeFileIO
 import app.konpeto.konpetools.core.api.HttpListenException
 import app.konpeto.konpetools.core.api.PRESENTATION_CMD_TIMEOUT_MS
 import app.konpeto.konpetools.core.api.PresentationApi
@@ -21,10 +22,8 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
 import platform.Foundation.NSBundle
-import platform.posix.F_OK
 import platform.posix.SIGINT
 import platform.posix.SIGTERM
-import platform.posix.access
 import platform.posix.fflush
 import platform.posix.getenv
 import platform.posix.signal
@@ -183,7 +182,7 @@ object PresentationServe {
 
     /** 復旧。**base はその回のものへ差し替える**（会場が変わればホストも変わる。昨日の QR は配れない）。 */
     private fun resume(state: PresentationState, path: String, baseURL: String) {
-        if (access(path, F_OK) != 0) {
+        if (!KonpeFileIO.exists(path)) {
             err("resume ファイルが見つからない: $path\n")
             exitProcess(1)
         }
