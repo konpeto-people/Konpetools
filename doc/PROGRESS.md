@@ -19,6 +19,7 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 - `doc/k23-4-t2-coverage.md` — **K23-4 T2 カバレッジ対応表**: ui/demo SelfTest の旧検査 29 印字 → `:ui:macosArm64Test` 移植 22 + gui-selftest 代替宣言の全行数マッピング（減り 0 の機械確認）・非 UI 系プリミの bind/core 一元化（T5 Shortcut enum 化は K23-2 に吸収）。実行形態=司会直+実装者体+レビュアー体の分担明記
 - `doc/plan-kn-memory-growth.md` — **M24 常駐 footprint 増加調査（P0・S6 観測で顕在化）**: 本番 9h で 15→171MB（Malloc Small 160MB・disk 側は正常）。idle 平坦・インタラクション相関の作動仮説と切り分け手順（--copy 傾斜→retained/ページ返却→局所化）。coroutine 導入前のビルドでも発生
 - `doc/plan-kn-menu-rebuild-gate.md` — **M24-b メニュー rebuild 署名ゲート（実装済・実機待ち）**: 開くたび全項目再構築（heap 実測 NSMenuItem 56K 個生存・~30KB/回）を「プレゼン署名が変わったときだけ rebuild」化。変更は ShellApplication+TileIcons の 2 ファイル。gui-selftest 24+mem-probe ゲート経由 Δ/回=0KB 実測済
+- `doc/plan-kn-ax-cfrelease.md` — **M24-c Accessibility.kt CF 参照明示解放（P0・計画確定・未着手）**: 本番 v0.8.0 で leaks 2 点実測 18,284→35,445 件（≈50 件/秒・armed 中 ≈10MB/h）。元凶=AX 系 Create/Copy 置き忘れ（AXValue/AXUIElement/CFString）。駆動源はタイル ドラッグ監視 0.1s Timer。M24「AX 系継続観測」の成否=**要修正で確定**の後継
 - `doc/runbook-kn-rollback.md` — **K/N 本番→Swift 正のロールバック runbook**（.prev 足場・launchctl 再読込・前方復旧。実行は免除裁定・未実測の注記あり）
 - `doc/kb-kotlin-native.md` — Kotlin/Native（Kmp/）ビルド土台の落とし穴（entryPoint 2.4 変更・成果物レイアウト・テスト実行口・common stdlib 欠落・cinterop 罠 §7）
 - `doc/kb-kotlin-native-appkit.md` — Kotlin/Native × AppKit interop の落とし穴（target-action は class_addMethod+trampoline・bundle 化/署名・P2 shell 雛形）
