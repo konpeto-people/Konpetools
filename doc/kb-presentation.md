@@ -41,6 +41,18 @@ LT-System の `doc/kb-auth-url-token.md` / `kb-architecture-decisions.md` /
   JS 237KB→75KB、司会 snapshot 3000 件 423KB→**9KB**。
   **転送量は必ず `curl --compressed` でサーバの外から測る**（ビルドツールの gzip 値は嘘）
 - macOS の tailscale は **.pkg 版必須**（App Store 版は funnel 不可）
+- **2026-12-26 ユーザー指示: この環境では funnel 禁止**。実 `tailscale serve/funnel` の
+  実行・有効化・公開テストは行わない（実ネットワークに出す操作を検証でもしない）。funnel 周りの
+  検証は **偽 tailscale スタブを PATH に差し込む決定的検査**（check-start.ts と同じ方式・
+  引数ログで起動/閉じ/警告/証跡を確認）に限定し、「実 tailscale 疎通」を実機待ちに
+  載せないこと。M22 Kotlin 移植の funnel 項目もこの方針（A へ伝達済み）。もし誤って
+  開いていたら `tailscale funnel --reset` を手動で
+- **同: serve が本番稼働中であることがさらに重要**（2026-12-26 実測）。この機械には
+  serve プロキシ 5 本（443/:8443/:9300/:9301/:10000・全 tailnet only）に実サービスが
+  載っており、**funnel/serve の変更系コマンド（`--reset` 含む）が 1 発走ると設定が
+  上書きされて全サービスへのアクセスが失われる**。funnel 系の検証ハーネスは
+  「`command -v tailscale` が sandbox 内の偽バイナリを指していなければ即失敗」の
+  **アサート必須**。司会は読み取り専門で `serve status` の基準照合（drift 検知）を行う
 
 ## 3. 起動・終了・外部コマンドの嘘（kb-start-script）
 
@@ -244,7 +256,7 @@ banner に funnel URL。public 経路で healthz `ok konpetools (swift)`・参�
 - **banner の由来ラベル偽表示（実測→修正）**: env 空で設定値にフォールバックしたときも
   `← 環境変数 の PUBLIC_BASE_URL` と表示していた（トラブル時のにせ原因になる）。
   `resolveBase` に `origin` を渡して「設定タブの base URL」を表示するようにした
-- **check-start の一時揺れ**: 1 回だけ 45/4 を観測（SIGINT 待ち合わせの时序とみられる）。
+- **check-start の一時揺れ**: 1 回だけ 45/4 を観測（SIGINT 待ち合わせのタイミングとみられる）。
   再実行で 49/0 に戻る。同じ形が頻発するなら SIGINT 後の待ちを待つ対象付きに変える
 - **資源実測（idle / SSE 30 本・各 5 分・正式 build 品 `--lt-serve`・5 秒間隔サンプリング）**:
   idle RSS 10,080KB・CPU 合計 60ms・スレッド 4。SSE 30 接続で RSS +0.8MB
@@ -287,7 +299,7 @@ banner に funnel URL。public 経路で healthz `ok konpetools (swift)`・参�
   書き込みだけでなく **`autosaveJSON()`・メニュー表示のセッション読み**にも必要
   （CoW String をメインで読んでいては競合 crash がありうる）。`snapshotSync`（有界な queue.sync）と
   funnel 状態のロックで閉じた。`queue.sync` のデッドロック点検は「キューがメインを待たない」確認
-- **検査の偽陽性は「測っていない绿」**: 外部 `timeout` コマンドは macOS 素の環境に無い。
+- **検査の偽陽性は「測っていない緑」**: 外部 `timeout` コマンドは macOS 素の環境に無い。
   不在時 curl は走らず `grep -c` が空に 0 を返し**期待値 0 と一致して素通り**した（check-api の
   SSE 圧縮検査）。curl 内蔵 `--max-time` を使う。同じ類で、LOG の前回残骸は古いトークンで
   全検査 404 の謎全崩れになるので preflight（healthz + LOG トークン実効性）で止める

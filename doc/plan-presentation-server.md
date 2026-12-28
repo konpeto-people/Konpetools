@@ -16,7 +16,7 @@ delivers 7 分岐・検証文言など**詳細は P23 を正とし、ここに�
 | 終了時保存の終了経路 3 つ（SIGTERM・メニュー・applicationShouldTerminate） | 同じ 3 経路 + **トグル OFF** を加えた 1 関数集約。多重発火ガード `closing` | LSUIElement 常駐でも SIGTERM/終了は来る。加えて**クラッシュ時は funnel が開いたまま残る**ので、funnel 開試行を UserDefaults に残し次回起動時に赤警告（P23 §7.2 の app 版強化） |
 | 起動ブロック（tty のとき stdout） | 維持。加えて **`--lt-serve` ヘッドレスモード**（メニュー UI なしでサーバのみ）。`check:start` の `CHECK_BIN` とデバッグ裏口は `.app/Contents/MacOS/KonpeTools --lt-serve` を叩く | 単一アプリなので検査が「lts 単体実行」ができない。同じ契約を守る入口を作る |
 | 既定保存先 `~/Library/Application Support/LTSystem/` | `~/Library/Application Support/KonpeTools/presentation/autosave.json`（**既定値は Core に集約**・散在リテラル禁止） | agents.md 規約 |
-| スリープ対策を常時 | **トグル ON 期間だけ** `IOPMAssertion ×2` + `beginActivity(.latencyCritical)`。OFF で解除 | KonpeTools は常駐甜品。プレゼンしていない時に会場 Mac を眠らせない理由がない |
+| スリープ対策を常時 | **トグル ON 期間だけ** `IOPMAssertion ×2` + `beginActivity(.latencyCritical)`。OFF で解除 | KonpeTools は常駐おまけ。プレゼンしていない時に会場 Mac を眠らせない理由がない |
 | `THIRD-PARTY-NOTICES.md`（lts.zip 用） | `Resources/THIRD-PARTY-NOTICES.md` を .app に同梱。**KonpeTools の zip 配布（R1/R6・repo public）で react 系 MIT の表記は必須になった** | D-17。同梱物が増えたときの表記口もここで固定 |
 | 環境変数（PORT / AUTOSAVE / PUBLIC_BASE_URL 等） | env 上書きは**検査互換のため維持**（env > 設定 > Core 既定）。運用者の設定は**プレゼンツールタブ**（ポート・base URL・funnel・autosave・自動で司会を開く・レート制限） | ユーザー方針「オプションは全部設定画面のタブ」。env は検査・上級者用に残す |
 

@@ -1,0 +1,256 @@
+// 自己検証口 `--gui-selftest` / `--clip-selftest`（K23-4 T1 で ShellApplication.kt から移出。
+// 検査項目・文言・順序は不変 — 24 項目維持が完了条件）。ShellApplication の自己検証専用
+// internal メンバー（menuController/clipboard/settingsWindow 等）を同 package extension で参照する。
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package app.konpeto.konpetools.shell
+
+import app.konpeto.konpetools.bind.facade.BindHotKeys
+import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
+import app.konpeto.konpetools.shell.system.MainQueueDispatcher
+import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
+import app.konpeto.konpetools.shell.uimods.settingsModuleSelfTest
+import app.konpeto.konpetools.ui.components.KeyRecorder
+import app.konpeto.konpetools.ui.components.MenuController
+import app.konpeto.konpetools.ui.components.MenuEntry
+import app.konpeto.konpetools.ui.components.MenuSubmenu
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import platform.AppKit.NSMenu
+import platform.AppKit.NSMenuItem
+import platform.AppKit.NSPasteboard
+import platform.darwin.dispatch_after
+import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_time
+import platform.posix.fflush
+
+/** 自己検査ログ用: 保存先ファイルの表示（Swift 版と同じ history.json を共有していることの確認口）。 */
+private fun ShellApplication.clipboardStoreFileNote(): String = clipboard.store.fileURL
+
+
+// MARK: - --clip-selftest（記録ループの自走検査・本番 history.json は触らない）
+
+/**
+ * 同じプロセス（= 同じペーストボードセッション）で
+ * 「書き込み → ポーリング記録 → 書き戻し（self 目印）→ 再記録されない」までを検証する。
+ * 開発シェルから叩く `pbcopy` は別セッションのペーストボードに当たるため、
+ * 記録ループ自体の検査はプロセス内完結が確実（GUI 実機 E2E はユーザー確認項目のまま残す）。
+ */
+internal fun ShellApplication.runClipSelfTestAndQuit() {
+    // 実行ごとに一意マーカー（/tmp store の残数据での偽 PASS を防ぐ）
+    val marker = "kotlin-clip-selftest-${platform.posix.time(null)}"
+    val results = mutableListOf<Pair<String, Boolean>>()
+    fun check(label: String, ok: Boolean, detail: String = "") {
+        results += label to ok
+        println("$TAG selfcheck $label ok=$ok${if (detail.isNotEmpty()) " ($detail)" else ""}")
+    }
+    // 1) 目印なしの素の書き込み → タイマーポーリング（0.5s）で記録されるはず
+    val pb = NSPasteboard.generalPasteboard
+    val cc0 = pb.changeCount
+    pb.clearContents()
+    pb.writeObjects(listOf(marker))
+    val cc1 = pb.changeCount
+    val direct = pb.stringForType(PASTEBOARD_PLAIN_TEXT_UTI)
+    println("$TAG clipdiag cc:$cc0->$cc1 direct=$direct record=${MacPasteboardBridge.stringForRecord()} bridgeCc=${MacPasteboardBridge.changeCount}")
+    clipboard.pollOnce() // 周期を待てない場合の保険（timer 周りと二重でも add は冪等）
+    val timerFired = clipboard.rowSource.rowCount()
+    val recorded = clipboard.store.items.any { it.text == marker }
+    check("clipRecorded", recorded, "rows=$timerFired")
+    // 2) 書き戻し（self 目印付き）→ 直後のポーリングで**再記録されない**こと（ループ防止）
+    val before = clipboard.rowSource.rowCount()
+    clipboard.returnToPasteboard(marker)
+    clipboard.pollOnce()
+    check("clipNoSelfLoop", clipboard.rowSource.rowCount() == before, "before=$before")
+    val failed = results.count { !it.second }
+    println(if (failed == 0) "$TAG clip-selftest: PASS (${results.size} 項目)" else "$TAG clip-selftest: FAIL failed=$failed")
+    fflush(null)
+    quit()
+}
+
+// MARK: - --gui-selftest（司会 HEADLESS 検証口）
+
+internal fun ShellApplication.runGuiSelfTestAndQuit() {
+    val results = mutableListOf<Pair<String, Boolean>>()
+    fun check(label: String, ok: Boolean, detail: String = "") {
+        results += label to ok
+        println("$TAG selfcheck $label ok=$ok${if (detail.isNotEmpty()) " ($detail)" else ""}")
+    }
+    check("launch", launchError == null, launchError ?: "")
+    check("statusItem", statusItem != null)
+    check("menuItems>=4", menuController.menu.numberOfItems >= 4, "n=${menuController.menu.numberOfItems}")
+    // 履歴トグル 1 + タイル既定 7 = 8（Swift TilingShortcuts と同じ全数登録）
+    check("hotkey", BindHotKeys.registeredCount == 8, BindHotKeys.statusSummary())
+    // タイル: 計算一致 golden（読み取り/計算のみ・書き込みなし。B selftest の軽量版が
+    // 内部で画面幾何を使うため、ここでは「モジュール生成済み＋キー全数登録」で担保し、
+    // 計算 golden 本体は bind の tiling-module-selftest（HEADLESS 緑）に委ねる）
+    check("tilingWired", tiling.id == "window-tiling", tiling.displayName)
+    // ドラッグ復帰: 初期状態は「未アーム＝Timer なし」が正（張るのはタイル適用後だけ）
+    check(
+        "dragWatchIdle", dragTimer == null && !tiling.isDragWatchArmed(),
+        "armed=false timer=null（タイル適用時のみ .common 0.1s を張る sync 形・設定=${settings.tilingDragRestoreEnabled}）",
+    )
+    // Updater: 結線のみ（dev 版数で checkOnce は fetch 前に no-op・Timer 手配済み）
+    check(
+        "updateWired", update.id == "self-update" && updateFirstTimer != null,
+        "first=${updateFirstTimer != null} daily=${updateDailyTimer != null}（dev 版数=fetch 前 no-op）",
+    )
+    // 窓の開閉（accessory でも makeKeyAndOrderFront は効う — ui デモ実測の挙動）
+    settingsWindow.toggle()
+    val sv = settingsWindow.isVisible()
+    settingsWindow.toggle()
+    check("settingsOpenClose", sv && !settingsWindow.isVisible())
+    // P3-S3 罠回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
+    // （本番 ID 起動で起動直 NPE した実測・2026-12-27）。実ストアに自己テストキー
+    // 往復 — demo ID 稼働では suite 経路、本番稼働では standard 経路。どちらでも捕まえる
+    val prefsProbe = PreferencesKeyValueStore()
+    prefsProbe.setInteger(forKey = "selftest.prefsRoundTrip", value = 7L)
+    val prefsOk = prefsProbe.integer(forKey = "selftest.prefsRoundTrip") == 7L
+    prefsProbe.remove(forKey = "selftest.prefsRoundTrip")
+    check(
+        "prefsRoundTrip", prefsOk,
+        "bundle=${platform.Foundation.NSBundle.mainBundle.bundleIdentifier}（nil store ならここで落ちる）",
+    )
+    // uimods selftest（MemoryKeyValueStore 基・実設定を汚さない）— 設定保存/clamp/
+    // Carbon 換算/タイル上書き/P3-S1 金庫ピンまで一括。従来司会の手動口だったものを
+    // gate に組み込み（ピンを発火させる口を持つ意味を持たせる）
+    check("uimodsSelfTest", settingsModuleSelfTest())
+    // 実機不良調査（2026-12-27）①録音退避: 結線の各段を実アプリの窓で sendAction 実経路
+    // ごと検証する — SettingsModule 構築で backoff 登録済み → 録音ボタン発火 → 録音状態
+    // → facade suspend（Carbon 全解除）→ cancel で resume（全数再登録）。
+    check("backoffWired", KeyRecorder.backoff != null, "backoff=${KeyRecorder.backoff != null}")
+    val recording = settingsWindow.selfTestRecorderClick()
+    val suspended = recording && BindHotKeys.isSuspended()
+    KeyRecorder.cancelActiveRecording()
+    check(
+        "recorderBackoff", suspended && !BindHotKeys.isSuspended() && BindHotKeys.registeredCount == 8,
+        "recording=$recording suspended=$suspended after=${BindHotKeys.statusSummary()}",
+    )
+    // 実機不良調査②件数 Enter: sendAction（実 Enter 同形）で clamp 確定が欄へ戻るか +
+    // 確定文言が状態行へ出るか（D-37・正超越の改善。期待 "2000|履歴の件数上限を 2000 件にしました"）
+    val entered = settingsWindow.selfTestCountEnter()
+    check(
+        "countEnterClamp", entered == "2000|履歴の件数上限を 2000 件にしました",
+        "結果=$entered（期待 2000|確定文言）",
+    )
+    check("clipboardRunning", clipboard.isRunning, "store=${clipboard.rowSource.rowCount()}件 file=${clipboardStoreFileNote()}")
+    historyPanel.toggle()
+    val hv = historyPanel.isVisible()
+    historyPanel.toggle()
+    check("historyOpenClose", hv && !historyPanel.isVisible())
+    if (settings.batteryMenuBarEnabled) {
+        val st = battery.currentMenuState()
+        // AC 給電フル充電などで Swift 版も非表示になる状態は normal。
+        // visible=true なら文言が入っていること、が整合性の検査（なし機/満充電は visible=false）
+        check(
+            "batteryConsistent", if (st.visible) st.buttonText.isNotEmpty() else true,
+            "visible=${st.visible} via=${st.reading.via} percent=${st.percent ?: "-"}",
+        )
+        // P2-V V2: バッテリーは**独立 status item**（正 BatteryCenter）。装配済みで、
+        // item.visible が状態と一致していること（バッテリー無し機は false が正常）
+        check(
+            "batteryStatusItem", batteryStatusItem != null && batteryStatusItem!!.visible == st.visible,
+            "item=${batteryStatusItem != null} itemVisible=${batteryStatusItem?.visible} state=${st.visible}",
+        )
+        // プレゼンツール: 結線済み・selftest 中は停止状態（submenu は停止中の項目数）
+        check(
+            "presentationIdle", !presentation.isRunning && presentation.menuItems().isNotEmpty(),
+            "running=${presentation.isRunning} submenu=${presentation.menuItems().size} 項目",
+        )
+        // F3/F5 回帰検査（使い捨てコントローラで機構のみ検証）:
+        // ① submenu の menuNeedsUpdate では rebuild を発火しない（開いた submenu が壊れない）
+        // ② main でも**発火する** — しかも AppKit と同じ状況、つまり「ObjC 側から
+        //    作り直されたブリッジラッパ」で呼んだとき。external class は `===` が
+        //    保証されないので、`==`（isEqual: 写像）でないとここで落ちる（F5 実機罠:
+        //    === ガードだとプレゼンの稼働状態反映が黙って死んだ。2026-12-26）
+        run {
+            var fired = 0
+            val probe = MenuController()
+            probe.onMenuNeedsUpdate = { fired++ }
+            probe.rebuild(
+                listOf(
+                    MenuEntry("a", "probe.a") {},
+                    MenuSubmenu("s", items = listOf(MenuEntry("b", "probe.b") {})),
+                ),
+            )
+            val sub = probe.menu.itemAtIndex(1)?.submenu
+            probe.menuNeedsUpdate(sub ?: probe.menu)
+            val submenuSafe = fired == 0 && sub != null
+            // probe.menu を別メニューにぶら下げて Getter で読み戻す = 同一 ObjC
+            // インスタンスの**新ラッパ**（AppKit が menuNeedsUpdate に渡す状況と同型）
+            val holder = NSMenu()
+            val holderItem = NSMenuItem()
+            holderItem.submenu = probe.menu
+            holder.addItem(holderItem)
+            val rebound = holder.itemAtIndex(0)?.submenu
+            val freshWrapper = rebound != null && rebound !== probe.menu
+            probe.menuNeedsUpdate(rebound ?: probe.menu)
+            check(
+                "submenuNoRebuild", submenuSafe && fired == 1,
+                "submenu発火=${!submenuSafe} main(新ラッパ=$freshWrapper)発火=${fired == 1}",
+            )
+            // S1 回帰検査（selector 蓄積）: rebuild を繰り返しても同一項目の action
+            // selector が**名前再利用で収束**すること（tag+seq リセット方式・2026-12-27）。
+            // sel_registerName は intern されるので、名前が同じなら SEL ポインタも一致
+            probe.rebuild(listOf(MenuEntry("a", "probe.s1") {}))
+            val sel1 = probe.menu.itemAtIndex(0)?.action
+            probe.rebuild(listOf(MenuEntry("a", "probe.s1") {}))
+            val sel2 = probe.menu.itemAtIndex(0)?.action
+            check("selectorReuse", sel1 != null && sel1 == sel2, "sel再利用=${sel1 != null && sel1 == sel2}")
+            // M24-b rebuild ゲート: 偽 sig で決定的検証（本番ゲートはプレゼン実態が必要で
+            // 自己検証から決定的に切り替えられないため、同一実装を注入駆動で検査する）。
+            var gateSig = "a"
+            var gateFires = 0
+            val gate = MenuRebuildGate(
+                signature = { gateSig },
+                rebuild = { probe.rebuild(listOf(MenuEntry("g", "probe.g") {})); gateFires++ },
+            )
+            val firstBuild = gate.tick()
+            val skippedTwice = !gate.tick() && !gate.tick()
+            check(
+                "rebuildGateSameSigSkips", firstBuild && skippedTwice && gateFires == 1,
+                "初回構築=$firstBuild スキップ=$skippedTwice 発火=$gateFires",
+            )
+            gateSig = "b"
+            val rebuilt = gate.tick() && gateFires == 2
+            check("rebuildGateChangedSigRebuilds", rebuilt, "発火=$gateFires（署名変化で 2 回目）")
+        }
+    }
+    // ログイン時起動: 読み取りのみ（実体化はしない）。.app 起動なら label が見えること
+    // （demo ラベル or **本番 label = 本番 ID 稼働の証拠・P3-S4**）。
+    // kexe 直実行は label=null = noop の証
+    val auto = KonpeAutostart.currentState()
+    check(
+        "autostartState",
+        auto.label == null || auto.label == app.konpeto.konpetools.bind.facade.PRODUCTION_LAUNCH_LABEL ||
+            auto.label.startsWith("app.konpeto.konpetools."),
+        "label=${auto.label ?: "-"} installed=${auto.installed} ${auto.note}",
+    )
+    // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
+    // coroutine を launch し、**別の** main queue コールバック（400ms 後の dispatch_after）
+    // で判定する。
+    // 【実測罠 2026-12-27】同期ポンプでは検証不能 — 本 selftest 自身が
+    // dispatch_after(main queue) のコールバック中に走っており、main queue の drain は
+    // 現在のコールバックに占有される。入れ子の CFRunLoopRunInMode では新規 item が
+    // 絶対に空かない（素の dispatch_async_f ですら ticks 満了で false 実測）。
+    // コンソール probe（切り分け後・用済みで削除）ではコールバック外なので
+    // MainQueueDispatcher も Dispatchers.Main も即発火した（切り分けの証）。
+    // 教訓: **main queue 上の検証は「同じコールバックの中」では絶対にできない**。
+    // 判定は必ず後続の独立コールバックに譲る（kb-kotlin-native §12）。
+    var smokeRan = false
+    CoroutineScope(MainQueueDispatcher).launch {
+        delay(20)
+        smokeRan = true
+    }
+    dispatch_after(dispatch_time(0uL, 400_000_000L), dispatch_get_main_queue()) {
+        check("coroutinesSmoke", smokeRan, "phase2@400ms（独立 drain 下の GCD 橋渡し）")
+        val failed = results.count { !it.second }
+        if (failed == 0 && launchError == null) {
+            println("$TAG shell-gui: PASS (${results.size} 項目)")
+        } else {
+            println("$TAG shell-gui: FAIL failed=$failed")
+        }
+        fflush(null)
+        quit() // 判定は独立コールバックの中完結（run() に戻らない terminate 経路）
+    }
+}

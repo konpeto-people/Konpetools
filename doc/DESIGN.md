@@ -7,9 +7,9 @@ LaunchAgent 1 本の単一アプリにモジュールとして集約する。
 **当面のモジュール: クリップボード履歴（⌘⌥V で履歴を辿って入力）と
 ウィンドウタイル（M5・Rectangle 的）。以降「次も自作する」前提でモジュール登録制。**
 
-**方針: 外部依存ゼロ・ネイティブ API だけで軽く安定に。履歴モデル等は
-プラットフォーム非依存の共有コア（`Core/`）に置き、将来 iPad シェルを
-乗せられる境界にする。**
+**方針: ネイティブ API だけで軽く安定に。依存は **JetBrains 公式ライブラリのみ可**（D-22・
+2026-12-27 に「外部依存ゼロ」から緩和）。共有コアはプラットフォーム非依存の
+`Kmp/core` に置き、将来 iPad シェルを乗せられる境界にする。**
 
 ## 選定記録（`D-*`。ハブは本節）
 
@@ -26,7 +26,7 @@ LaunchAgent 1 本の単一アプリにモジュールとして集約する。
 | D-9 | アプリ集約 | **1 アプリ・モジュール登録制**（`Utility` protocol）。アプリ名 **KonpeTools**、bundle ID `app.konpeto.konpetools`（初回権限許可前に確定） | ツールごとに別アプリは TCC 権限・LaunchAgent plist・常駐プロセス・メニューバーアイコンが倍数になり「軽量」要件に反する。欠点（1 クラッシュで全体）はモジュール間は純粋なデータ経由に抑えて緩和。名前を先に決めたのは bundle ID が TCC 紐付で後から安く改名できないため |
 | D-10 | ⌘V 自動送出の時期 | **M4（正式署名後）に実施**。M2 は「⌘⌥V でパネル・選べば貼付板に戻る」まで（無権限で完結） | CGEvent ⌘V 送出はアクセシビリティ権限が要るが、AGENTS.md により ad-hoc 署名で権限を取らない（正式署名へ切替時に許可が消えるため）。M2 で先に取ると必ず 1 回やり直しになるので、M4 で正式署名→権限→送出の順にまとめる。M2 の UX「選んでから自分で ⌘V」は panel を nonactivating にすればフォーカスが元のアプリに残り成立する |
 | D-11 | 設定の表現 | Core `AppSettings` は UserDefaults に**生整数**で保持（shortcutKeyCode / shortcutModifiers）。解釈（Carbon 等）はシェル責任 | Core に Carbon の型や定数を漏らすと D-7 の「OS 差分の唯一の穴」が増える。数値だけ持たせて意味はプラットフォーム側が決める形にすれば、iPad 側は別の解釈（キーボード拡張のショートカット案）を同じ枠に載せられる。clamp は Core がやる（壊れた値でも落ちない） |
-| D-12 | LaunchAgent の形 | ラベル=bundle ID、`RunAtLoad=true`、**`KeepAlive=false`**。二重起動ガードは NSRunningApplication（同一 bundle ID が他にいれば終了） | KeepAlive を on にするとクラッシュループが無限再起動になる。甜品は「落ちてたら止まる」の方が被害が小さい。常駐の要否・スロートルは実測してから（M4 で常駐リソース実測）。ガードは完璧なロックではなくほぼ同時起動の競合は運任せだが、実害が出ない限りこれで足りない |
+| D-12 | LaunchAgent の形 | ラベル=bundle ID、`RunAtLoad=true`、**`KeepAlive=false`**。二重起動ガードは NSRunningApplication（同一 bundle ID が他にいれば終了） | KeepAlive を on にするとクラッシュループが無限再起動になる。おまけは「落ちてたら止まる」の方が被害が小さい。常駐の要否・スロートルは実測してから（M4 で常駐リソース実測）。ガードは完璧なロックではなくほぼ同時起動の競合は運任せだが、実害が出ない限りこれで足りない |
 | D-13 | タイルのキー配線 | **⌘ 矢印のグローバル直取り**（⌘←/→ 半・⌘⌃←/→ 上1/4・⌘⇧←/→ 下1/4・⌘↑ 最大化）。ユーザー指定・自覚済 2026-12-19 | Carbon グローバル登録は前面アプリにキーを渡さないので、⌘←/→（行頭/行末カーソル）・⌘⇧←/→（行頭/行末まで選択）・⌘↑（Finder 親フォルダ）が全アプリで死ぬ。代替（⌃⌥ 系・Rectangle 方式）を提示したが「指定どおりで OK」の明言あり。設計上の穴だと残すため記録する。他アプリのグローバルキーとの衝突は HotKeyCenter の failedIDs で可視化される |
 | D-14 | バージョン採番と公開順序 | PR ラベル（release-drafter・ブランチ名から自動）→ main マージで **Action が pbxproj の MARKETING_VERSION を sed bump** → ドラフト Release 更新 → 人が Publish（タグ確定）→ ローカル `./scripts/build.sh Release` → `gh release upload` で zip 添付 | 代替: タグを版本源に build.sh が `git describe` で刻印（pbxproj に機械を書かない利点はあるが、pbxproj の版数が飾りになり build.sh 改造も必要）。pbxproj を版本源にすれば現状のビルドがそのまま通るので採用。ビルド自体を Actions でできないのは署名が login 鍵束要のため（kb-signing-tcc）で、だからこそ「タグ先行・ビルド後追い」の順序を明文化する。手書き pbxproj だが MARKETING_VERSION は 2 箇所固定で sed 対象は安全側。GitHub 側システムは konpetomoide の実測済み構成をポート（pr-labels / release-drafter / bump+draft） |
 | D-15 | タイル 1/3・2/3 とメニュー出稿 | 縦 1/3（左・中央・右）と 2/3（左・右）を追加。**既定ホットキーは未設定**（ユーザー指定 2026-12-19）で、メニューバーのグラフィカル出稿（配置ミニ図クリックで即適用）を一次導線にする。**1/3・2/3 の 5 項目はメニュー最上位に直置き**（既定キーなしでメニューが唯一の導線なので 1 クリックで行き着ける位置）、残りの既存タイル（半分・4 隅・最大化・画面間）は「その他…」サブメニューに収納 | LSUIElement のステータスメニューはフォーカスを奪わないので、クリック対象がそのまま作業中の frontmost ウィンドウになる = キーなしでもタイルが使える。既定キーを振らないのは⌘ 矢印直取り（D-13）のような全アプリからのキー奪取を増やさないため。キーが欲しい人だけ設定タブで録音する。ミニ図は `Tile.unit`（Core の純矩形）からプログラミック描画し、画像資産を持たない方針を維持 |
@@ -35,6 +35,8 @@ LaunchAgent 1 本の単一アプリにモジュールとして集約する。
 | D-18 | プレゼンツールのメニューバー形 | 既存 NSStatusItem メニューへの**項目追加**（「プレゼンツール起動」トグル + 稼働時の参加者 URL コピー/司会を開く/funnel 開閉/続きを再開/保存）。**オプションは全部設定ウィンドウの新タブ**（ポート・base URL・autosave 等）。URL/QR の完全体は**司会画面モーダルが唯一の面**。スリープ防止（IOPMAssertion×2 + beginActivity）は**トグル ON 期間のみ** | 却下: **MenuBarExtra(.window) popover 移設**（P23 §5）— D-3 で AppKit 固定かつ D-9 単一アプリのスイーツに 1 モジュール専用 popover は構造を分裂させる。司会画面に URL/QR モーダル（★QR 拡大つき）が既にあり、メニューへ QR を重複実装すると P20 の「押したのに効いていない画面」病が戻る。メニューバーは**配管の操作盤**・司会画面は**運用**（P23 §5.3 の線引きは維持）。常駐アプリがプレゼン外会で DISPLAY/システムスリープをブロックする理由もないためアサーションはトグル連動 |
 | D-19 | プレゼンツールの**ターミナル QR** | **描かない（撤退）**（ユーザー決定 2026-12-22）。`--lt-serve` の banner は 3 URL と警告文だけ。QR の実体は `api/d/qr.svg`・`api/h/qr.svg`（司会モーダルと上映画面が使う実機能）で、正しさは Vision 復号検査（`check-qr-decode.swift`）が担保 | 却下: P23 の lts（bun 単体 CLI）banner の ANSI QR の移植 — あれは GUI のない CLI 唯一の配付手段だから存在した。KonpeTools は GUI（司会モーダルに ★QR 拡大つき）が本体で、stdout に同じ QR を二重実装する意味がない。検査力も落ちない（banner 側は「ANSI ブロックを出さない」「司会トークン 1 回だけ」の漏れ検査へ置き換え、`check-start.ts` 49 項目に置き換え） |
 | D-20 | プレゼンツールの **autosave**（GUI） | **撤退**（ユーザー決定 2026-12-22・実機フィードバック）。GUI からの 60 秒ごと自動保存と設定スイッチを削除。保存はメニュー「保存」と停止時（`applicationWillTerminate` / トグル停止）のみ。CLI `--lt-serve` の 60 秒 autosave は TS 互換の検査契約（check-start が自動保存ファイルの form を見る）なので維持 | 却下: 設定 ON/OFF 付きで維持 — 実機で「いらない」の明言。60 秒ごとに disk へ全書き換えする理由が GUI 運用にない（会場では区切りの手動保存 + 停止時保存で足りる、 crash 時の取りこぼしは許容範囲とユーザー判断）。D-18 の「設定タブに autosave」の項目はこの決定で削除 |
+| D-21 | 実装言語の移行（Swift → **Kotlin/Native**） | **K/N 本番**（ユーザー決定 2026-12-25〜27・M22。P0〜P3 cutover 完了・Swift 製品コード退役済み） | 移行理由（`doc/kb-kotlin-native.md` / `doc/plan-kotlin-native-migration.md`）: commonMain の共有コア + expect/actual と単一テスト口による**テスト可能性**（Swift  era は「シェル側に XCTest を作らない」決定で常駐本体が無検証だった反省の是正）。TCC 維持の条件（bundle ID + 署名 team 不変・`app.konpeto.konpetools`/`5VYPKFVQYU`）は K/N 産も同一で継承を実証済（S3）。Swift 正の実体・履歴は git タグ `v0.7.0` と本機 `build/` に保持（`doc/runbook-kn-rollback.md`） |
+| D-22 | 依存方針の緩和（**JetBrains 公式ライブラリを許可**） | **許可**（ユーザー決定 2026-12-27）。対象例: `kotlinx.coroutines`。導入は 1 ライブラリごとに評価し、ゲート（footprint ≤35MB・CPU idle ≤0.2%・実機）再実測を必須とする | 旧方針「外部依存ゼロ」（D-1 実装に内包）の改訂。言語が K/N になった現在、coroutine は Kotlin の第一級の強みで、自前コールバック連鎖（busy ゲート・gen ゲート・小遅延）が後を引いていた。**第三方ライブラリ・ネイティブバイナリ同梱物は依然禁止**（更新の予測不能性とサイズ監査のため）。kotlinx.serialization はプレゼンプロトコルの byte 順制御が必要なため当面見送り（導入要否は実装時に再評価） |
 
 ## 構成
 
@@ -54,7 +56,7 @@ Sources/         ← macOS シェル（AppKit。Xcode プロジェクトの同�
 | `MacPasteboard` | シェル | NSPasteboard + changeCount ポーリング（D-5） |
 | `HistoryPanel` | シェル | 履歴一覧オーバーレイ（数字選択 / クリックで貼付板へ）。ベースレス nonactivating + `NSVisualEffectView(hudWindow)` の半透明ガラス。行は centerY 固定でマージン対称（2026-12-17 見た目改善） |
 | `PasteEngine` | シェル | 選択履歴をペーストボードへ戻し CGEvent で ⌘V |
-| `TilingCenter` | シェル | （M5）AX position/size でタイル（左右半分・4 隅・最大化↔復元・ディスプレイ間・ドラッグ中浮元復帰）。矩形表/照合は Core `Tiling`。AX 座標は左上原点（kb-window-tiling） |
+| `TilingCenter` | シェル | （M5）AX position/size でタイル（左右半分・4 隅・最大化↔復元・ディスプレイ間・ドラッグ中元サイズ復帰）。矩形表/照合は Core `Tiling`。AX 座標は左上原点（kb-window-tiling） |
 | `LaunchAgent` | シェル | `~/Library/LaunchAgents/app.konpeto.konpetools.plist` の install/uninstall |
 
 ## iPadOS の現実（D-7/D-8 の前提。2026-12-17 調査）

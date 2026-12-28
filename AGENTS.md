@@ -2,25 +2,37 @@
 
 | 置き | 役割 |
 |---|---|
-| `Core/` | Swift Package `KonpeToolsCore`。**OS 非依存の共有コア**。AppKit / UIKit / Cocoa を import しない |
-| `Sources/` | macOS シェル（AppKit）。Xcode プロジェクトのファイル同期グループ（ここに置けば自動でビルド対象） |
-| `Resources/Info.plist` | アプリ Info.plist（`LSUIElement`。`$(MARKETING_VERSION)` 等を置換） |
-| `KonpeTools.xcodeproj` | アプリターゲット。pbxproj は手書き管理（objectVersion 77・同期グループ） |
+| `Kmp/core` | **OS 非依存の共有コア**（Kotlin/Native・commonMain）。platform.* を import しない |
+| `Kmp/bind` | **OS 相互運用層**。Carbon ホットキー / AX / IOKit / socket の cinterop・facade |
+| `Kmp/ui` | AppKit 部品（K/N interop 経由）。履歴窓・設定窓・メニュー部品 |
+| `Kmp/shell` | 常駐本体（メニュー・結線・プレゼン `--lt-serve`・gui-selftest） |
+| `Resources/Info.plist` | 本番 Info.plist キー構成（`kn-release.sh` が組立。`LSUIElement`） |
+| `Resources/PresentationWeb` | プレゼンフロント成果物。**K/N バンドルに同梱**（check-web-artifact で検証） |
+| `KonpeTools.xcodeproj` | **版数アンカー専用**。Release drafter が `MARKETING_VERSION` を bump する。以後 xcodebuild しない |
 | `doc/DESIGN.md` | 設計と選定記録 `D-*`。**判断はここに書く** |
 | `doc/PROGRESS.md` | 進捗のハブ。タスク表と関連ドキュメントのみ（知見の詳細は書かない） |
 | `doc/plan-*.md` | 実装前の計画（目的 / 手順 / 完了条件 / リスク）。着手前に作る |
 | `doc/kb-*.md` / `doc/feasibility-*.md` | 知見・調査。PROGRESS の「関連ドキュメント」に必ず登録する |
 
+> **Swift 製品コードは退役した**（2026-12-27・`doc/plan-kmp-swift-retire.md`）。
+> 旧 `Sources/`・`Core/`・`scripts/build.sh` は git 履歴（タグ `v0.7.0` まで）に存在。
+> 再建が必要なとき（ロールバック等）は `doc/runbook-kn-rollback.md` の git タグ経路。
+> 旧知見 `doc/kb-xcodeproj.md` 等は「歴史」読みで残す
+
 # ビルド / テスト
 
-- 運用ビルド（**正式署名**）: **GUI セッション（Terminal.app）で `./scripts/build.sh`**。
-  開発シェルは login 鍵束を使えないので正式署名ができない（知見: `doc/kb-signing-tcc.md`）。
-  成果物は `build/Build/Products/Debug/KonpeTools.app`
-- コンパイル検証のみ（開発シェルで可。ad-hoc オーバーライド。
-  **必ず `-derivedDataPath build-check`** で `build/` の正式署名ビルドを上書きしない）:
-  `xcodebuild -project KonpeTools.xcodeproj -scheme KonpeTools -configuration Debug -derivedDataPath build-check CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" build`
-  （**scheme 経由必須**。`-target` だと `KonpeToolsCore` が解決できない。知見: `doc/kb-xcodeproj.md`）
-- コアテスト: `swift test --package-path Core`（**唯一のユニットテストの口**。シェル側に XCTest は作らない）
+- **本番ビルド（正式署名・K/N 産）**: **GUI セッション
+  （Terminal.app）で `bash scripts/kn-release.sh`**。成果物 `dist/KonpeTools.app`
+  （本番 ID・TeamIdentifier アサート済み）+ `dist/KonpeTools-X.Y.Z-Release.zip`
+  （版数の単一ソースは pbxproj `MARKETING_VERSION`。同名 zip が既存なら `-kn` 退避名）。
+   開発シェルでは署名 identity が無いため即停止する（罠は `doc/kb-signing-tcc.md` §5 §6）
+- 開発ビルド（開発シェルで可）: `cd Kmp && ./gradlew :shell:linkKonpeShellDebugExecutableMacosArm64 --no-daemon`
+  → `bash scripts/kn-bundle-shell.sh`（demo ID バンドル・**Debug kexe を積む**教訓）
+- **ユニットテスト口は K/N のみ**: `cd Kmp && ./gradlew :core:macosArm64Test :ui:macosArm64Test --no-daemon`
+  （ui は部品検査 `UiComponentsSelfTest`・K23-4 T2 で ui/demo SelfTest から移管）。
+  gui-selftest は `open <バンドル> --args --gui-selftest`（ログ `~/Library/Logs/KonpeShell/`）。
+  bind 検査台は `Kmp/bind/scripts/demo-*.sh`（`macosArm64Demo` 隔離ソースセット・K23-4 T3）。
+  系呼び境界監査: `bash scripts/audit-shell-syscalls.sh`（製品コードの非 UI 系呼び直呼び=宣言済み例外のみ。K23-4 T4）
 - プレゼン検査台（`scripts/lt-check/`・bun/python3 前提。実行口と依存 runtime）:
   - `bash scripts/lt-check/check-api.sh` — API 黒箱。`--lt-serve` を**新しい LOG ファイル**へ
     出してから `BASE=... LOG=... bash ...`（ヘッダに例。curl 完結 + python3。`timeout` 不要）
@@ -30,8 +42,7 @@
     **Terminal.app の GUI セッション**で実行（Chrome の CDP 起動が開発シェルから不可）
   - `bash scripts/check-web-artifact.sh` — コミット済みフロント成果物（`Resources/PresentationWeb`）の
     再ビルド差分検証。bun 必須
-- 起動: `open build/Build/Products/Debug/KonpeTools.app`（LSUIElement。終了はメニューバーメニューから）
-- 共有 scheme `xcshareddata/xcschemes/KonpeTools.xcscheme` を置く（Core のローカルパッケージ依存が scheme ビルド記述を要するため。M0 で必要化した）
+- 起動: `open dist/KonpeTools.app`（本番）または demo バンドル（LSUIElement。終了はメニューバーメニューから）
 
 # リリース（PR ラベル採番・D-14）
 
@@ -44,36 +55,59 @@ main 直 push も「外部変更」として採番に数えられる（kb-releas
 1. （作成時）PR に採番根拠のラベル。無いと `PR Labels` check が赤くなる
 2. merge → `Release` workflow が pbxproj bump + ドラフト更新（ビルドはしない）
 3. **人が** Releases 画面で Publish（ここでタグ `vX.Y.Z` 確定）
-4. GUI ターミナルで `./scripts/build.sh Release`（zip 名は pbxproj の版数＝タグと一致）
+4. GUI ターミナルで `bash scripts/kn-release.sh`（zip 名は pbxproj の版数＝タグと一致・**K/N 産**）
 5. `gh release upload vX.Y.Z dist/KonpeTools-X.Y.Z-Release.zip --clobber`
+
+**Updater 裁定①確定（P3-S5・2026-12-27）**: K/N の updater は**チェックまで**（適用経路を
+作らない設計決定 `21ed1fd`。Swift 退役で「Swift Updater 続投」の実体も無くなり、
+**適用は人運用に収束**）。したがって **Releases に添付する zip は必ず K/N 産にすること**。
+Swift 産 zip が最新として残ると、過去の実体が拾ってしまう余地が残る（手順の遵守が安全側）
 
 ビルドが GitHub Actions でできないのは正式署名が login 鍵束を要するため（kb-signing-tcc）。
 `CURRENT_PROJECT_VERSION` は bump しない（App Store 配布なし）。
 
 # 設計規則
 
-- **依存方向は macOS シェル → `KonpeToolsCore` の一方向だけ**。Core 側からシェルを
-  import しない（D-7。将来の iPad シェルが同じ Core を引くための境界。崩したら境界が死ぬ）
-- **外部依存は原則入れない**。macOS / システムのネイティブ API を先に当たる
-  （D-1 / D-4 / D-5 / D-6 の却下理由は `doc/DESIGN.md` にある）
-- 新しい機能は `Utility` protocol を実装したモジュールとして登録する
-  （メニュー・ホットキー・設定の出稿単位）。既存モジュール同士は direct import せず
-  Core 側の型 / protocol 経由でやり取りする（D-9 のクラッシュ波及緩和）
+- **依存方向は shell → ui/bind → core の一方向だけ**（旧 D-7 の境界を Kmp モジュールで
+  継承）。core は platform.* を import しない（将来の iPad シェルが同じ core を引くための
+  境界。崩したら境界が死ぬ）
+- **外部依存は JetBrains 公式ライブラリのみ可**（D-22・2026-12-27 に「原則入れない」から
+  緩和。例: `kotlinx.coroutines`）。システム API は `platform.*` klib / 既存の facade を先に
+  当たる。導入は 1 ライブラリごとに評価し footprint/CPU ゲート再実測を必須とする
+  （第三方・ネイティブバイナリ同梱物は依然禁止。D-1 / D-4 / D-5 / D-6 の却下理由は
+  `doc/DESIGN.md` にある。自作 cinterop は Carbon 1 個までと実測済み）
+- 新しい機能はモジュール単位で出す（メニュー・ホットキー・設定の出稿単位）。
+  既存モジュール同士は direct import せず core の型 / protocol 経由でやり取りする
+  （D-9 のクラッシュ波及緩和）
+- **系呼びの境界（K23-4 T4 基準）**: UI (AppKit/Cocoa) は shell/ui から直呼びしてよい。
+  **非 UI のシステム呼び（socket/net・プロセス・launchctl・IOKit 等）は bind/core の
+  facade / 既存プリミティブ経由**に寄せる（例: `getifaddrs` → bind `NetworkInfo`、
+  popen launchctl → core `Process`）。散在すると検査・権限・移植境界が見えなくなるため
 - ホットキーは **`HotKeyCenter` 1 個で全モジュール分を一元管理**する。各モジュールが
   勝手に Carbon レジスタしない（衝突検出のため）
-- 保存場所・件数上限・ポーリング間隔等は**散在リテラルにせず Core の既定値に集める**
+- **funnel 禁止不変（司会・エージェント全員の絶対遵守）**: この機械の `tailscale serve` は
+  本番稼働中。**実 `tailscale serve/funnel` の実行・有効化・変更をいかなるスクリプト/検証/
+  作業でも行ってはならない**（funnel 検証は必ず偽バイナリ + `command -v` アサートで行う・
+  kb-kotlin-native §9）。**全ラウンドの終わりに `tailscale serve status` の読み取りのみで
+  drift 検査**（`(funnel)` ハンドラが出たら DRIFT=即時停止・報告、**自己修復しない**。
+  https://*.ts.net URL だけでは DRIFT と判定しない — serve でも出る為誤検出の実測あり）
+- 保存場所・件数上限・ポーリング間隔等は**散在リテラルにせず core の既定値に集める**
 
 # 署名と権限（落とし穴）
 
 - TCC（アクセシビリティ等）は **bundle ID + 署名 ID** に紐付く。許可後にどちらかを変えると
   権限が消えて再許可になる。**`app.konpeto.konpetools` と署名 ID は一度正式許可したら変えない**（D-2 / D-9）
 - **2026-12-19 に正式署名（team `5VYPKFVQYU`）へ切替済み・アクセシビリティ許可取得済み**。
-  pbxproj は Automatic + Apple Development。**ad-hoc (`"-"`) へ戻したビルドで上書きしない**
-  （権限が切れる）。制約と経緯は `doc/kb-signing-tcc.md`
+  K/N 産は `kn-release.sh` が `Apple Development` 鍵で署名し `TeamIdentifier` をアサートする。
+  **ad-hoc (`"-"`) へ戻したビルドで上書きしない**（権限が切れる）。制約と経緯は `doc/kb-signing-tcc.md`
 - 開発シェル（launchd System domain）は login 鍵束を使えないため、**署名を伴うビルドは
-  GUI セッションで `./scripts/build.sh`**。開発シェル側の `xcodebuild` は署名なし通るだけ
+  GUI セッションで**（`scripts/kn-release.sh`）。開発シェルでは identity 検出に失敗して
+  即停止する設計（本番 ID の無署名残骸を残さない）
 - 常駐化は LaunchAgent: `~/Library/LaunchAgents/app.konpeto.konpetools.plist`
-  （`~/github/local-agent` / `~/github/installer/vnc-lookback` と同形式の plist 運用）
+  （`~/github/local-agent` / `~/github/installer/vnc-lookback` と同形式の plist 運用）。
+  **P3-S4（2026-12-27）以降ここの ProgramArguments は dist/ の K/N 産**。Swift 版からの
+  切替で旧 plist は同ディレクトリの `.plist.prev` に退避済み（ロールバックの足場）。
+  **本番 ID・署名 team を変えたら TCC 権限が消える**ため K/N 産も同じ ID/team で出す（D-2）
 
 # コメント規則
 

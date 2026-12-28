@@ -50,3 +50,24 @@
 - 権限は機械単位（TCC）: 配布先では必ず改めてアクセシビリティを許可する。
   bundle ID + 署名 ID が同じなので「許可の型」はどの機械でも同じ手順
 - 一般配布したくなったら Developer ID 証明書 + notarytool を別計画に起こす
+
+## 5. `security find-identity` のラベルに team ID は出ない（kn-release 実測 2026-12-27）
+
+- `security find-identity -p codesigning -v` のラベルは
+  `Apple Development: <AppleIDメール> (<個人ID>)` で、**括号の中は Apple ID 側の ID**
+  （この機械では `JF5HDA654L`）。**team `5VYPKFVQYU` はラベルに入らない**（team は証明書の
+  OU 欄で、Xcode の Automatic 署名はそこで照合している）。
+  → スクリプトでラベルに team ID を要求する grep を書くと**GUI セッションでも 0 件**になる
+  （初回実測で踏んだ）。照会は `"Apple Development:"` のしぼり込みに留め、
+  team の正しさは**署名後 `codesign -dv` の `TeamIdentifier=` アサート**で保証する
+- 「証明書ラベルは見えるのに identity に出ない」= 秘密鍵側が見えない/失効のサイン。
+  `security find-certificate -a -c 'Apple Development' ~/Library/Keychains/login.keychain-db`
+  は鍵束が見えなくてもラベルだけ読めるので切り分けに使える（§1 の find-certificate と同じ口）
+- 複数鍵・別種鍵のときは `KN_SIGN_IDENTITY="Apple Development: …"` で明示上書きできる
+
+## 6. bash 3.2 + ja_JP.UTF-8 で `$VAR` 直後の全角文字が変数名に吸収される（2026-12-27）
+
+- `echo "$VER（ pbxproj…"` のように **`$VAR` の直後に全角文字**が来ると、
+  GUI ターミナル（bash 3.2 / ja_JP.UTF-8）では全角の先頭バイトまで変数名に吸われて
+  `VER…: unbound variable` で落ちる。開発シェルでは再現せず、GUI 側だけ落ちるlocale依存の罠
+- 対策: **全角・記号の直後に置く変数は必ず `${VAR}` と波括弧**で書く（スクリプト全体の作法に）

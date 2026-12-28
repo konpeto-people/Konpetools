@@ -18,7 +18,7 @@ LOG=${LOG:-/tmp/rt.log}
 
 # ---- 事前チェック（レビュー#10）----
 # LOG の**前回残骸**は古いトークンを含み、以後の検査が全部 404 で全崩れする
-# （失败原因が「サーバ調べる」に見えて調査コストが高い）。BASE 生存と
+# （失敗原因が「サーバ調べる」に見えて調査コストが高い）。BASE 生存と
 # LOG 最新トークンの突合を先にやる。LOG は新しいファイルを使うのが安全
 # （例: LOG=/tmp/rt-$$.log）
 [ -f "$LOG" ] || { echo "起動ログが無い: $LOG（--lt-serve を起動して stdout をここへ）"; exit 1; }
@@ -311,7 +311,7 @@ DSIG() { curl -s -H "x-rt-token: $DT" -H 'content-type: application/json' -X POS
 S1=$(host /api/h/share/start "$B_SCREEN")
 check "start で connecting になる" "connecting" "$(printf '%s' "$S1" | FIELD share.state)"
 check "start が種類を覚える" "screen" "$(printf '%s' "$S1" | FIELD share.kind)"
-check "ラベルも状态に載る（何を映しているか見せる）" "Keynote — Window" "$(printf '%s' "$S1" | FIELD share.label)"
+check "ラベルも状態に載る（何を映しているか見せる）" "Keynote — Window" "$(printf '%s' "$S1" | FIELD share.label)"
 check "★二重 start は 409（誤タップで今の共有を壊さない）" "409" "$(code -X POST -H "x-rt-token: $HT" -H 'content-type: application/json' --data-binary "$B_CAMERA" "$BASE/api/h/share/start")"
 check "409 でも共有は続いている" "screen" "$(get /api/d/state | FIELD share.kind)"
 check "resume=true は通す（司会リロード後の繋ぎ直し）" "200" "$(code -X POST -H "x-rt-token: $HT" -H 'content-type: application/json' --data-binary "$B_RESUME" "$BASE/api/h/share/start")"
