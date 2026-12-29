@@ -146,6 +146,7 @@ Resources/PresentationWeb/
 ### P3 切替裁定と実機確認
 
 - ユーザー裁定で切替（✅=実機確認必須）。実機リスト: F-KJS §5-5-B の 10 項目（SSE 再接続/弾幕大量/WebRTC 2 画面/Mic 字幕 Chrome+Safari/clipboard/ダーク初帧/**モバイル Safari・iOS 26 未満フォールバック**/モーダル Esc/localStorage/4 画面横断 10 分）
+- [x] **2026-12-29 ユーザー実機確認 OK（全項目）— P3 通過**。次は P4 本番切替
 
 ### P4 本番切替（1 日）
 

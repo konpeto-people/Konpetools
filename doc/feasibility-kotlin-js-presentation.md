@@ -132,6 +132,7 @@ S1 依存解決（react npm 解決版=19.3.1・Kotlin 2.4.21 で解決不能な�
 - **並列期（Phase 0〜2）は React 側 fix-only 凍結**。機能変更は Kotlin 側へ（逆方向は書かない）。緊急バグのみ両側同一 PR 両書き + 差分ゲート再走必須
 - ロールバック: 切替コミット revert / タグから `Resources/PresentationWeb` 復元。前後端契約が同一なので**新旧クライアント混在可**。リリース分離規則: フロント切替と同じリリースにサーバ API 変更を混ぜない
 - 実機確認（✅ 判定材料）: SSE 再接続+since リプレイ / 弾幕大量同時 / WebRTC 共有（Chrome+Safari・iceServers なし）/ Mic 字幕（Chrome・Safari・isSecureContext）/ clipboard フォールバック / ダークモード初帧 / モバイル Safari `/p` `/m` / モーダル Esc / localStorage 保持 / 4 画面 10 分回し
+  → **2026-12-29 ユーザー実機確認 OK（10 項目すべて）＝ M26 P3 通過**（wasm 版での実機確認）
 - bun 残置の棚卸し: 移行後も bun が要る場所は `check-start.ts`（Bun.spawn・偽 tailscale 注入）と CDP harness のみ。将来撤去は future-task 候補（本件では扱わない）
 - リスク台帳要旨: R1 ラッパー churn（exact 固定+並列期バージョン上げ禁止）/ R3 サイズ増（S3 予算化）/ R6 固定 sleep の偽陽性（Phase 0 で先に潰す＝移行前提条件）/ R7 node 自動ダウンロード（dev toolchain と成果物の分離を DESIGN.md 裁定）/ R11 funnel 不変（新検査でも実 tailscale 起動禁止・drift 読取検査継続）
 
