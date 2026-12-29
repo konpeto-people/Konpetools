@@ -9,6 +9,7 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 - `doc/DESIGN.md` — 設計・選定記録（D-1〜D-18）・iPadOS の現実
 - `doc/feasibility-window-tiling.md` — ウィンドウタイルの実現可能性調査（macOS / iPadOS）
 - `doc/feasibility-kotlin-native.md` — Kotlin/Native（macosArm64 単一ターゲット）再構築試算：48/48 ファイル Kotlin 化可・工数 3〜5 人月・Footprint +1.5〜2 倍
+- `doc/feasibility-kotlin-js-presentation.md` — プレゼンフロント bun+React→Kotlin/JS 置換調査（F-KJS・2026-12-29）：kotlin-wrappers React **19.3.1 準拠・stdlib 2.4.21 一致**で置換可（A 案 2〜4 人週）・自社 `~/github/wasm-dom` 土台ルート D′ は成立するが **WasmGC 下限（iOS 26+）が決定的論点**（4〜8 人週・橋 +700〜1,000 行）・並列クローン+DOM 差分ゲートの回帰防止移行方針とユーザー裁定 6 件
 - `doc/plan-kotlin-native-migration.md` — Kotlin/Native 再構築のサブエージェント 3 体並列 plan（P0 足場→P1 3 体並列→P2 結合→P3 切替）
 - `doc/plan-kmp-p3-cutover.md` — **P3 cutover 計画（M22・承認済）**: KonpeShell を本番 bundle ID + 正式署名 + 本番 LaunchAgent で常駐させ Swift 版のバトンを渡す（S1 キー突き合わせ**完了**→S2 署名スクリプト→S3 TCC 継承実測→S4 label 切替→S5 Swift 退役/Updater 裁定→S6 ロールバック+観測）
 - `doc/plan-kmp-swift-retire.md` — **Swift ソース退役計画（M22・承認済）**: Sources//Core//build.sh を削除しコードベースを単一真実（Kotlin のみ・元の 2.37 倍）へ着地。pbxproj は版数アンカーとして温存、rollback は git タグ再建方式へ
