@@ -7,7 +7,7 @@
  */
 package app.konpeto.konpetools.web
 
-import app.konpeto.konpetomoide.webapp.dom.elementById
+import app.konpetolin.dom.elementById
 import kotlinx.browser.document
 import kotlinx.browser.window
 

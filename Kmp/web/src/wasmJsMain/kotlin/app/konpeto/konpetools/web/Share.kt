@@ -13,22 +13,22 @@
  */
 package app.konpeto.konpetools.web
 
-import app.konpeto.konpetomoide.webapp.async.launch
-import app.konpeto.konpetomoide.webapp.js.MediaStreamHandle
-import app.konpeto.konpetomoide.webapp.js.RtcHandle
-import app.konpeto.konpetomoide.webapp.js.addIceCandidate
-import app.konpeto.konpetomoide.webapp.js.addLocalStream
-import app.konpeto.konpetomoide.webapp.js.addRecvOnlyVideo
-import app.konpeto.konpetomoide.webapp.js.capMaxBitrate
-import app.konpeto.konpetomoide.webapp.js.createAnswer
-import app.konpeto.konpetomoide.webapp.js.createOffer
-import app.konpeto.konpetomoide.webapp.js.createPeer
-import app.konpeto.konpetomoide.webapp.js.jsJsonParse
-import app.konpeto.konpetomoide.webapp.js.jsJsonStringify
-import app.konpeto.konpetomoide.webapp.js.onConnectionStateChange
-import app.konpeto.konpetomoide.webapp.js.onIceCandidate
-import app.konpeto.konpetomoide.webapp.js.onTrack
-import app.konpeto.konpetomoide.webapp.js.setRemote
+import app.konpetolin.async.launch
+import app.konpetolin.js.MediaStreamHandle
+import app.konpetolin.js.RtcHandle
+import app.konpetolin.js.addIceCandidate
+import app.konpetolin.js.addLocalStream
+import app.konpetolin.js.addRecvOnlyVideo
+import app.konpetolin.js.capMaxBitrate
+import app.konpetolin.js.createAnswer
+import app.konpetolin.js.createOffer
+import app.konpetolin.js.createPeer
+import app.konpetolin.js.jsJsonParse
+import app.konpetolin.js.jsJsonStringify
+import app.konpetolin.js.onConnectionStateChange
+import app.konpetolin.js.onIceCandidate
+import app.konpetolin.js.onTrack
+import app.konpetolin.js.setRemote
 import kotlin.js.JsAny
 
 /** remoteDescription 前にためる candidate の上限（React `share.ts` と同じ）。 */

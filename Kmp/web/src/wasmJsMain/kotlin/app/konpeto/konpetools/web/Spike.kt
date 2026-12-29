@@ -12,8 +12,8 @@
 package app.konpeto.konpetools.web
 
 import app.konpeto.konpetools.contract.Contract
-import app.konpeto.konpetomoide.webapp.async.launch
-import app.konpeto.konpetomoide.webapp.js.*
+import app.konpetolin.async.launch
+import app.konpetolin.js.*
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.w3c.dom.HTMLElement

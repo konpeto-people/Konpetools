@@ -11,8 +11,8 @@
 package app.konpeto.konpetools.web
 
 import app.konpeto.konpetools.contract.Themes
-import app.konpeto.konpetomoide.webapp.js.onThemeChange
-import app.konpeto.konpetomoide.webapp.js.prefersLight
+import app.konpetolin.js.onThemeChange
+import app.konpetolin.js.prefersLight
 import kotlinx.browser.document
 import kotlin.js.JsAny
 

@@ -16,13 +16,13 @@
 package app.konpeto.konpetools.web
 
 import app.konpeto.konpetools.contract.Evt
-import app.konpeto.konpetomoide.webapp.async.launch
-import app.konpeto.konpetomoide.webapp.js.SseHandle
-import app.konpeto.konpetomoide.webapp.js.nowMillis
-import app.konpeto.konpetomoide.webapp.js.onNamed
-import app.konpeto.konpetomoide.webapp.js.onOpen
-import app.konpeto.konpetomoide.webapp.js.onError
-import app.konpeto.konpetomoide.webapp.js.openEventSource
+import app.konpetolin.async.launch
+import app.konpetolin.js.SseHandle
+import app.konpetolin.js.nowMillis
+import app.konpetolin.js.onNamed
+import app.konpetolin.js.onOpen
+import app.konpetolin.js.onError
+import app.konpetolin.js.openEventSource
 
 /** heartbeat 欠測で打ち切る閾値（ms）。サーバの `hb` 周期（20s）の 2 倍強。 */
 private const val HEARTBEAT_TIMEOUT_MS = 45_000

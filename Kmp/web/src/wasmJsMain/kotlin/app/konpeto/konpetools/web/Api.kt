@@ -9,8 +9,8 @@
  */
 package app.konpeto.konpetools.web
 
-import app.konpeto.konpetomoide.webapp.async.launch
-import app.konpeto.konpetomoide.webapp.js.fetchRequest
+import app.konpetolin.async.launch
+import app.konpetolin.js.fetchRequest
 import kotlin.js.JsAny
 
 /** 開発用（vite 経由で Cookie を通せないとき）のトークン受け渡しヘッダ。 */

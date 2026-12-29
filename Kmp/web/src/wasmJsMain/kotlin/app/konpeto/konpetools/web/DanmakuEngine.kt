@@ -10,10 +10,10 @@ package app.konpeto.konpetools.web
 
 import app.konpeto.konpetools.contract.Danmaku
 import app.konpeto.konpetools.contract.Item
-import app.konpeto.konpetomoide.webapp.dom.clearChildren
-import app.konpeto.konpetomoide.webapp.js.afterMillis
-import app.konpeto.konpetomoide.webapp.js.cancelAfter
-import app.konpeto.konpetomoide.webapp.js.nowMillis
+import app.konpetolin.dom.clearChildren
+import app.konpetolin.js.afterMillis
+import app.konpetolin.js.cancelAfter
+import app.konpetolin.js.nowMillis
 import kotlinx.browser.document
 import org.w3c.dom.HTMLElement
 import kotlin.js.JsAny

@@ -13,12 +13,12 @@ import app.konpeto.konpetools.contract.Evt
 import app.konpeto.konpetools.contract.Item
 import app.konpeto.konpetools.contract.Themes
 import app.konpeto.konpetools.contract.Tokens
-import app.konpeto.konpetomoide.webapp.async.launch
-import app.konpeto.konpetomoide.webapp.js.consoleLog
-import app.konpeto.konpetomoide.webapp.js.jsJsonParse
-import app.konpeto.konpetomoide.webapp.js.jsJsonStringify
-import app.konpeto.konpetomoide.webapp.js.nowMillis
-import app.konpeto.konpetomoide.webapp.js.prefersLight
+import app.konpetolin.async.launch
+import app.konpetolin.js.consoleLog
+import app.konpetolin.js.jsJsonParse
+import app.konpetolin.js.jsJsonStringify
+import app.konpetolin.js.nowMillis
+import app.konpetolin.js.prefersLight
 import kotlinx.browser.document
 import kotlin.js.JsAny
 

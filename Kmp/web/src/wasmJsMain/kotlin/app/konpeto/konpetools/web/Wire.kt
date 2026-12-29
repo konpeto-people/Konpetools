@@ -19,8 +19,8 @@ import app.konpeto.konpetools.contract.OnairView
 import app.konpeto.konpetools.contract.Share
 import app.konpeto.konpetools.contract.Topic
 import app.konpeto.konpetools.contract.offShare
-import app.konpeto.konpetomoide.webapp.js.jsJsonParse
-import app.konpeto.konpetomoide.webapp.js.jsJsonStringify
+import app.konpetolin.js.jsJsonParse
+import app.konpetolin.js.jsJsonStringify
 import kotlin.js.JsAny
 import kotlin.js.JsArray
 import kotlin.js.JsName

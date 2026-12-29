@@ -12,18 +12,18 @@
  */
 package app.konpeto.konpetools.web
 
-import app.konpeto.konpetomoide.webapp.async.launch
-import app.konpeto.konpetomoide.webapp.dom.appendButton
-import app.konpeto.konpetomoide.webapp.dom.appendDiv
-import app.konpeto.konpetomoide.webapp.dom.appendHeader
-import app.konpeto.konpetomoide.webapp.dom.appendImg
-import app.konpeto.konpetomoide.webapp.dom.appendParagraph
-import app.konpeto.konpetomoide.webapp.dom.appendSpan
-import app.konpeto.konpetomoide.webapp.dom.appendSubheading
-import app.konpeto.konpetomoide.webapp.dom.appendTextArea
-import app.konpeto.konpetomoide.webapp.dom.clearChildren
-import app.konpeto.konpetomoide.webapp.js.afterMillis
-import app.konpeto.konpetomoide.webapp.js.isSecureContext
+import app.konpetolin.async.launch
+import app.konpetolin.dom.appendButton
+import app.konpetolin.dom.appendDiv
+import app.konpetolin.dom.appendHeader
+import app.konpetolin.dom.appendImg
+import app.konpetolin.dom.appendParagraph
+import app.konpetolin.dom.appendSpan
+import app.konpetolin.dom.appendSubheading
+import app.konpetolin.dom.appendTextArea
+import app.konpetolin.dom.clearChildren
+import app.konpetolin.js.afterMillis
+import app.konpetolin.js.isSecureContext
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.w3c.dom.HTMLElement

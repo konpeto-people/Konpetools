@@ -7,8 +7,8 @@
  */
 package app.konpeto.konpetools.web
 
-import app.konpeto.konpetomoide.webapp.js.JsPromise
-import app.konpeto.konpetomoide.webapp.js.awaitOrThrow
+import app.konpetolin.js.JsPromise
+import app.konpetolin.js.awaitOrThrow
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.w3c.dom.events.Event
