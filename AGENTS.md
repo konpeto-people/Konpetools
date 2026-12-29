@@ -42,7 +42,8 @@
   - `bun scripts/lt-check/check-browser.ts <司会URL>` — 司会モーダルのブラウザ検査。
     **Terminal.app の GUI セッション**で実行（Chrome の CDP 起動が開発シェルから不可）
   - `bash scripts/check-web-artifact.sh` — コミット済みフロント成果物（`Resources/PresentationWeb`）の
-    再ビルド差分検証。bun 必須
+    再ビルド差分検証（中身は konpetolin 規約プラグイン `:web:checkEmbeddedDist` へ委譲・bun 不要。
+    更新は `:web:syncEmbeddedDist`、契約は konpetolin `doc/kb-embed-mode.md`）
 - 起動: `open dist/KonpeTools.app`（本番）または demo バンドル（LSUIElement。終了はメニューバーメニューから）
 
 # リリース（PR ラベル採番・D-14）

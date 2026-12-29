@@ -1,6 +1,8 @@
 // KonpeTools Kotlin/Native 再構築（P0 足場・司会専用ファイル）。
 // 単一ターゲット `macosArm64`・外部依存ゼロ（doc/feasibility-kotlin-native.md / doc/plan-kotlin-native-migration.md）。
 pluginManagement {
+    // konpetolin convention plugin `app.konpetolin.embed`（内蔵成果物・P8・konpetolin plan-p8）
+    includeBuild("../../konpetolin/embed-gradle")
     repositories {
         mavenCentral()
         gradlePluginPortal()
@@ -8,10 +10,10 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    // 解決先は mavenCentral のみ。依存ロック（gradle.lockfile）・監査は P2 で導入する。
+    // 解決先は mavenLocal（自社土台）+ mavenCentral（D-30）。
     repositories {
-        // 自社土台 wasm-dom の Maven Local 配給（D-26・mavenLocal は「機械内で wasm-dom を
-        // ビルドした人だけ通る」供給チェーン。SOURCE.txt に版本来歴を残す）
+        // 自社土台 konpetolin の Maven Local 配給（D-30・D-26 改訂。mavenLocal は
+        // 「機械内で ../konpetolin をビルドした人だけ通る」供給チェーン。SOURCE.txt に版本来歴を残す）
         mavenLocal()
         mavenCentral()
     }

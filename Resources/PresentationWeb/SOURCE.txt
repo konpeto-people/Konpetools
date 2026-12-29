@@ -1,15 +1,4 @@
-Kotlin/Wasm フロントのビルド成果物（M26・D-24・触手工事不要）
-
-source       : 当リポジトリ Kmp/web（:web モジュール・Kotlin/Wasm + wasm-dom 0.3.0 橋）
-prerequisite : 基盤橋 wasm-dom 0.3.0（exact・mavenLocal・D-26）。
-               ~/github/wasm-dom（kotlin 2.4.21）で ./gradlew publishToMavenLocal 済みであること
-build        : cd Kmp && ./gradlew --no-daemon :web:wasmJsBrowserDistribution
-sync         : build/dist/wasmJs/productionExecutable/ をここへコピー
-               index.html → 直下、web.js / styles.css / *.wasm → assets/ の下
-               （.map は同梱しない。wasm ファイル名は内容ハッシュで決定的）
-
-当リポジトリでの再ビルド検証（レビュー#9 系譜・M26 P4 で Gradle 版へ・bun 不要になった）:
-  検証は `bash scripts/check-web-artifact.sh`（Gradle のみ。決定的ビルドは P1 で実測済み・
-  どの機械で再実行しても同じ成果物が出る前提。wasm-dom の所在が前提条件）。
-  最終確認: 2026-12-29、リポジトリコミット 2466bde のソースで差分ゼロ。
-  **成果物を更新したら上の build 行とこの行のコミットを必ず更新する**（ズレを人力でなく script が検る）
+generated-by: app.konpetolin.embed (konpetolin)
+generated-at: 2026-12-29 20:42:27 +0900
+built-from: Kmp/:web (Kotlin/Wasm・konpetolin-dom 0.2.4・kotlin 2.4.21)
+generate: ./gradlew :web:syncEmbeddedDist
