@@ -59,3 +59,12 @@ Swift era（`v0.7.0:Sources/Updater.swift`）では動いていた機能が、K/
 | TCC 権限消失 | 差し替えは**同一 bundle ID + 同一署名**の bundle 内容置換。TCC は ID 紐付なので維持（実機で貼付権限表示を確認してクローズ） |
 | LaunchAgent 常駐機の再起動競合 | 現状本番 plist 未インストール（`installed=false` 実測）で `open` が再起動主経路。KeepAlive 併用時は二重起動しない（同 bundle の open は既存实例を起動するのみ）。kb §14 に正直記録 |
 | busy ハンドオフの取り逃し（二重適用） | handoff は manualCheckAsync コールバック**同期中**に完了させる設計。selftest で二重発火防止を確認 |
+
+## 実施結果（2026-12-29・✅ クローズ）
+
+- 自動検証: demo-update GREEN（bind 22/0・update-module 36/0・detached golden 込）・core 246/ui 23・
+  gui-selftest 24・audit OK。detached 発火は macOS nohup の exec 前失敗（exit 127・実測）により
+  素の `&` 孤児化へ切替（知見 kb-kotlin-native §14）
+- **実機（ユーザー・2026-12-29 OK）**: 新コードを古版数に刻んでインストール（ダウングレード刻み・
+  手順は kb-kotlin-native §14）→ メニュー「アップデートを確認…」→「今アップデート」→
+  検証3段 → 切り離し swap → 新版が自動起動 + TCC 権限維持（⌥⌘V・履歴窓そのまま）→ 完了条件全項目確認
