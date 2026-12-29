@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KonpeTools プレゼン</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div id="root"></div>
+<script nomodule>
+  // type="module" も使えない旧ブラウザはここ（`doc/web-dom-contract.md` §5 のフォールバック契約）
+  document.getElementById("root").innerHTML =
+    '<p class="no-wasmgc">このブラウザでは開けません（Chrome 119+ / Safari iOS 26+ が必要です）</p>';
+</script>
+<script>
+  // **WasmGC ローダ（D-25 裁定・契約 §5）**: wasm 本体が起動できない環境（Chrome 119 未満 /
+  // Safari・iOS 26 未満）に静的フォールバックを出す。wasm 側コードは使えないのでローダは JS:
+  //  ① web.js の評価・wasm instantiate の失敗は window の error / unhandledrejection で拾う
+  //  ② どちらでも起動旗（main() が立てる `__konpeBooted`）が立たなければ 10 秒で出す
+  //     （wasm 91KB+js 15KB の実測ロードが 10 秒を超える会は考えにくい。表示後も
+  //     本体が動けば画面が上書きされる）
+  // ★実測: 動的 `import()` で読むと webpack の自動 publicPath が module コンテキストで
+  //   「Automatic publicPath is not supported」を出して壊れる。**script タグで直接読む**こと
+  window.__konpeFail = function () {
+    var root = document.getElementById("root");
+    if (root && !root.childElementCount) {
+      root.innerHTML =
+        '<p class="no-wasmgc">このブラウザでは開けません（Chrome 119+ / Safari iOS 26+ が必要です）</p>';
+    }
+  };
+  window.addEventListener("error", function (e) {
+    if (e && e.filename && e.filename.indexOf("/assets/web.js") >= 0) window.__konpeFail();
+  });
+  window.addEventListener("unhandledrejection", function () {
+    if (!window.__konpeBooted) window.__konpeFail();
+  });
+  setTimeout(window.__konpeFail, 10000);
+</script>
+<script type="module" src="/assets/web.js"></script>
+</body>
+</html>

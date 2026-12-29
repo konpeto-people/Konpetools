@@ -363,3 +363,36 @@ banner に funnel URL。public 経路で healthz `ok konpetools (swift)`・参�
   `suspend fun` 側に寄せる（呼び出し側学）。`launch`（async）と `JsPromise.awaitOrThrow` で
   コルーチン結線は十分。`Reflect.construct` ベースの `createPeer`/`openEventSource` は
   headless Chrome 159 で実動
+
+## 16. M26 P2 クローン実測（2026-12-29・Kotlin/Wasm×wasm-dom・`check-wasm-spike.ts <core|pad|urls>`）
+
+P2-1〜P2-4（`:contract`+golden / danmaku 1:1 / api・sse・theme / Pad・Urls）の実測。検査は
+`bun scripts/lt-check/check-wasm-spike.ts <b|rtc|core|pad|urls>`（b 14・rtc 13・core 13・pad 13・urls 11・全 0）。
+
+- **静的配付レイアウト固定**: `BundleWebStaticProvider` は `index.html` と `/assets/**` しか配らない
+  （フラット配置の `/web.js`・`/styles.css` は 404 → WasmGC フォールバックが出て一見「ブラウザ非対応」に
+  見えるわな）。**wasm 成果物は `{index.html, assets/{web.js,*.wasm,styles.css}}`**
+- **web.js は `<script type="module" src>` で直接読む**: 動的 `import("/assets/web.js")` は
+  module コンテキストで webpack の自動 publicPath が落ちる（`Automatic publicPath is not supported`）。
+  ローダは ①`window error`(web.js 由来) ②`unhandledrejection`+boot 旗 ③10 秒 boot 旗見張り の 3 段。
+  boot 旗は `main()` が `window.__konpeBooted = true`（external plate 代入で OK）
+- **plate 代入の化け（Kotlin スコープの落とし穴）**: `{ text = draft }` のように
+  **lambda 内の子プロパティ名が外側クロージャの変数名と同種**だと、代入が**外側変数へ落ち**
+  plate は `{}` のまま（ローカルスコープ > 暗黙レシーバーの実測。`jsJsonStringify` すると `body={}`）。
+  Plate 名衝突は右辺だけでなく**左辺も**効く。回避: 変数名を変えるか、`jsonEscape` 文字列組み立てに
+  寄せる（Pad の送信 body は後者で確定動作）
+- **form 内 `<button>` は既定 submit**: 種別トグル（コメント/質問）がそのまま送信ボタンになる。
+  React 版どおり `type="button"` 必須（検査の trusted クリックで黙って発火した）
+- **`urls.base` は LAN IP 既定**: `-presentationBaseURL ""` でも `/api/h/urls` の base は LAN IP
+  （会場配り前提）。検査は localhost 接頭辞でなく**応答値そのものと一致**を見る
+- **POST 認証はヘッダ（または cookie）が効く**: パストークンが化けても `x-rt-token` が有効なら 201。
+  404 契約検査は**パスとヘッダの両方**を化かして打つ（片方だけ通すと 201 が返る）
+- **wasm で読めないもの（wasm-dom 教訓の追撃）**: `String` は `JsAny` でないので JS 文字列は
+  「external 宣言の `String` プロパティ」か「`jsJsonStringify` して Kotlin で割る」の 2 路のみ
+  （scalar 用に mini パーサ `jsonStringScalar`/`jsonStringArrayRaw` を `:web Wire.kt` に置いた）。
+  `JsArray` は `.length` と `[i]` で回れる（`size` は無い）
+- **danmaku テスト移植の教訓**: Kotlin 識別子は数字・★ 始まり不可（`一脈…`/`星_…` に）。
+  仮想時刻ループは**同一 ArrayDeque をまたぐ**こと（写しを渡すと消費が保存されず二重に飛ぶ）。
+  `clapPulse` は rnd 消費順 beats→gap が TS と同一であることが再現性の鍵
+- **`:contract`⇔core golden**: `ContractGoldenTest`（core commonTest・**test 専用依存**）が EVT 同順・
+  語彙・上限・offShare を張る。片方だけ変えると core テストが赤くなる（製品コード不侵入）

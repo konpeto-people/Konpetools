@@ -103,6 +103,23 @@ Resources/PresentationWeb/
 
 完了条件: check-api 180 / check-start 52 / browser（拡張版・Kotlin バンドルに向けて）全緑 + danmaku kotlin.test 全緑 + `--lt-webroot` での並列稼働が 10 分回し無エラー
 
+**実施記録（2026-12-29・P2-1〜P2-4 完了・自動検査緑・実機未確認）**:
+
+- 1 [x] `:contract`（Evt/Domain/Limits/Danmaku 純ロジック）+ core テスト側の `ContractGoldenTest`
+  （EVT 同順・語彙・上限・offShare 一致）。`core test 専用依存` で付き合わせ、製品コードは不侵入
+- 2 [x] `Danmaku.kt` + `DanmakuTest.kt`（`danmaku.test.ts` 377 行の 1:1 ポート・20 ケース緑）。
+  定数は contract に集約（散在リテラルなし）
+- 3 [x] `Api.kt`/`Sse.kt`/`Theme.kt`/`Wire.kt` + 自己検査 `#mode=core`
+  （`check-wasm-spike.ts core` **13/0**: POST 201/422/404 文面・GET h/state・SSE snapshot/item・
+  theme light/dark 往復 paintTheme・watchSystemTheme・isTyping・keepalive 着弾）
+- 4 [x] `Pad.kt`（`check-wasm-spike.ts pad` **13/0**・契約 §2 の ★項目込み）→ `Urls.kt`
+  （`#mode=urls` 足場・`check-wasm-spike.ts urls` **11/0**・契約 §4.1 の ★項目込み。
+  `dialog.showModal` は橋追加不要で plate 経由で足りた。Host 結線は P2-6 で本網へ引き継ぐ）
+- 5 [ ] Mic / Display / Host — 残り（次ラウンド）
+- 6 [ ] DOM スナップショット照会 — 画面揃い後
+- 実測の落とし穴（loader publicPath / plate 代入化け / form 内 button / assets レイアウト）は
+  `doc/kb-presentation.md` §16。**wasm 成果物の静的配付は `index.html` + `assets/**` レイアウト固定**
+
 ### P3 切替裁定と実機確認
 
 - ユーザー裁定で切替（✅=実機確認必須）。実機リスト: F-KJS §5-5-B の 10 項目（SSE 再接続/弾幕大量/WebRTC 2 画面/Mic 字幕 Chrome+Safari/clipboard/ダーク初帧/**モバイル Safari・iOS 26 未満フォールバック**/モーダル Esc/localStorage/4 画面横断 10 分）

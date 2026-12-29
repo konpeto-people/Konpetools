@@ -11,6 +11,8 @@
  *   bun scripts/lt-check/check-wasm-spike.ts b     # B1(fetch)+B2(SSE)。headless 1 窓・自動完走
  *   bun scripts/lt-check/check-wasm-spike.ts rtc   # B3(WebRTC)。headless Chrome **2 プロセス**・
  *                                                  #   --auto-select-desktop-capture-source で画面取込
+ *   bun scripts/lt-check/check-wasm-spike.ts core  # P2-3 アプリ層自己検査（Api/Sse/Theme/Wire を
+ *                                                  #   本番コードそのままで叩く・1 窓）
  *
  * サーバはドライバが起動する（`KONPE_BIN` 差し替え可・AUTOSAVE=0・レート緩和）。
  * スパイクページ（`Kmp/web/.../Spike.kt`）は結果を `[spike] <TAG> <msg>` の console 行へ出す —
@@ -29,21 +31,20 @@ const WEBROOT = process.env.WEBROOT ?? "/tmp/rt-wasm-spike";
 const DIST = `${REPO}/Kmp/web/build/dist/wasmJs/productionExecutable`;
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-// --- staging（スパイク用 webroot）: dist が新しければ毎回コピー -----------------------------
+// --- staging（検証用 webroot）: dist を**フラットに**コピー（index.html/styles.css/web.js/*.wasm）
+// index.html は `Kmp/web/src/wasmJsMain/resources/index.html`（WasmGC ローダ込み）が本体。
+// dist 側の成果物が新しければ毎回張り替える。
 function makeStaging() {
   if (!existsSync(`${DIST}/web.js`)) {
     console.error(`wasm 配布が無い: ${DIST}\n（先に cd Kmp && ./gradlew :web:wasmJsBrowserDistribution）`);
     process.exit(2);
   }
-  rmSync(`${WEBROOT}/assets`, { recursive: true, force: true });
+  // サーバの静的配付は index.html + /assets/** のレイアウト（BundleWebStaticProvider）
+  rmSync(WEBROOT, { recursive: true, force: true });
   mkdirSync(`${WEBROOT}/assets`, { recursive: true });
   const { execSync } = require("node:child_process");
-  execSync(`cp ${DIST}/web.js ${WEBROOT}/assets/`);
-  execSync(`cp ${DIST}/*.wasm ${WEBROOT}/assets/`);
-  const html =
-    `<!doctype html>\n<html lang="ja">\n<head><meta charset="utf-8"><title>wasm spike (P1)</title></head>\n` +
-    `<body><div id="root"></div><script type="module" src="/assets/web.js"></script></body>\n</html>\n`;
-  require("node:fs").writeFileSync(`${WEBROOT}/index.html`, html);
+  execSync(`cp ${DIST}/index.html ${WEBROOT}/`);
+  execSync(`cp ${DIST}/web.js ${DIST}/*.wasm ${DIST}/styles.css ${WEBROOT}/assets/`);
 }
 
 // --- CDP クライアント（1 プロセス 1 接続・console を集める）-----------------------------------
@@ -76,7 +77,9 @@ class Cdp {
         for (const a of m.params?.args ?? []) if (a?.value) this.lines.push(String(a.value));
       }
       if (m.method === "Runtime.exceptionThrown") {
-        this.lines.push(`[page-exc] ${JSON.stringify(m.params?.exceptionDetails?.exception?.description ?? m.params?.exceptionDetails?.text).slice(0, 300)}`);
+        const line = `[page-exc] ${JSON.stringify(m.params?.exceptionDetails?.exception?.description ?? m.params?.exceptionDetails?.text).slice(0, 300)}`;
+        this.lines.push(line);
+        if (process.env.RT_VERBOSE) console.log("!! " + line);
       }
     };
     await this.send("Runtime.enable");
@@ -256,14 +259,178 @@ async function runRtc(server: { log: () => string }) {
 }
 
 // =============================================================================================
+// core — P2-3 アプリ層自己検査（Api/Sse/Theme/Wire を本番コードそのままで叩く・1 窓）
+// =============================================================================================
+async function runCore(server: { log: () => string }) {
+  const PT = tok(server.log(), "p");
+  const DT = tok(server.log(), "d");
+  const HT = tok(server.log(), "h");
+  launchChrome(9441, "/tmp/rt-spike-chrome-core", []);
+  await waitCdp(9441);
+  const cdp = new Cdp(9441);
+  await cdp.attach();
+  await cdp.navigate(`${BASE}/p/${PT}#mode=core&pt=${PT}&dt=${DT}&ht=${HT}`);
+  const done = await cdp.waitForLine(/\[selftest\] ST-DONE/, 1, 40000);
+  console.log("--- selftest console ---");
+  for (const l of cdp.lines.filter((l) => l.startsWith("[selftest]"))) console.log("  " + l);
+  console.log("------------------------");
+
+  check("Api: POST comments（皿→body→data.id まで通る）", true, /ok=true status=201 id=true/.test(cdp.line(/ST-api-post/)));
+  check("Api: 検証 422（ok=false・error 文面が載る）", true, /ok=false status=422 errorNonEmpty=true/.test(cdp.line(/ST-api-invalid/)));
+  check("Api: GET h/state（司会皿が読める）", true, /ok=true seqNum=true hostStateReadable=true/.test(cdp.line(/ST-api-state/)));
+  check("Api: 404 文面契約（このページはありません）", true, /status=404 msgContract=true/.test(cdp.line(/ST-api-404/)));
+  check("Sse: snapshot 受診・up 合図・theme 初期値", true, /up=true got=true seq=\d+ theme=(dark|light)/.test(cdp.line(/ST-sse-snapshot/)));
+  check("Sse: item 着弾・seq が snapshot 以降", true, /got=true afterSnap=true/.test(cdp.line(/ST-sse-item/)));
+  check("Theme: 司会 POST→SSE→paintTheme（light class 付く）", true, /event=true classLight=true/.test(cdp.line(/ST-theme-light/)));
+  check("Theme: dark 戻し（class 外れる）", true, /event=true classGone=true/.test(cdp.line(/ST-theme-dark/)));
+  check("Theme: watchSystemTheme（class 状態が OS 計測と一致）", true, /consistent=true/.test(cdp.line(/ST-watch/)));
+  check("isTyping: 入力欄=true / null・body=false（Esc ガードの部品）", true, /input=true null=false body=false/.test(cdp.line(/ST-typing/)));
+  check("postKeepalive: 閉じ際送信の形が SSE まで着弾", true, /delivered=true/.test(cdp.line(/ST-keepalive/)));
+  check("core: 自動完走（ST-DONE 行）", true, done);
+  const exc = cdp.lines.filter((l) => l.startsWith("[page-exc]"));
+  check("ページ例外ゼロ（wasm/promise の未捕捉無し）", "0", String(exc.length));
+  if (exc.length) console.log("  " + exc.join("\n  "));
+}
+
+// =============================================================================================
+// pad — P2-4 参加者画面（実 `/p/<t>` ルート・DOM 契約 §2 の wasm 版）
+// =============================================================================================
+async function runPad(server: { log: () => string }) {
+  const PT = tok(server.log(), "p");
+  launchChrome(9441, "/tmp/rt-spike-chrome-pad", []);
+  await waitCdp(9441);
+  const cdp = new Cdp(9441);
+  await cdp.attach();
+  await cdp.navigate(`${BASE}/p/${PT}`);
+  const q = (sel: string, prop = "textContent") =>
+    cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? String(e[${JSON.stringify(prop)}]) : null; })()`);
+  const waitQ = async (sel: string, prop = "textContent", re?: RegExp, timeoutMs = 8000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = (await q(sel, prop)) as string | null;
+      if (v != null && (!re || re.test(v))) return v;
+      if (Date.now() - t0 > timeoutMs) return v ?? "(無し)";
+      await Bun.sleep(150);
+    }
+  };
+
+  check("Pad: main.pad > form.pad-form（契約 §2 ルート）", true, (await waitQ("main.pad > form.pad-form", "className")) !== "(無し)");
+  console.log("  root.innerHTML=" + String(await cdp.eval(`document.getElementById("root")?.innerHTML?.slice(0, 200) ?? "(root無し)"`)));
+  check("Pad: label.sr-only[for=text]=コメント", "コメント", await waitQ('label.sr-only[for="text"]'));
+  const ph = await waitQ("#text.pad-input", "placeholder", /自由に/);
+  const ml = (await q("#text.pad-input", "maxLength")) as string;
+  check("Pad: textarea#text の placeholder=ひと言、自由に", "ひと言、自由に", ph);
+  check("Pad: maxLength=LIMITS.COMMENT(30)", "30", ml);
+  check("Pad: mode 2 ボタン（role=group）", "2", String(await cdp.eval(`document.querySelectorAll("div.mode[role=group] button").length`)));
+  // onair polling（2 秒）→ フッターに状態
+  const foot = await waitQ("p.pad-foot .pad-onair", "textContent", /議題|つなが/, 10000);
+  check("★Pad: フッター 1 行に onair 状態（polling 2 秒）", true, /いま議題は出ていません|つながっています/.test(String(foot)));
+
+  // 入力 → count 同期（wasm は直接 DOM なので native setter 回避不要・契約 §6-5）
+  const setVal = (sel: string, val: string) =>
+    cdp.eval(`(() => { const t = document.querySelector(${JSON.stringify(sel)}); if (!t) return "NOEL";
+      t.value = ${JSON.stringify(val)}; t.dispatchEvent(new Event("input", { bubbles: true })); return "OK"; })()`);
+  await setVal("#text", "wasm 移植テスト");
+  check("★Pad: count はコードポイント数（10/30）", "10/30", String(await waitQ("div.pad-row .count")));
+  await setVal("#text", "あ".repeat(30));
+  check("Pad: used>=max で .count.full", true, (await cdp.eval(`!!document.querySelector(".count.full")`)) === true);
+
+  // 質問トグル（placeholder・send ラベル・aria-pressed が同時切換）
+  await cdp.click('div.mode button:last-child').catch(() => {});
+  check("★Pad: 質問トグルで placeholder 切換", "司会者に読んでほしい質問", String(await q("#text", "placeholder")));
+  check("★Pad: 質問トグルで send ラベル=質問を送る", "質問を送る", String(await q("button.pad-send")));
+  await cdp.click('div.mode button:first-child').catch(() => {});
+
+  // 楽観送信 → 送信済み n 件
+  await setVal("#text", "wasm から送信");
+  await cdp.click("button.pad-send").catch(() => {});
+  const sent = await waitQ("p.pad-foot .pad-sent", "textContent", /送信済み/, 8000);
+  console.log("  foot=" + String(await q("p.pad-foot", "innerHTML")));
+  for (const l of cdp.lines.filter((l) => l.startsWith("[pad-dbg]"))) console.log("  " + l);
+  check("★Pad: 送信成功で「送信済み n 件」（aria-live=status）", true, /送信済み \d+ 件/.test(String(sent)));
+  check("Pad: 送信後 textarea クリア（楽観送信）", "", String(await q("#text", "value")));
+  const exc = cdp.lines.filter((l) => l.startsWith("[page-exc]"));
+  check("ページ例外ゼロ", "0", String(exc.length));
+  if (exc.length) console.log("  " + exc.join("\n  "));
+}
+
+// =============================================================================================
+// urls — P2-4 URL/QR モーダル（`#mode=urls` 足場・契約 §4.1 の wasm 版）
+// =============================================================================================
+async function runUrls(server: { log: () => string }) {
+  const HT = tok(server.log(), "h");
+  launchChrome(9441, "/tmp/rt-spike-chrome-urls", []);
+  await waitCdp(9441);
+  const cdp = new Cdp(9441);
+  await cdp.attach();
+  await cdp.navigate(`${BASE}/h/${HT}#mode=urls&ht=${HT}`);
+  const waitDom = async (expr: string, timeoutMs = 10000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = await cdp.eval(expr).catch(() => null);
+      if (v) return v;
+      if (Date.now() - t0 > timeoutMs) return null;
+      await Bun.sleep(150);
+    }
+  };
+  check("★Urls: dialog.urls が showModal で開く（:modal 判定）", true, !!(await waitDom(`!!document.querySelector("dialog.urls:modal")`)));
+  check("Urls: url-row 4 本", "4", String(await cdp.eval(`document.querySelectorAll("div.url-row").length`)));
+  const labels = (await cdp.eval(`[...document.querySelectorAll(".url-label")].map(e => e.firstChild.textContent).join(",")`)) as string;
+  check("★Urls: 行ラベル順 参加者/上映/マイク/司会（行特定は index でなくラベル）", "参加者,上映,マイク（字幕）,司会（この画面）", String(labels));
+  check("★Urls: 司会行は既定マスキング（value にトークン全文なし）", true, (await cdp.eval(
+    `(() => { const rows = [...document.querySelectorAll(".url-row")]; const h = rows.find(r => r.textContent.includes("司会"));
+       const v = h.querySelector("textarea.url-text").value; return v.includes("・") && !v.includes(${JSON.stringify(HT)}); })()`)) === true);
+  check("★Urls: QR img（naturalWidth>0・base 固定）", true, !!(await waitDom(
+    `(() => { const i = document.querySelector("img.qr-img"); return i && i.naturalWidth > 0; })()`)));
+  check("★Urls: 参加者行は認可済み応答の base 版（/api/h/urls と一致・base は LAN IP 既定）", true, (await cdp.eval(
+    `fetch("/api/h/urls").then(r => r.json()).then(j => document.querySelector(".url-row textarea.url-text").value === j.participant)`)) === true);
+  // base ⇄ 127.0.0.1 トグル（パス＝トークンは不変・契約 §4.1）
+  const pathOnly = (u: string) => {
+    const s = u.indexOf("://");
+    const p = u.indexOf("/", s + 3);
+    return p < 0 ? "/" : u.slice(p);
+  };
+  const pUrl1 = String(await cdp.eval(`document.querySelector(".url-row textarea.url-text").value`));
+  console.log("  participant=" + pUrl1 + " BASE=" + BASE);
+  await cdp.click("dialog.urls .urls-head button.btn.mini");
+  const pUrl2 = String(await cdp.eval(`document.querySelector(".url-row textarea.url-text").value`));
+  check(
+    "★Urls: 127.0.0.1 トグル（行が切り替わる／パス＝トークン不変）",
+    true,
+    pUrl2.startsWith(`http://127.0.0.1:${PORT}/p/`) && pathOnly(pUrl1) === pathOnly(pUrl2),
+  );
+  await cdp.click("dialog.urls .urls-head button.btn.mini");
+  // 司会行 [表示] → 全文
+  await cdp.eval(`(() => { const rows = [...document.querySelectorAll(".url-row")]; const h = rows.find(r => r.textContent.includes("司会"));
+    [...h.querySelectorAll("button")].find(b => b.textContent === "表示").click(); })()`);
+  check("★Urls: 司会行 [表示] で全文", true, (await cdp.eval(
+    `(() => { const rows = [...document.querySelectorAll(".url-row")]; const h = rows.find(r => r.textContent.includes("司会"));
+       return h.querySelector("textarea.url-text").value.includes(${JSON.stringify(HT)}); })()`)) === true);
+  // コピー（trusted クリック・clipboard 不可でも execCommand 経路でどちらかの合図）
+  await cdp.click('.url-row .url-acts button.btn');
+  const copied = await waitDom(`(() => { const b = [...document.querySelectorAll(".url-row .url-acts button")].find(x => /コピー ✓|長押し/.test(x.textContent)); return !!b; })()`, 4000);
+  check("★Urls: コピー操作が合図を返す（✓ か 長押し案内）", true, copied === true);
+  // 閉じるボタン → dialog 除去（close→onClose→remove）
+  await cdp.click("dialog.urls .urls-head button.btn:not(.mini)");
+  await Bun.sleep(300);
+  check("Urls: 閉じるで dialog 除去（close 結線）", true, (await cdp.eval(`!document.querySelector("dialog.urls")`)) === true);
+  const exc = cdp.lines.filter((l) => l.startsWith("[page-exc]"));
+  check("ページ例外ゼロ", "0", String(exc.length));
+  if (exc.length) console.log("  " + exc.join("\n  "));
+}
+
+// =============================================================================================
 
 makeStaging();
 const server = await bootServer();
 try {
   if (MODE === "b") await runB(server);
   else if (MODE === "rtc") await runRtc(server);
+  else if (MODE === "core") await runCore(server);
+  else if (MODE === "pad") await runPad(server);
+  else if (MODE === "urls") await runUrls(server);
   else {
-    console.error("usage: check-wasm-spike.ts <b|rtc>");
+    console.error("usage: check-wasm-spike.ts <b|rtc|core|pad|urls>");
     process.exit(2);
   }
 } finally {
