@@ -749,7 +749,7 @@ async function runHost(server: { log: () => string }) {
   await cdp.eval(`document.querySelector('section[data-pane=topics] ul.rows[role="listbox"]').focus()`);
   await cdp.eval(`document.querySelector('section[data-pane=topics] ul.rows').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))`);
   check("Host: ArrowDown で 2 行目が data-sel（カーソル反映・再構築でも ul は保持）", true,
-    await waitExpr(`document.querySelector('section[data-pane=topics] ul.rows').children[1]?.getAttribute("data-sel") === ""`));
+    await waitExpr(`document.querySelector('section[data-pane=topics] ul.rows').children[1]?.getAttribute("data-sel") === "true"`));
   await cdp.eval(`document.querySelector('section[data-pane=topics] ul.rows').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
   check("★Host: Enter でその行を上映（badge に 2 行目タイトル）", true,
     await waitExpr(`(() => { const strong = document.querySelector(".host-top p.host-onair strong");

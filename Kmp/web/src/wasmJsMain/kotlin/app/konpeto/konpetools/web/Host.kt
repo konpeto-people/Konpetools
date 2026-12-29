@@ -659,7 +659,7 @@ fun mountHost(
             }
             if (i == selIndex) {
                 li.setAttribute("aria-selected", "true")
-                li.setAttribute("data-sel", "")
+                li.setAttribute("data-sel", "true") // React の `data-sel={true}` は "true" に描画される（ベースライン一致）
             } else {
                 li.setAttribute("aria-selected", "false")
             }
@@ -686,7 +686,7 @@ fun mountHost(
             }
             if (i == selIndex) {
                 li.setAttribute("aria-selected", "true")
-                li.setAttribute("data-sel", "")
+                li.setAttribute("data-sel", "true")
             } else {
                 li.setAttribute("aria-selected", "false")
             }
