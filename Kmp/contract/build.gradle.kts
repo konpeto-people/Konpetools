@@ -1,10 +1,11 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 /**
- * `:contract` — プレゼンの EVT・状態 DTO 契約（M26・plan-presentation-wasm-dom）。
+ * `:contract` — プレゼンの EVT・状態 DTO・弾幕純ロジックの契約（M26・plan-presentation-wasm-dom P2-1/P2-2）。
  *
- * 純 Kotlin commonMain のみ。ネイティブ（core/shell）と wasmJs（web）の両方から引かれるが、
- * **どちらもまだ参照していない**（P2-1 で結線）。依存ゼロ・platform.* なしの境界を維持する。
+ * 純 Kotlin commonMain のみ（依存ゼロ・platform.* なし）。native 側は **core が test 専用依存で
+ * golden 一致を張る**（`ContractGoldenTest`・製品コードには触らせない）。
+ * `:web`（wasmJs）が P2-3 以降で本番参照する（api/sse/danmaku エンジンがここを読む）。
  */
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
