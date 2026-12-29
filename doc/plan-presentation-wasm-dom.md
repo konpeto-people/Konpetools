@@ -67,15 +67,29 @@ Resources/PresentationWeb/
 
 実 `--lt-serve`（+ 必要なら 2 プロセス: 司会/上映）に対して 1 手ずつ。**funnel 不変: 実 tailscale は触らない（本番 serve drift 読取はラウンド末常例どおり）**
 
-- [ ] B1 `fetchRequest` POST+headers+body（`/api/p/join` 実応答）・keepalive（pagehide 送信）
-- [ ] B2 SSE: 名前付きイベント全種受診・`lastEventId` 文字列（**空と "0" の区別**）・heartbeat 45s 欠測→close/open+`since` リプレイが Kotlin 側ロジックで成立
-- [ ] B3 RTC: 同一 Mac 2 プロセス（Chrome）で getDisplayMedia→offer→recvonly 映像受診→`capMaxBitrate`（connected 後）→offer 差し替え再造作（司会リロード相当）。**F-KJS §4-1 の教訓再発実測が最大の山**
-- [ ] B4 Speech: Chrome で発火（webkit 接頭辞）・Safari でフォールバック経路
-- [ ] B5 localStorage/matchMedia/clipboard（secure + `copyFallback`）
-- [ ] B6 WasmGC 下限: iPhone 実機（iOS 26 未満）で**フォールバックページが出る**こと・対応機で `/p` `/m` が動くこと
-- [ ] B7 成果物: 実測サイズ（予算 **wasm+js ≤ 1.5MB・gzip 前**・2MB 超で再考）と**決定的ビルド**（同一コミット 2 回ビルドのバイト一致。check-web-artifact 成立の前提）
+**実行口（2026-12-29 新設）**: `bun scripts/lt-check/check-wasm-spike.ts <b|rtc>`（スパイク本体は
+`Kmp/web/.../Spike.kt`・結果は `[spike]` console 行を CDP で集める。詳細実測は `doc/kb-presentation.md` §15）
 
-**abort 基準**: B3 が成立しない / B2 が橋の設計不足で結線不能 → 停止して F-KJS §6 論点（A 案 kreact 含め）へ差し戻し。判定と実測値は `doc/kb-presentation.md` 追記
+- [x] B1 `fetchRequest` POST+headers+body（`/api/p/<t>/comments` 実応答 201・未知トークン 404・
+  422 系・keepalive）— **b 実行 14/0 緑**
+- [x] B2 SSE: 名前付きイベント受診・`lastEventId` 数値文字列・**since リプレイ成立**・
+  heartbeat 受信で watchdog 不发火（45s 欠測→close/open+since の結線は橋で書けることを実証）
+- [x] B3 RTC: 同一 Mac **headless Chrome 2 プロセス**で offer→recvonly→**初フレーム受信
+  （videoWidth>0）→connected 後 capMaxBitrate=true→offer 差し替え再造作→2 回目の初フレーム**まで
+  **rtc 実行 13/0 緑**。⚠ 実測で headless では `getDisplayMedia` が**無期限 pending**
+  （`--auto-select-desktop-capture-source` でも取れる display が無い）→ 検査は fake device
+  （`--use-fake-device-for-media-stream`）。**実ピッカー（auto-select 含む）は P3 実機項目**。
+  別プロセス間 ICE は `--force-mdns-hide-send-address=false`（mDNS 平文化）が必須（React 実測の橋版）
+- [ ] B4 Speech: Chrome で発火（webkit 接頭辞）・Safari でフォールバック経路 — **headless 不能
+  （SpeechRecognition は音声実体とブラウザ権限が必要）→ P3 実機 GUI 項目**
+- [x] B5 localStorage（往復+削除）/matchMedia/clipboard 能力判定 — b 実行に含め緑。
+  clipboard の**書き込み実走**（trusted クリック）は React 版で実測済みの同じ経路
+- [ ] B6 WasmGC 下限: iPhone 実機（iOS 26 未満）で**フォールバックページが出る**こと・対応機で
+  `/p` `/m` が動くこと — **P3 実機**（フォールバックページの契約は `doc/web-dom-contract.md` §5 に先行定義済）
+- [x] B7 成果物: スパイク同梱の橋全部で **wasm 91KB + js 15KB ≪ 予算 1.5MB**（P2 全画面で増えるが
+  anchor 十分）。**決定的ビルド OK**（`:web:clean` からの 2 回ビルドがバイト一致・diff -r 差分ゼロ）
+
+**abort 判定（2026-12-29）: 不退行**。B3 成立・B2 結線可。D′ 路線のまま P2 へ
 
 ### P2 Kotlin クローン（推定 2〜3 週）
 

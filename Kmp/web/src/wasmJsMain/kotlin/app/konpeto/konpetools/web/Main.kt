@@ -9,8 +9,15 @@ package app.konpeto.konpetools.web
 
 import app.konpeto.konpetools.contract.Contract
 import kotlinx.browser.document
+import kotlinx.browser.window
 
 fun main() {
+    // P1 スパイク（Spike.kt）は **hash** で mode を受ける（role ルートの 302 昇格で query が消える実測）。
+    // 無印（hash も search も無し）は P0 の hello
+    if (window.location.hash.contains("mode=") || window.location.search.contains("mode=")) {
+        spikeMain()
+        return
+    }
     val root = document.getElementById("root") ?: return
     root.textContent = "konpe-web wasm: hello（${Contract.MARKER}）"
 }

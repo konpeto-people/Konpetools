@@ -328,3 +328,38 @@ banner に funnel URL。public 経路で healthz `ok konpetools (swift)`・参�
   SwiftPM 実行物 + codesign + ファイルシグナルでの決定的タイミング」で作るのが速い
   （占有者 kill のタイミングを sleep で合わせると必ず競合する。`dead.flag` のような
   観測可能イベントで待たせる）
+
+## 15. M26 P1 橋実走実測（2026-12-29・Kotlin/Wasm×wasm-dom 0.3.0・`check-wasm-spike.ts` b=14/0 rtc=13/0）
+
+実 `--lt-serve` + `--lt-webroot` のスパイクページ（`Kmp/web/.../Spike.kt`）で橋を実走した結果。
+**abort ゲート通過**（B3 成立・B2 結線可）。再実行: `bun scripts/lt-check/check-wasm-spike.ts <b|rtc>`。
+
+- **B1 fetch**: POST 201 / 未知トークン **404**（403 区別なし・check-api と同じ契約）/ 空 text・
+  壊 JSON 422 / `keepalive=true` でも 201。`fetchRequest` の headers/body/keepalive は素で使える
+- **B2 SSE**: `openEventSource`+`onNamed` で全イベント受診。`lastEventId` は**数値文字列**で届く。
+  閉じて `?since=<id>` で開くと ring の残り（リプレイ 1 件）が着弾・snapshot は再載されない。
+  heartbeat（サーバ 20s 周期・**event 名 `hb`**）受信が続く限り 45s watchdog は不发火。
+  45s 欠測→close/open+since の結線は橋の口だけで書ける（実路では不发火を確認）
+- **B3 RTC（最大の山）**: 同一 Mac **headless Chrome 2 プロセス**で
+  offer(iceRestart)→answer→**track→初フレーム（videoWidth>0）→connected→capMaxBitrate=true→
+  offer 差し替え再造作→2 回目の初フレーム**まで全部緑。React `share.ts` の教訓
+  （candidate キュー・connected 後 cap・再造作）は**橋の String 越境 API で等価に再現できた**
+- **実測の落とし穴 3 個**:
+  1. headless では `getDisplayMedia` が **無期限 pending**（`--auto-select-desktop-capture-source`
+     を渡しても取れる display が無い）。headless 検査は fake device
+     （`--use-fake-ui/-device-for-media-stream` + getUserMedia）で同一通路を検証。
+     **実ピッカー・auto-select は headed/実機の検査項目**として残る
+  2. 別プロセス Chrome 同士の ICE は `--force-mdns-hide-send-address=false` が無いと詰む
+     （mDNS 候補を相手が解れない・React 時代の実測の橋版。同じブラウザ 2 窓でも同じ）
+  3. **role ルート（`/d/<t>` 等）はサーバが 302 で cookie 昇格**するため **URL クエリが消える**。
+     スパイクのように URL パラメータを運ぶものは **hash（`#mode=…`）で渡す**のが唯一の安全路
+     （ブラウザはリダイレクトでも断片を保つ）。→ `doc/web-dom-contract.md` §0 に関連
+- **B5**: localStorage 往復/削除・`prefersLight()`・`canReadClipboard()` とも橋で足りる。
+  clipboard 書き込みの trusted クリック実走は React 版 check-browser と同一経路（P0-2 で緑済）
+- **B7**: 橋全部込みのスパイクビルドで **wasm 91KB + js 15KB（gzip 前・計 ~106KB）**。
+  `:web:clean` → 2 回ビルドが**バイト一致**（決定的ビルド OK・check-web-artifact 相当が将来成立する前提）。
+  Konpetomoide 本番 anchor 816KB に対して当アプリは画面規模が小さいので 1.5MB 予算は楽に見える
+- **wasm-dom 側の小所感（橋は無変更で通った）**: `suspend` ラムダ引数高阶は SAM 変換不可で
+  `suspend fun` 側に寄せる（呼び出し側学）。`launch`（async）と `JsPromise.awaitOrThrow` で
+  コルーチン結線は十分。`Reflect.construct` ベースの `createPeer`/`openEventSource` は
+  headless Chrome 159 で実動
