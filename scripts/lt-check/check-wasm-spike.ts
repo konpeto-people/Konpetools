@@ -601,6 +601,242 @@ async function runDisplay(server: { log: () => string }) {
   if (process.env.DISP_DBG) console.log(cdp.lines.filter((l) => l.includes("d-dbg")).map((l) => "  DBG " + l).join("\n"));
 }
 
+// =============================================================================================
+// host — P2-7 司会画面（実 `/h/<t>` ルート・DOM 契約 §4 の wasm 版）
+// 3 ペイン・フォーム・picker・共有・拍手・字幕を全部実サーバ往復で見る（楽観更新しないので
+// 反映はすべて SSE echo 経由＝「ボタンがサーバの真実を向いているか」の実測になる）。
+// 共有はカメラ経路（--use-fake-device で見える化）。映像そのものは rtc モードが検証済み。
+// =============================================================================================
+async function runHost(server: { log: () => string }) {
+  const HT = tok(server.log(), "h");
+  const PT = tok(server.log(), "p");
+  const api = (path: string, token: string, body: unknown, method = "POST") =>
+    fetch(`${BASE}${path}`, {
+      method,
+      headers: { "content-type": "application/json", "x-rt-token": token },
+      body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) as any }));
+
+  launchChrome(9441, "/tmp/rt-spike-chrome-host", [
+    "--use-fake-ui-for-media-stream",
+    "--use-fake-device-for-media-stream",
+  ]);
+  await waitCdp(9441);
+  const cdp = new Cdp(9441);
+  await cdp.attach();
+  await cdp.navigate(`${BASE}/h/${HT}`);
+  const q = (sel: string, prop = "textContent") =>
+    cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? String(e[${JSON.stringify(prop)}]) : null; })()`);
+  const waitQ = async (sel: string, prop = "textContent", re?: RegExp, timeoutMs = 8000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = (await q(sel, prop)) as string | null;
+      if (v != null && (!re || re.test(v))) return v;
+      if (Date.now() - t0 > timeoutMs) return v ?? "(無し)";
+      await Bun.sleep(150);
+    }
+  };
+  const waitExpr = async (expr: string, timeoutMs = 8000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = await cdp.eval(expr).catch(() => null);
+      if (v) return true;
+      if (Date.now() - t0 > timeoutMs) return false;
+      await Bun.sleep(150);
+    }
+  };
+  const waitVal = async (expr: string, re: RegExp, timeoutMs = 8000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = String(await cdp.eval(expr).catch(() => ""));
+      if (re.test(v)) return v;
+      if (Date.now() - t0 > timeoutMs) return v;
+      await Bun.sleep(150);
+    }
+  };
+  const esc = async () => {
+    // native dialog を閉じるには rawKeyDown が要る（check-browser P10 実測。JS 合成 keydown は非 trusted）
+    await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  };
+  // 入力（wasm 側は input イベントの currentTarget から読む・native setter 不要の素の代入で足りる）
+  const type = (sel: string, v: string) =>
+    cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false;
+      e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+
+  check("★Host: main.host + 待機中タグ（契約 §4・楽観ない初期値）", "待機中（上映は QR 全画面）",
+    await waitQ(".host-top p.host-onair span.idle-tag"));
+  check("Host: burger/scrim/#host-tools が各 1", "1,1,1", String(await cdp.eval(
+    `["button.host-burger","div.host-scrim","div#host-tools"].map(s => document.querySelectorAll(s).length).join(",")`)));
+  check("★Host: ツール順（URL→共有2つ→拍手→弾幕→字幕→export・契約 §4）", true, await cdp.eval(
+    `(() => { const t = [...document.querySelectorAll("#host-tools > button")].map(b => b.textContent);
+      return t[0] === "URL / QR" && t[1] === "画面を共有" && t[2] === "カメラ" &&
+        t[3].includes("拍手") && /弾幕を(止める|動かす)/.test(t[4]) && /字幕を(とめる|再開する)/.test(t[5]) &&
+        t.includes("全消去") && t.includes("export"); })()`) === true);
+  check("★Host: SSE 接続で dot.up + host-conn=接続中", "接続中", await waitQ("#host-tools span.host-conn", "textContent", /接続中/, 10000));
+  check("Host: tabs role=group・span.n 初期 0,0,0", "0,0,0", await waitVal(
+    `[...document.querySelectorAll("div.mode.host-tabs[role='group'] button span.n")].map(s => s.textContent).join(",")`, /^0,0,0$/));
+  check("★Host: 3 pane + listbox 2 個（comments は plain ul.rows）", "3,2,3", String(await cdp.eval(
+    `[document.querySelectorAll("section.pane[data-pane]").length,
+      document.querySelectorAll('div.host-panes[data-tab="topics"] ul.rows[role="listbox"][tabindex="0"]').length,
+      document.querySelectorAll("div.host-panes ul.rows").length].join(",")`)));
+  check("Host: form.host-add の maxlength 40/200・タイトル空で追加 disabled", "40,200,true", String(await cdp.eval(
+    `(() => { const f = document.querySelector("form.host-add"); const [a, b] = f.querySelectorAll("input");
+      return [a.maxLength, b.maxLength, f.querySelector("button[type=submit]").disabled].join(","); })()`)));
+
+  // --- 議題フォーム（実 POST → SSE topics → 行の着弾） -------------------------------------------------
+  await type("form.host-add input:first-of-type", "司会議題A");
+  await type("form.host-add input:nth-of-type(2)", "補足です");
+  await cdp.click("form.host-add button[type=submit]");
+  check("★Host: 追加で SSE topics から行が着弾（フォームは楽観でなく echo で空く）", "司会議題A補足です",
+    await waitQ("section[data-pane=topics] ul.rows li.row", "textContent", /司会議題A/).then((v) => String(v).replace(/上映|✎|×/g, "")));
+  check("Host: tab と h2 の件数が echo で 1 に", "1,1", String(await cdp.eval(
+    `[document.querySelector("div.mode.host-tabs button span.n").textContent,
+      document.querySelector("section[data-pane=topics] h2 span.n").textContent].join(",")`)));
+  check("Host: 追加後 submit ラベルは「追加」のまま・入力クリア", "追加,", String(await cdp.eval(
+    `(() => { const f = document.querySelector("form.host-add");
+      return f.querySelector("button[type=submit]").textContent + "," + f.querySelector("input").value; })()`)));
+
+  // --- 行クリック=上映 → ヘッダ badge → Esc で待機（グローバル Esc） ------------------------------------
+  await cdp.click("section[data-pane=topics] ul.rows li.row button.btn.primary");
+  check("★Host: 上映で header に badge.small.topic + strong タイトル", "議題", await waitQ(".host-top span.badge.small.topic"));
+  check("Host: 上映中は「上映をやめる」ボタン（kbd Esc 付き）", true,
+    await waitExpr(`(() => { const b = [...document.querySelectorAll("p.host-onair button")].find(x => x.textContent.includes("上映をやめる")); return !!b && !!b.querySelector("kbd"); })()`));
+  await esc();
+  check("★Host: グローバル Esc で待機（idle-tag 复活・楽観でなく echo）", "待機中（上映は QR 全画面）",
+    await waitQ(".host-top p.host-onair span.idle-tag", "textContent", /待機中/));
+
+  // --- 目次（primary 反映）と共有トグルの効き ----------------------------------------------------------------
+  await cdp.click("section[data-pane=topics] .pane-head button.btn.mini");
+  check("Host: 目次上映で badge.small.toc=目次・ボタン primary", "目次,true", await waitQ(".host-top span.badge.small.toc").then(async (v) =>
+    `${v},${await cdp.eval(`document.querySelector('[data-pane=topics] .pane-head button').className.includes("primary")`)}`));
+  check("★Host: 目次中は共有ボタン 2 個が disabled（映像を出さない約束）", "true,true", String(await cdp.eval(
+    `[...document.querySelectorAll("#host-tools > button")].filter(b => ["画面を共有","カメラ"].includes(b.textContent)).map(b => b.disabled).join(",")`)));
+  await esc();
+  await waitExpr(`!document.querySelector(".host-top span.badge.small.toc")`);
+
+  // --- 編集（✎ → 更新モード → PATCH echo） -----------------------------------------------------------------
+  await cdp.click("section[data-pane=topics] ul.rows li.row button[title^=編集]");
+  check("Host: ✎ でフォームが更新モード（更新 + 取り消す）", "更新", await waitQ("form.host-add button[type=submit]"));
+  await type("form.host-add input:first-of-type", "司会議題A改");
+  await cdp.click("form.host-add button[type=submit]");
+  check("★Host: 更新が echo で行に反映（PATCH → topics フレーム）", true,
+    await waitExpr(`document.querySelector("section[data-pane=topics] ul.rows li.row .row-text")?.textContent.startsWith("司会議題A改") ?? false`));
+
+  // --- 質問・議題化・コメント隠し（panes タブ切替込み） --------------------------------------------------------
+  await api("/api/p/" + PT + "/questions", PT, { text: "質問Q", nickname: "" });
+  await cdp.click("div.mode.host-tabs button:nth-child(2)");
+  check("★Host: タブ切替で div.host-panes[data-tab=questions]", true,
+    await waitExpr(`document.querySelector("div.host-panes")?.getAttribute("data-tab") === "questions"`));
+  check("Host: 質問行（上映・議題化・匿名の時刻付き row-sub）", true, await waitExpr(
+    `(() => { const li = document.querySelector("section[data-pane=questions] ul.rows li.row"); if (!li) return false;
+      return !![...li.querySelectorAll("button")].find(b => b.textContent === "議題化") &&
+        /質問Q/.test(li.querySelector(".row-text")?.textContent || "") &&
+        /匿名/.test(li.querySelector("em.row-sub")?.textContent || ""); })()`));
+  await cdp.click("section[data-pane=questions] ul.rows li.row button[title='質問を議題として登録して上映']");
+  check("★Host: 議題化で議題数が 2 に（SSE topics）", "2", await waitQ("section[data-pane=topics] h2 span.n", "textContent", /^2$/));
+  await api("/api/p/" + PT + "/comments", PT, { text: "コメC", nickname: "牙" });
+  await cdp.click("div.mode.host-tabs button:nth-child(3)");
+  check("Host: コメント行（隠すボタン付き）", true, await waitExpr(
+    `!![...document.querySelectorAll("section[data-pane=comments] li.row button")].find(b => b.textContent === "隠す")`));
+  await cdp.click("section[data-pane=comments] li.row button");
+  check("★Host: hide フレームで行が is-hidden＋・隠しました（ボタン消える）", true,
+    await waitExpr(`(() => { const li = document.querySelector("section[data-pane=comments] li.row.is-hidden");
+      return !!li && /・隠しました/.test(li.textContent) && !li.querySelector("button"); })()`));
+
+  // --- picker（↑↓+Enter・ul 保持のままカーソル移動） ------------------------------------------------------------
+  await cdp.click("div.mode.host-tabs button:nth-child(1)");
+  await cdp.eval(`document.querySelector('section[data-pane=topics] ul.rows[role="listbox"]').focus()`);
+  await cdp.eval(`document.querySelector('section[data-pane=topics] ul.rows').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))`);
+  check("Host: ArrowDown で 2 行目が data-sel（カーソル反映・再構築でも ul は保持）", true,
+    await waitExpr(`document.querySelector('section[data-pane=topics] ul.rows').children[1]?.getAttribute("data-sel") === ""`));
+  await cdp.eval(`document.querySelector('section[data-pane=topics] ul.rows').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+  check("★Host: Enter でその行を上映（badge に 2 行目タイトル）", true,
+    await waitExpr(`(() => { const strong = document.querySelector(".host-top p.host-onair strong");
+      const row2 = document.querySelector('section[data-pane=topics] ul.rows').children[1];
+      return !!strong && !!row2 && row2.querySelector(".row-text")?.textContent.startsWith(strong.textContent); })()`, 8000));
+  await esc();
+  await waitQ(".host-top p.host-onair span.idle-tag", "textContent", /待機中/);
+
+  // --- 拍手（fetch 着弾＋echo でラベル） ---------------------------------------------------------------------------
+  await cdp.eval(`window.__posts = []; const of = window.fetch.bind(window);
+    window.fetch = (...a) => of(...a).then(r => { try { window.__posts.push(a[0] + " " + r.status + " " + ((a[1] && a[1].body) || "")); } catch {} return r; });`);
+  await cdp.eval(`(() => { const b = document.querySelector("#host-tools button.btn.clap");
+    b.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true })); })()`);
+  check("★Host: pointerdown で clap:true 発射（指が真実・echo 待ちなし）", true,
+    await waitExpr(`/\\/api\\/h\\/control .*\\{"clap":true\\}/.test((window.__posts || []).join("\\n"))`, 6000));
+  check("Host: echo で拍手ボタンが 拍手中…", true,
+    await waitExpr(`document.querySelector("#host-tools button.btn.clap")?.textContent.includes("拍手中") ?? false`));
+  await cdp.eval(`(() => { const b = document.querySelector("#host-tools button.btn.clap");
+    b.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true })); })()`);
+  check("★Host: pointerup で clap:false 押し返し＋700ms 保険の 2 本目", true,
+    await waitExpr(`((window.__posts || []).filter(p => /"clap":false/.test(p)).length >= 2)`, 6000));
+  check("Host: 解除 echo でラベル復帰（👏 拍手）", true,
+    await waitExpr(`document.querySelector("#host-tools button.btn.clap")?.textContent.includes("拍手") ?? false`));
+
+  // --- 字幕トグル・テーマ・待機中文面 ---------------------------------------------------------------------------
+  await cdp.eval(`(() => { const b = [...document.querySelectorAll("#host-tools > button")].find(x => x.textContent === "字幕をとめる"); b.click(); })()`);
+  const subsOk = await waitExpr(
+    `(() => { const b = [...document.querySelectorAll("#host-tools > button")].find(x => x.textContent.includes("字幕")); return /再開する/.test(b.textContent) && b.className.includes("warn"); })()`, 8000);
+  check("★Host: 字幕とめる→echo で「字幕を再開する」＋warn", true, subsOk);
+  if (!subsOk) {
+    console.log("  [diag] subs=" + String(await cdp.eval(`[...document.querySelectorAll("#host-tools > button")].map(b => b.textContent + "[" + b.className + "]").join(" | ")`)) +
+      " posts=" + String(await cdp.eval(`JSON.stringify((window.__posts || []).slice(-6))`)));
+  }
+  await cdp.eval(`(() => { const b = [...document.querySelectorAll("#host-tools > button")].find(x => x.textContent.includes("再開する")); b?.click(); })()`);
+  await waitExpr(`[...document.querySelectorAll("#host-tools > button")].some(b => b.textContent === "字幕をとめる")`);
+  await cdp.eval(`(() => { const b = [...document.querySelectorAll("#host-tools > button")].find(x => /背景にする/.test(x.textContent)); b.click(); })()`);
+  check("★Host: テーマ POST→echo でラベルが ☀→🌙（司会と上映が同じ 1 個の値に従う）", true,
+    await waitExpr(`(window.__posts || []).some(p => /\\/api\\/h\\/theme 2\\d\\d \\{"theme":"light"\\}/.test(p)) &&
+      [...document.querySelectorAll("#host-tools > button")].some(b => b.textContent === "🌙 黒背景にする")`, 8000));
+
+  await type("input.note-input", "検証待ち文面");
+  await cdp.eval(`document.querySelector("input.note-input").dispatchEvent(new Event("blur"))`);
+  check("★Host: 待機中文面の blur で /api/h/idle-note POST", true,
+    await waitExpr(`/\\/api\\/h\\/idle-note 2\\d\\d \\{"note":"検証待ち文面"\\}/.test((window.__posts || []).join("\\n"))`, 6000));
+
+  // --- 共有（カメラ経路・fake device）: start→connecting 字→やめる→off -----------------------------------------
+  await cdp.eval(`(() => { const b = [...document.querySelectorAll("#host-tools > button")].find(x => x.textContent === "カメラ"); b.click(); })()`);
+  const started = await waitExpr(`!!document.querySelector("#host-tools button.btn.warn") && [...document.querySelectorAll("#host-tools button")].some(b => b.textContent.includes("共有をやめる"))`, 12000);
+  check("★Host: 共有開始で「■ 共有をやめる」+ share-tag（このタブが主語）", true, started);
+  if (started) {
+    check("Host: share-tag は 接続中/上映中 のいずれか（server 真実）", true, await waitExpr(
+      `/共有 (接続中|上映中)/.test(document.querySelector("#host-tools .share-tag")?.textContent || "")`));
+    check("Host: footer に共有 note（role=status）", true, await waitExpr(
+      `/上映と接続中|共有中:/.test(document.querySelector("p.host-foot")?.textContent || "")`));
+    await cdp.eval(`(() => { const b = [...document.querySelectorAll("#host-tools button")].find(x => x.textContent.includes("共有をやめる")); b.click(); })()`);
+    check("★Host: やめる→stop POST→off で開始ボタン 2 個に戻る・tag 消滅", true,
+      await waitExpr(`/\\/api\\/h\\/share\\/stop 2\\d\\d/.test((window.__posts || []).join("\\n")) &&
+        [...document.querySelectorAll("#host-tools > button")].some(b => b.textContent === "画面を共有") &&
+        !document.querySelector("#host-tools .share-tag")`, 10000));
+  }
+
+  // --- URL モーダルと Esc 衝突（契約 §4.1 の司会側） --------------------------------------------------------------
+  await cdp.eval(`(() => { const b = [...document.querySelectorAll("#host-tools > button")].find(x => x.textContent === "URL / QR"); b.click(); })()`);
+  check("★Host: URL/QR で dialog.urls が native モーダル（:modal）", true,
+    await waitExpr(`!!document.querySelector('dialog.urls[aria-label="URL と QR"]:modal')`));
+  const postsBeforeEsc = String(await cdp.eval(`(window.__posts || []).join("\\n")`));
+  await cdp.eval(`(() => { const d = document.querySelector("dialog.urls");
+    const inp = d.querySelector(".url-text"); (inp || d).focus(); })()`);
+  await esc();
+  check("★Host: trusted Esc でモーダルが閉じて DOM から消える（close 結線・実測どおりの口で）", true,
+    await waitExpr(`!document.querySelector("dialog.urls")`));
+  check("★Host: モーダルを閉じた同一打で上映は止まらない（Host の Esc は入力を優先・二重発火なし）", true,
+    await cdp.eval(`!(window.__posts || []).join("\\n").slice(${postsBeforeEsc.length}).includes("/api/h/onair")`) === true);
+
+  // --- ☰ メニュー（狭い窓の開閉契約・広い窓でも属性は同じ） --------------------------------------------------------
+  await cdp.click("button.host-burger");
+  check("Host: ☰ で header[data-menu] + aria-expanded=true", true,
+    await waitExpr(`document.querySelector("header.host-top")?.getAttribute("data-menu") === "" &&
+      document.querySelector("button.host-burger")?.getAttribute("aria-expanded") === "true"`));
+  await cdp.click("button.host-burger");
+  check("Host: ☰ 再押下で data-menu 外れ", true, await waitExpr(`!document.querySelector("header.host-top[data-menu]")`));
+
+  const exc = cdp.lines.filter((l) => l.startsWith("[page-exc]"));
+  check("ページ例外ゼロ", "0", String(exc.length));
+  if (exc.length) console.log("  " + exc.join("\n  "));
+}
+
 makeStaging();
 const server = await bootServer();
 try {
@@ -611,8 +847,9 @@ try {
   else if (MODE === "urls") await runUrls(server);
   else if (MODE === "mic") await runMic(server);
   else if (MODE === "display") await runDisplay(server);
+  else if (MODE === "host") await runHost(server);
   else {
-    console.error("usage: check-wasm-spike.ts <b|rtc|core|pad|urls|mic|display>");
+    console.error("usage: check-wasm-spike.ts <b|rtc|core|pad|urls|mic|display|host>");
     process.exit(2);
   }
 } finally {

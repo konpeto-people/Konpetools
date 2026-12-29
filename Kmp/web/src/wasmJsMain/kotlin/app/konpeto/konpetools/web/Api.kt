@@ -74,6 +74,18 @@ suspend fun post(
 ): ApiResult = api(path, token, "POST", bodyJson)
 
 /**
+ * 生テキスト取得（export 用）。`api()` は JSON に割って原文の整形順を落としうるため、
+ * **サーバ原文そのまま**を保存したい所はここを通す（status 0 は「呼べたか不明」）。
+ */
+suspend fun fetchRawText(
+    path: String,
+    token: String? = null,
+): Pair<Int, String?> {
+    val r = fetchRequest(absUrl(path), "GET", headersJson(token, false), null, keepalive = false)
+    return (r.status ?: 0) to r.text
+}
+
+/**
  * EventSource はヘッダを付けられないのでクエリでトークンを渡す
  * （サーバは配信エンドポイントだけ認める・React `sseUrl` と同じ形）。
  */

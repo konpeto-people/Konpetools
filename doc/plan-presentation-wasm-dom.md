@@ -99,6 +99,14 @@ Resources/PresentationWeb/
 3. `api.kt`/`sse.kt`/`theme.kt`（sse は B2 で確かめた形に寄せる）
 4. `Pad.kt` → `Urls.kt`（native `<dialog>` は `dom/` で createElement。`showModal()` 相当は橋追加が必要か確認—無ければ P2 冒頭で wasm-dom 小追加・`dialog.showModal` は DOM メソッドなので既存 `unsafeCast` 系で足りる見込み）
 5. `Mic.kt`（B4 の形）→ `Display.kt`（弾幕 DOM・`<video>`・recvonly）→ `Host.kt` 784 行（**hooks⇔signal/effect 対応表を作ってから移植**。`useState`15→signal・`useEffect`8→`effectOf`・`useRef`7→クロージャ。wasm-dom 教訓 B-8/B-9/B-10/B-12「反応の核に DOM を入れない」「後始末の口を返す」を必ず踏む）
+
+   **P2-7 対応表（2026-12-29 作成）**：
+   - `useState`（state/up/error/stale/title/detail/note/editing/urlsOpen/tab/menu/starting/sending）→ クロージャ変数 + `render()` 同期。**制御された input は「値が変わったときだけ `.value` 書き換え」**（毎回填むとキャレットが飛ぶ）
+   - `useRef`（sender/capture/reattach/holding/titleInput）→ クロージャ変数・titleInput は要素保持
+   - `useEffect`：E1 loadState+subscribe=マウント部 / E2 paintTheme=差分 / E3 note 再シード=`idleNote` 差分 / E4 clap ping 1 秒ループ=`afterMillis` 再利用（読むのは `holding`=指。**サーバ echo を条件にしない**・P12-12）/ E5 pagehide+blur=window 結線（teardown で外す）/ E6 グローバル Esc=恒久 1 本が最新変数を読む（urlsOpen/menu 優先）/ E7 picker `scrollIntoView`=index 変化時のみ
+   - `usePicker`×2 → `topicsCursor`/`questionsCursor` + **`<ul>` 保持**（再構築すると listbox のフォーカスが飛ぶ）。行 `<li>` は都度再構築（行内ボタンは thunk で stopPropagation）
+   - 保持する要素（張替え禁止）：header 枠・clap/pause/subs/theme/全消去/export ボタン（恒久結線）・tabs・note 入力・フォーム 2 入力・3 つの `<ul>`。共有ボタン群だけスロット再構築（clap ボタン前 `insertBefore` で順維持）
+   - 橋の穴：`onnegotiationneeded` 無し → 司会は `startOffer()` 明示（ShareSession）・`ready`/ICE 死で `renegotiate()`。track `onended` は plate で `addEventListener("ended")`。export の blob 落しは `Blob`/`URL.createObjectURL` を plate 経由（ファイル名は React のフォールバック `lt-system.json`・header は橋で読めない）
 6. DOM スナップショット照会: P0-5 ベースラインとの**差分は「契約一致が必須・完全一致は努力目標」**（reconciler 不在で完全一致は不可能なため。F-KJS §4-2 の 4-1 記述からの修正点）。差分は理由分類して契約文書へ反映
 
 完了条件: check-api 180 / check-start 52 / browser（拡張版・Kotlin バンドルに向けて）全緑 + danmaku kotlin.test 全緑 + `--lt-webroot` での並列稼働が 10 分回し無エラー
@@ -119,7 +127,15 @@ Resources/PresentationWeb/
   ローカル再現・字幕クリア POST は window.fetch ラップ着弾で検証）。`Display.kt` 完了
   （`check-wasm-spike.ts display` **24/0**・契約 §1。弾幕 DOM エンジンは contract 純ロジック駆動・
   共有レイヤーは toc 非表示/connecting 字-caption/stop 消滅まで実 API で実証・共有は answer 側
-  `ShareSession`（offer 差し替え再造作/_candidate ドレイン）。**Host 残り**）
+  `ShareSession`（offer 差し替え再造作/_candidate ドレイン））
+- 5b [~] `Host.kt` 完了（`check-wasm-spike.ts host` **41/0**・契約 §4。対応表どおり: useState→
+  クロージャ+render・`<ul>` 保持で行だけ張替え・clap は holding（指）1 秒 ping・グローバル Esc は
+  モーダル→メニュー→上映の順で取る。共有 offerer 側は `ShareSession(local=…)` +
+  `startOffer()`/`renegotiate()` 明示（橋に onnegotiationneeded 無し）・cap は connected 後。
+  **dialog の close が headless で飛ぶ経路/飛ばない経路が割れた**ため self-closing +
+  close ハンドル返却に再設計（kb §16）。回帰: b14/core13/pad13/urls11/mic10/display24/rtc13 +
+  contract/core/ui テスト + check-api 180 全緑。4 画面の移植が揃い **#root 直結の /h /d /p /m が
+  全部 wasm 版で動く**状態）
 - 6 [ ] DOM スナップショット照会 — 画面揃い後
 - 実測の落とし穴（loader publicPath / plate 代入化け / form 内 button / assets レイアウト）は
   `doc/kb-presentation.md` §16。**wasm 成果物の静的配付は `index.html` + `assets/**` レイアウト固定**

@@ -427,3 +427,28 @@ P2-1〜P2-4（`:contract`+golden / danmaku 1:1 / api・sse・theme / Pad・Urls�
   QR img を再構築で張り直すと読み込みのちらつきが出る
 - 共有 answer 側は橋 `RtcGlue` で足りた（`setRemote→drain→createAnswer` は setLocalDescription 済み SDP を
   返す）。offer 差し替えは PC 破棄再造作 + candidate キュー再生成（Spike P1 教訓の生産コード化）
+
+**P2-7 Host 移植と dialog の穴（同日）**:
+
+- **headless では `<dialog>` の close イベントが飛ぶ経路と飛ばない経路がある（大穴）**: native Esc は
+  `cancel` だけ出て **close が来ない**（`open` だけ false になる）。`showModal()` 直後の `close()` も
+  飛ばない（新規 dialog で JS から show+close しても無発火を実測）。実ブラウザでは飛ぶので
+  **close は「後始末の唯一の口」にできない**。解: モーダル側で `done` ガード付き self-closing
+  （明示 close 経路と close イベントの**いずれか**から冪等に後始末）+ `openUrlsModal` が **close
+  ハンドルを返し**、Host はグローバル Esc をそのハンドルへ振る（同一打で上映を止めない React P10
+  挙動はそのまま再現）。cancel からの後始末保険は `afterMillis(0)` のマクロタスクで（cancel 発火中の
+  close() は再入でイベントがこぼれる実測あり）
+- **`pkill -f` は自コマンドに自己一致する**: ドライバ/シェル自身の命令行がパターンを含むと
+  起こしたばかりのサーバごと自分を殺す（check-api のログが空になった実測）。**PID で kill** する
+- **K/N `--lt-serve` の stdout はファイルリダイレクトで flush されない**（10 秒 0 行・pipe（Bun.spawn）は
+  即読める実測。`script -q` の pty 化でも出なかった）。ログからトークンを取る検証はパイプ受けして
+  ファイルへ写してから `check-api.sh` へ渡す（/m 行がそろうのを待つ。早期 break は取りこぼす）
+- **Host 移植は対応表どおりで足りました**: `useState`→クロージャ+`render()`、制御された input は
+  「値が変わったときだけ `.value`」（キャレット飛避け）、`<ul>` 保持で行だけ張替え、clap は
+  `holding`（指）を 1 秒 ping が読む・`lostpointercapture` も解除口。橋に無い口は plate
+  （`setPointerCapture`/`scrollIntoView`/`Blob`/`URL.createObjectURL`/`Date().getTimezoneOffset`）。
+  コンパイル穴: import した拡張関数（`pushJs`）は **prefix 呼び不可・受信者構文必須**、
+  `JsAny`/`JsArray` は `kotlin.js` の import、`kotlinx.browser.navigator` は無く **`window.navigator`**
+- **司会共有は offerer 側を `ShareSession(local=…)` で受けた**（橋に `onnegotiationneeded` が無いので
+  start 直後 `startOffer()` 明示・`ready`/ICE 死で `renegotiate()`=iceRestart）。cap 2.5Mbps は
+  connected 後に `capMaxBitrate`（交渉前の setParameters は encodings が空）

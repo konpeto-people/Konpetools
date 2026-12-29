@@ -22,6 +22,7 @@ import app.konpeto.konpetomoide.webapp.dom.appendSpan
 import app.konpeto.konpetomoide.webapp.dom.appendSubheading
 import app.konpeto.konpetomoide.webapp.dom.appendTextArea
 import app.konpeto.konpetomoide.webapp.dom.clearChildren
+import app.konpeto.konpetomoide.webapp.js.afterMillis
 import app.konpeto.konpetomoide.webapp.js.isSecureContext
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -43,12 +44,13 @@ private external interface WUrls : JsAny {
  *
  * @param token 司会トークン（`null` で cookie 経路）
  * @param onClose close（Esc・ボタン・backdrop 全部ここを通る）— Host は開いているフラグを必ず戻す
+ * @return close のハンドル（Host はグローバル Esc からこれを呼んで閉じる）
  */
 fun openUrlsModal(
     token: String?,
     onClose: () -> Unit,
-) {
-    val body = document.body ?: return
+): () -> Unit {
+    val body = document.body ?: return {}
     val dialog = document.createElement("dialog").unsafeCast<HTMLElement>()
     dialog.className = "urls"
     dialog.setAttribute("aria-label", "URL と QR")
@@ -75,7 +77,22 @@ fun openUrlsModal(
             url
         }
 
-    fun close() = dialog.closeDialog()
+    // close 結線の二重走行ガード（実測: **headless では dialog の close イベントが飛ぶ経路と飛ばない
+    // 経路がある** — native Esc は cancel だけ出て close が来ない／showModal 直後の close() も飛ばない。
+    // real browser では飛ぶ）。なので後始末は「close イベント**か**明示 close のいずれか」から
+    // 冪等に走らせる（done ガード 1 個）。
+    var done = false
+    fun finish() {
+        if (done) return
+        done = true
+        onClose()
+        dialog.remove()
+    }
+    /** 閉じる（ボタン・背景・Host のグローバル Esc ハンドルからの明示経路）。 */
+    fun close() {
+        runCatching { dialog.closeDialog() }
+        finish()
+    }
 
     fun render() {
         dialog.clearChildren()
@@ -146,10 +163,12 @@ fun openUrlsModal(
         }
     }
 
-    dialog.addEventListener("close") {
-        onClose()
-        dialog.remove()
+    dialog.addEventListener("cancel") {
+        // native Esc（cancel だけ出て close が飛ぶ経路と飛ばない経路が環境で割れる・上の実測注）の
+        // 後始末保険。real browser では close→finish 済みでガードに当たる（無害）
+        afterMillis(0) { if (!done) finish() }
     }
+    dialog.addEventListener("close") { finish() }
     dialog.addEventListener("click") { ev ->
         // ::backdrop を押したときは target が dialog 自身
         if (ev.target == dialog) close()
@@ -166,6 +185,7 @@ fun openUrlsModal(
         }
         render()
     }
+    return { close() }
 }
 
 /** URL から path 部分（`/p/<t>`）だけ取出し（`withOrigin` の wasm 版・第 2 引数由来はサーバの local）。 */

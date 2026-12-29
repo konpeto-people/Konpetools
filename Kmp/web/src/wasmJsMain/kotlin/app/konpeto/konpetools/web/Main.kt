@@ -7,13 +7,9 @@
  */
 package app.konpeto.konpetools.web
 
-import app.konpeto.konpetools.contract.Contract
 import app.konpeto.konpetomoide.webapp.dom.elementById
 import kotlinx.browser.document
 import kotlinx.browser.window
-
-/** 画面実装の移植状況（P2-7 Host で埋まる。webroot 開発中の暫定表示・本番ルートには出ない）。 */
-private val pendingScreens = setOf(Screen.HOST)
 
 private external interface BootPlate : kotlin.js.JsAny {
     var __konpeBooted: Boolean?
@@ -53,7 +49,8 @@ fun main() {
         Screen.MIC -> if (token != null) mountMic(root, token) else noPage(root)
         // /d は cookie 昇格後トークン無しで届く（無くても同じ画面・契約 §1）
         Screen.DISPLAY -> mountDisplay(root, token)
-        Screen.HOST -> if (screen in pendingScreens) pending(root, screen) else noPage(root)
+        // /h も cookie 昇格後はトークン無しで届く（API は x-rt-token か Cookie のどちらかで通る）
+        Screen.HOST -> mountHost(root, token)
         Screen.NONE -> noPage(root)
     }
 }
@@ -63,16 +60,5 @@ private fun noPage(root: org.w3c.dom.HTMLElement) {
     val p = document.createElement("p")
     p.className = "no-page"
     p.textContent = "このページはありません"
-    root.appendChild(p)
-}
-
-/** 移植中画面の暫定表示（P2-6 まで。`.app` 本番ではこのファイル自体が旧 React 成果物に差的に出ない）。 */
-private fun pending(
-    root: org.w3c.dom.HTMLElement,
-    screen: Screen,
-) {
-    val p = document.createElement("p")
-    p.className = "m26-pending"
-    p.textContent = "${screen.name} 画面は移植中（M26 P2・${Contract.MARKER}）"
     root.appendChild(p)
 }
