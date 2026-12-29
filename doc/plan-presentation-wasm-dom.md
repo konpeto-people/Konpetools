@@ -155,6 +155,19 @@ Resources/PresentationWeb/
 3. `check-web-artifact.sh` を Kotlin 版へ置換（bun 行消滅・Gradle のみ。wasm-dom 0.3.0 所在を前提条件としてヘッダに明記）
 4. **`kn-release.sh` 変更ゼロ**。GUI ターミナルでリリースし `.app` 内差分が `Contents/Resources/PresentationWeb/*` のみである証明を release notes に添付。**リリース分離規則（新規）: フロント切替と同じリリースにサーバ API 変更を混ぜない**
 
+**実施記録（2026-12-29）**:
+
+- 1 [x] ロールバックタグ `web-wasm-cutover-2026-12-29` 作成
+- 2 [x] 成果物差替: `index.html` + `assets/{web.js,styles.css,aedaf30b5f4cd3c09c99.wasm}`（React 産
+  index.js/index.css を削除・.map 不同梱）。SOURCE.txt を Kotlin/Wasm 来歴（wasm-dom 0.3.0 mavenLocal
+  前提・sync 手順）へ全面書換
+- 3 [x] `check-web-artifact.sh` を Gradle 版へ置換（dist フラット→`assets/**` へ正規化して差分。
+  再実行で「一致」実測）。bun は lt-check のみへ縮小（P5 で AGENTS/README の記述更新）
+- ゲート（バンドル同梱の `PresentationWeb` 配付＝本番経路で）: check-api **180/0** / check-start **52/0** /
+  audit-shell-syscalls OK / serve-drift `(funnel)` 0 件
+- 4 [ ] **GUI ターミナルでのリリース**（`bash scripts/kn-release.sh` → `.app` 内差分が
+  `PresentationWeb/*` のみ証明 → zip を Release に upload）— **ユーザー実機作業**
+
 ### P5 棚卸し・退役（1 日）
 
 - `Web/presentation/` を git rm（履歴・タグに残す）。AGENTS.md/README の bun 記述を「フロント再ビルドは Gradle。bun は lt-check のみ」へ更新
