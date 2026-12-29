@@ -136,7 +136,10 @@ Resources/PresentationWeb/
   close ハンドル返却に再設計（kb §16）。回帰: b14/core13/pad13/urls11/mic10/display24/rtc13 +
   contract/core/ui テスト + check-api 180 全緑。4 画面の移植が揃い **#root 直結の /h /d /p /m が
   全部 wasm 版で動く**状態）
-- 6 [ ] DOM スナップショット照会 — 画面揃い後
+- 6 [x] DOM スナップショット照会 完了（`scripts/lt-check/check-dom-diff.ts` がベースラインと wasm を
+  同一正規化で構造シグネチャ照合。/d /h /m は**完全一致**、/p は `p.stale` のマウント方式差のみで
+  受理（契約 §7 に分類表）。`data-sel` の実差 1 件は修正済。ベースラインは
+  `scripts/lt-check/baseline-dom/` へ永続化）
 - 実測の落とし穴（loader publicPath / plate 代入化け / form 内 button / assets レイアウト）は
   `doc/kb-presentation.md` §16。**wasm 成果物の静的配付は `index.html` + `assets/**` レイアウト固定**
 

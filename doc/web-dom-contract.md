@@ -109,3 +109,23 @@ Firefox 120+ / Safari・iOS 26+）に掛からないブラウザへローダが�
 4. clipboard 書き込みは user activation 必須（trusted クリック経由）、Esc も trusted key event
 5. React の controlled 要素Input は検査では native setter + `input` イベント（wasm 移行後は
    直接 DOM 操作になるためこの回避は不要になるが、**検査側は移行後もそのまま通す**）
+
+## 7. P2-8 wasm ⇄ React 構造差分の分類（2026-12-29 実測・`scripts/lt-check/check-dom-diff.ts`）
+
+比較法: P0-5 ベースライン（`scripts/lt-check/baseline-dom/`）と wasm 実 DOM を**同一の正規化関数**で
+「タグ / class ソート / 静的属性集合」の構造シグネチャへ落とす。正規化で**意図的に落とすもの**と理由:
+
+| 落とすもの | 理由 |
+|---|---|
+| テキストノード | タイトル・時刻・トークン等は起動ごとの動的内容。静的ラベルは各画面網（`check-wasm-spike.ts <mode>`）で契約化済み |
+| `src` / `href` / `style` | QR・トークン URL・弾幕の `--travel` 等が毎回変わる |
+| `value` **属性** | React は controlled input を属性として描画し、wasm は property 設定のため outerHTML に現れない**構造的差**（見え方は同一と実測） |
+| `data-id` / `data-clap` / `fresh` | 弾幕の実体 id・新着 2.5 秒の時間依存クラス |
+
+**実測結果**（同条件シード: 議題 1=onair・質問 0・コメント 2・字幕 OFF）:
+
+- `/d`（10 要素）・`/h`（65 要素）・`/m`（7 要素）は**構造シグネチャ完全一致**
+- `/p` は 2 要素の差のみ: `p.stale`（+内部 `br`）を **React は条件マウント / wasm は常時マウント +
+  `display:none`**。視覚・支援技術（display:none は読み上げ対象外・フォーカス可能要素なし）への
+  見えは等価 → **受理**（§2 の不文律には触れない）。以後この種の「保持+hidden」差は受理対象
+- 照合中に 1 件の実差を発見し修正済: `data-sel` は React の `data-sel={true}` 描画（`"true"`）へ一致させた
