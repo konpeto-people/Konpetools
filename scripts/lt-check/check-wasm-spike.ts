@@ -492,6 +492,115 @@ async function runMic(server: { log: () => string }) {
   if (exc.length) console.log("  " + exc.join("\n  "));
 }
 
+// =============================================================================================
+// display — P2-6 上映画面（実 `/d/<t>` ルート・DOM 契約 §1 の wasm 版）
+// 弾幕/字幕/共有レイヤー/onair をサーバ API から実際に流して DOM の着弾を見る。
+// WebRTC の映像そのものは b/rtc モードが既に検証済み（ここでは「レイヤーと字-caption の契約」）。
+// =============================================================================================
+async function runDisplay(server: { log: () => string }) {
+  const DT = tok(server.log(), "d");
+  const PT = tok(server.log(), "p");
+  const HT = tok(server.log(), "h");
+  const MT = tok(server.log(), "m");
+  const api = (path: string, token: string, body: unknown) =>
+    fetch(`${BASE}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-rt-token": token },
+      body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) as any }));
+
+  launchChrome(9441, "/tmp/rt-spike-chrome-display", []);
+  await waitCdp(9441);
+  const cdp = new Cdp(9441);
+  await cdp.attach();
+  await cdp.navigate(`${BASE}/d/${DT}`);
+  const q = (sel: string, prop = "textContent") =>
+    cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? String(e[${JSON.stringify(prop)}]) : null; })()`);
+  const waitQ = async (sel: string, prop = "textContent", re?: RegExp, timeoutMs = 8000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = (await q(sel, prop)) as string | null;
+      if (v != null && (!re || re.test(v))) return v;
+      if (Date.now() - t0 > timeoutMs) return v ?? "(無し)";
+      await Bun.sleep(150);
+    }
+  };
+  const waitExpr = async (expr: string, timeoutMs = 8000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = await cdp.eval(expr).catch(() => null);
+      if (v) return true;
+      if (Date.now() - t0 > timeoutMs) return false;
+      await Bun.sleep(150);
+    }
+  };
+
+  check("Display: div.screen.idle-screen（待機 = QR 全画面・契約 §1）", true, await waitExpr(`!!document.querySelector("div.screen.idle-screen")`));
+  check("★Display: div.idle > img.qr.huge が実画像（naturalWidth>0）", true,
+    await waitExpr(`(() => { const i = document.querySelector("img.qr.huge"); return i && i.naturalWidth > 0; })()`));
+  check("Display: p.idle-note は既定文面", "QR を読み込むと書き込めます", await waitQ("div.idle p.idle-note"));
+  check("★Display: footer.status に dot.up（SSE 接続）", true, await waitExpr(`!!document.querySelector("footer.status span.dot.up")`, 10000));
+
+  // onair: 議題登録 → 上映（badge/h1/detail はサーバ応答経由で wasm 画面に流れる）
+  const tj = await api("/api/h/topics", HT, { title: "wasm 議題", detail: "詳細です" });
+  const TID = tj.json?.id ?? tj.json?.topic?.id;
+  await api("/api/h/onair", HT, { kind: "topic", id: TID });
+  check("★Display: p.badge.topic=議題（onair 反映）", "議題", await waitQ("p.badge.topic"));
+  check("★Display: h1.onair-title.topic + p.onair-detail", "wasm 議題", await waitQ("h1.onair-title.topic"));
+  check("Display: detail 付き", "詳細です", await waitQ("p.onair-detail"));
+  check("Display: 通常版 img.qr（idle でないときも出る）", true, await waitExpr(`!!document.querySelector("section.onair img.qr")`));
+
+  // 目次上映 → toc-screen + ol.onair-toc（番号は list-style・文字列に焼かない）
+  await api("/api/h/onair", HT, { kind: "toc" });
+  await waitExpr(`!!document.querySelector("ol.onair-toc")`);
+  check("★Display: 目次上映 ol.onair-toc>li=1（登録済み議題・番号は list-style）", "1",
+    String(await cdp.eval(`document.querySelectorAll("ol.onair-toc > li").length`)));
+  check("Display: .screen.toc-screen クラス", true, await waitExpr(`!!document.querySelector("div.screen.toc-screen")`));
+
+  // 目次中は共有レイヤーを出さない → 待機に戻すと connecting レイヤーが出る（契約 §1）
+  await api("/api/h/share/start", HT, { kind: "screen", label: "Wasm — Window" });
+  await Bun.sleep(900);
+  check("★Display: 目次上映中は共有レイヤーを出さない", true, (await cdp.eval(`!document.querySelector("div.share-layer")`)) === true);
+  await api("/api/h/onair", HT, { kind: null });
+  check("★Display: 共有 connecting → div.share-layer.connecting + 「接続中…」", true,
+    await waitExpr(`(() => { const l = document.querySelector("div.share-layer.connecting"); return l && l.querySelector("p.share-caption")?.textContent === "接続中…"; })()`));
+  await api("/api/h/share/stop", HT, {});
+  check("Display: stop で共有レイヤー消える（off）", true, await waitExpr(`!document.querySelector("div.share-layer")`));
+
+  // 弾幕停止 → footer に ⏸（aria-live polite）→ 解除 → コメント着弾
+  await api("/api/h/control", HT, { paused: true });
+  check("★Display: paused で footer に「⏸ 弾幕を止めています」", true,
+    await waitExpr(`document.querySelector("footer.status")?.textContent.includes("弾幕を止めています") ?? false`));
+  await api("/api/h/control", HT, { paused: false });
+  const cm = await api("/api/p/" + PT + "/comments", PT, { text: "wasm 上映テスト", nickname: "検" });
+  check("Display: paused 解除後の送信が 201", 201, cm.status);
+  check("★Display: div.danmaku-item 着弾（data-id 付き）", true, await waitExpr(`!!document.querySelector("div.danmaku-item[data-id]")`));
+  check("★Display: span.danmaku-nick + 本文 span（契約 §1）", "wasm 上映テスト", await waitQ(
+    `div.danmaku-item[data-id] span:last-child`));
+  check("Display: 昵称 span", "検", await waitQ("div.danmaku-item .danmaku-nick"));
+  check("★Display: --travel と animationDuration が style に（CSS animation 移動）", true, (await cdp.eval(
+    `(() => { const e = document.querySelector("div.danmaku-item[data-id]"); if (!e) return false;
+      const t = e.style.getPropertyValue("--travel"); return /^-[0-9.]+px$/.test(t) && parseFloat(e.style.animationDuration) > 0; })()`)) === true);
+
+  // 拍手（サーバは clap 1 bit・「8」の列はこの画面で合成）
+  await api("/api/h/control", HT, { clap: true });
+  check("★Display: clap で data-clap の「8」が出る（上映側合成）", true, await waitExpr(`!!document.querySelector('div.danmaku-item[data-clap="1"]')`, 6000));
+  await api("/api/h/control", HT, { clap: false });
+
+  // 字幕帯（final/interim/消去）
+  await api("/api/m/subtitle", MT, { text: "wasm 字幕", final: true });
+  check("★Display: div.subtitle-band[aria-live=off] > p.subtitle-final", "wasm 字幕", await waitQ('div.subtitle-band[aria-live="off"] p.subtitle-final'));
+  await api("/api/m/subtitle", MT, { text: "書きかけ中", final: false });
+  check("★Display: interim で p.subtitle-interim", "書きかけ中", await waitQ("div.subtitle-band p.subtitle-interim"));
+  await api("/api/m/subtitle", MT, { text: "", final: true });
+  check("Display: 消去指示で帯ごと消える", true, await waitExpr(`!document.querySelector("div.subtitle-band")`));
+
+  const exc = cdp.lines.filter((l) => l.startsWith("[page-exc]"));
+  check("ページ例外ゼロ", "0", String(exc.length));
+  if (exc.length) console.log("  " + exc.join("\n  "));
+  if (process.env.DISP_DBG) console.log(cdp.lines.filter((l) => l.includes("d-dbg")).map((l) => "  DBG " + l).join("\n"));
+}
+
 makeStaging();
 const server = await bootServer();
 try {
@@ -501,8 +610,9 @@ try {
   else if (MODE === "pad") await runPad(server);
   else if (MODE === "urls") await runUrls(server);
   else if (MODE === "mic") await runMic(server);
+  else if (MODE === "display") await runDisplay(server);
   else {
-    console.error("usage: check-wasm-spike.ts <b|rtc|core|pad|urls|mic>");
+    console.error("usage: check-wasm-spike.ts <b|rtc|core|pad|urls|mic|display>");
     process.exit(2);
   }
 } finally {

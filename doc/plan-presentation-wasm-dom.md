@@ -116,7 +116,10 @@ Resources/PresentationWeb/
   （`#mode=urls` 足場・`check-wasm-spike.ts urls` **11/0**・契約 §4.1 の ★項目込み。
   `dialog.showModal` は橋追加不要で plate 経由で足りた。Host 結線は P2-6 で本網へ引き継ぐ）
 - 5 [~] `Mic.kt` 完了（`check-wasm-spike.ts mic` **10/0**・契約 §3。on-device 拡張は plate 経由の
-  ローカル再現・字幕クリア POST は window.fetch ラップ着弾で検証）。Display / Host は残り（次ラウンド）
+  ローカル再現・字幕クリア POST は window.fetch ラップ着弾で検証）。`Display.kt` 完了
+  （`check-wasm-spike.ts display` **24/0**・契約 §1。弾幕 DOM エンジンは contract 純ロジック駆動・
+  共有レイヤーは toc 非表示/connecting 字-caption/stop 消滅まで実 API で実証・共有は answer 側
+  `ShareSession`（offer 差し替え再造作/_candidate ドレイン）。**Host 残り**）
 - 6 [ ] DOM スナップショット照会 — 画面揃い後
 - 実測の落とし穴（loader publicPath / plate 代入化け / form 内 button / assets レイアウト）は
   `doc/kb-presentation.md` §16。**wasm 成果物の静的配付は `index.html` + `assets/**` レイアウト固定**

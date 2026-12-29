@@ -139,3 +139,21 @@ fun onairLabel(kind: String): String = when (kind) {
     OnairKinds.TOC -> "目次"
     else -> kind
 }
+
+/**
+ * SSE 共有フレーム → state。司会と上映で**一字一句おんなじ 5 分岐だけ**ここ寄せる
+ * （React 版 `shared.ts` `applySharedFrame` の系譜。`snapshot`/`signal` は画面側で副作用が
+ * 違うので各自に残す）。このモジュールは JSON を触らないので `frame` は呼び出し側の
+ * 解析済み値（`Any?`）。型が合わないと未知フレーム扱いで `prev` をそのまま返す。
+ */
+fun DisplayState.applySharedFrame(
+    name: String,
+    frame: Any?,
+): DisplayState = when (name) {
+    Evt.SHARE -> (frame as? Share)?.let { copy(share = it) } ?: this
+    Evt.CONTROL -> (frame as? Control)?.let { copy(control = it) } ?: this
+    Evt.ONAIR -> (frame as? OnairView)?.let { copy(onair = it) } ?: this
+    Evt.THEME -> (frame as? String)?.let { copy(theme = it) } ?: this
+    Evt.IDLE_NOTE -> (frame as? String)?.let { copy(idleNote = it) } ?: this
+    else -> this
+}

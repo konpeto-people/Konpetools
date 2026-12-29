@@ -410,3 +410,20 @@ P2-1〜P2-4（`:contract`+golden / danmaku 1:1 / api・sse・theme / Pad・Urls�
   の 2xx 着弾をこれで張った）
 - DOM 契約 §3 の `p.mic-note` は **JSX 改行=半角スペース 1 個**まで再現して一字一句一致（React 網の
   「分岐不問で『認識』」哲学も踏襲。headless の mic 有無はマシン依存なので期待値にしない）
+
+**P2-6 Display 移植の追記実測（同日）**:
+
+- **孤児ノードは render を殺す（大砲の落とし穴）**: 骨格製作で `stage` を作って `danmakuArea` への
+  `appendChild` を漏らすと、後続の `insertBefore(layer, stage)` / `removeChild` が **NotFoundError で
+  throw** し、その throw が SSE リスナ抜けても画面は静か（ページ例外ゼロ）— **以後の全 render が
+  同期箇所の手前で中断**して「onair だけ効き、共有/弾幕/字幕/footer が全部死んだ」ように見えた。
+  教訓: ①`insertBefore` の基準ノードは必ず実接続を確認 ②削除は `removeChild` でなく **`el.remove()`**
+  （親無しで黙る）③「一部効き一部死」は render 中断の疑いで同期順を疑う（wasm 側 debug log で
+  分岐別に着弾を張るのが最速）
+- **局所 fun の前参照は張れない**（相互再帰も不可）。render をまたぐコールバック（playing リスタ等）は
+  `var rerender: () -> Unit = {}` を先に宣言し定義後 `rerender = { render() }` で結ぶ
+- 保持/再構築の線引き（reconciler 不在）: **画像・video・弾幕 stage はインスタンス保持**で
+  `insertBefore`/差し戻し、onair 中身・字幕帯・footer は都度再構築（ノード小・画像なし）。
+  QR img を再構築で張り直すと読み込みのちらつきが出る
+- 共有 answer 側は橋 `RtcGlue` で足りた（`setRemote→drain→createAnswer` は setLocalDescription 済み SDP を
+  返す）。offer 差し替えは PC 破棄再造作 + candidate キュー再生成（Spike P1 教訓の生産コード化）
