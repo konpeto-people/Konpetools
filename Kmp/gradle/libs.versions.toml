@@ -4,9 +4,12 @@
 kotlin = "2.4.21"
 # D-22 で許可された JetBrains 公式ライブラリ（第三方は禁止継続・導入ごとにゲート再実測）
 kotlinx-coroutines = "1.10.2"
+# 自社土台 wasm-dom（D-26・exact 固定）。kotlin と同じ 2.4.21 でビルドされた klib のこと
+wasm-dom = "0.3.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+wasm-dom = { module = "app.konpeto.konpetomoide:wasm-dom", version.ref = "wasm-dom" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

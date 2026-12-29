@@ -1,0 +1,111 @@
+# DOM 契約（プレゼンフロント・M26 Kotlin/Wasm 移行の凍結台）
+
+出典: 現 React 版（`Web/presentation/src/`）の実測 DOM。`scripts/lt-check/check-browser.ts` が
+この契約の**実行可能な本体**（実測値から書いた）。Kotlin/Wasm 版は **P2/P3 でこの契約に合格する**
+ことが出口条件の一つ（CSS は `styles.css` を移植して同一見た目、クラス名は変更禁止）。
+
+- 変更ルールの根拠: `doc/plan-presentation-wasm-dom.md` §5（DOM 契約凍結）・D-24
+- サーバ・API・SSE イベントは不変（本契約は**ブラウザ側出力だけ**を扱う）
+- ★ 印 = check-browser.ts が実際にアサートしている項目（移行後の回帰網）
+
+## 0. 全画面共通
+
+- 実体は 1 ページ SPA。`main.tsx` がパス先頭で画面を選ぶ: `/p/<t>`=Pad / `/d/<t>`=Display /
+  `/m/<t>`=Mic / `/h/<t>`=Host。**トークンは URL パス、API は `x-rt-token` ヘッダ**（契約不変）。
+  4 ルート以外の SPA 到達時は `p.no-page`=「このページはありません」（main.tsx）。ただし通常の
+  未知トークン・未知パスは**サーバ側 404**（`このページはありません`・HTML でない）で React まで届かない
+- 未知トークンのページルートは**サーバ側 404**（`このページはありません`）。React の stale 画面は
+  「読み込み時は有効→セッション中に失効」でしか出ない（P3 実機項目）
+- 弾幕ノードは CSS animation 駆動（rAF 不要・`animationend` で自己削除）。JS は毎フレーム触らない
+- theme は `matchMedia("(prefers-color-scheme: light)")` + 司会トグルの `control.theme`（`paintTheme`）
+
+## 1. 上映 `/d/<t>`（Display.tsx）
+
+| ★ | 選択規則 | 要素・内容 |
+|---|---|---|
+| ★ | `.screen` | ルート。修飾クラス `idle-screen` / `sharing` / `toc-screen`（複合・順序なし） |
+| | `section.onair` | 上映枠。idle 時は `div.idle > img.qr.huge + p.idle-note` |
+| ★ | `p.badge.{kind}` | kind ∈ `topic/question/toc`。文言は `ONAIR_LABEL`（shared.ts） |
+| ★ | `h1.onair-title.{kind}` | 上映タイトル。detail は `p.onair-detail`（有るときだけ） |
+| | `ol.onair-toc > li` | 目次上映中のみ。番号は list-style（文字列に焼かない）。空は `p.onair-detail`=「議題はまだ登録されていません」 |
+| ★ | `img.qr`（通常版） | 参加 QR。`src=/api/d/qr.svg?t=`（`naturalWidth>0` まで poll） |
+| | `section.danmaku-area` | `div.danmaku-stage`（弾幕親）+ 共有レイヤー + 字幕帯 |
+| | `div.share-layer.{state} > video.share-video` | `state ∈ connecting/live/error`。`sharing = state!=="off" && !tocOn`。live 以外だけ `p.share-caption`（「接続中…」/「映像が止まりました（司会タブを確認して）」/「共有が切れました（司会タブを確認して）」） |
+| ★ | `div.danmaku-item` | 弾幕 1 件。`span.danmaku-nick`（昵称）+ 本文 span。`--travel`/`animationDuration` は style |
+| ★ | `div.subtitle-band[aria-live=off]` | 字幕帯（下部固定・不透明）。`p.subtitle-final`（直近 2 行 join " "）+ interim 時 `p.subtitle-interim`。`control.subtitles` OFF で要素ごと消える |
+| ★ | `footer.status[aria-live=polite]` | `span.dot.up/.down`（SSE 接続）+ 再接続中… + `control.paused` 時「⏸ 弾幕を止めています」 |
+
+契約として効かせる見張り（移行後も同等の挙動）: 映像 stall 見張り（2s×3→`report("error")`）、
+字幕 60s 見張りで消去、`EVT.snapshot` 時の `ready` 再要求。
+
+## 2. 参加者 `/p/<t>`（Pad.tsx）
+
+| ★ | 選択規則 | 要素・内容 |
+|---|---|---|
+| ★ | `main.pad > form.pad-form` | ルート。`label.sr-only[for=text]`（コメント/質問） |
+| ★ | `textarea#text.pad-input` | placeholder ★「ひと言、自由に」⇄★「司会者に読んでほしい質問」。`maxLength`=LIMITS（comment 200/question…shared.ts 由来） |
+| | `div.pad-row > span.count` | `n/max`。`used>=max` で `span.count.full` |
+| ★ | `div.mode[role=group] > button` | 2 ボタン「コメント」「質問」。active は `class="on"` + `aria-pressed` |
+| | `input#nick.pad-nick` | `label.nick-label`=「おなまえ（任意）」。localStorage `rt.nickname` に保存 |
+| ★ | `button.pad-send[type=submit]` | ラベル ★「送る」⇄★「質問を送る」⇄「送信中…」。`disabled = pending || used===0` |
+| ★ | `p.pad-foot[role=status]` | 通常 `span.pad-onair`（★「上映中: …」/「いま議題は出ていません…」/「つながっています…」）、错误時 `span.error`、★送信後 `span.pad-sent`=「送信済み n 件」 |
+| | `main.pad > p.stale` | セッション中失効時のみ（QR 読み直し案内）。ブラウザ網では再現不能→P3 実機 |
+
+送信は楽観（即クリア→失敗時リストア）。onair は 2 秒 polling（常時接続しない）。
+
+## 3. マイク `/m/<t>`（Mic.tsx）
+
+| ★ | 選択規則 | 要素・内容 |
+|---|---|---|
+| ★ | `div.mic-page` > `h1` | タイトル★「字幕マイク」+ `p.mic-note`（説明） |
+| ★ | `button.mic-toggle` | 停止時★「▶ 字幕をはじめる」、稼働時 `class="on"`（停止ラベルへ）。押下で★`.mic-status` に「認識」を含むステータス（オンデバイス/クラウド/無しどの分岐でも通す） |
+| | `p.mic-engine.local` / `.cloud` | 🔒 オンデバイス認識 / ☁ クラウド認識（エンジンを明示。音声の外部流出の可視化） |
+| ★ | `div.mic-preview[aria-live=polite]` | `p.mic-interim`（書きかけ）+ `p.mic-latest`（直近 1 行）/`p.mic-old`（それまで）。空＆非稼働時「まだ何も認識していません」 |
+
+音声認識の有無はマシン/ブラウザ依存なので**期待値にしない**（check-browser も分岐非依存の検査）。
+送信経路（不変）: interim/final を `POST /api/m/subtitle {text, final}`、消去は `{text:"", final:true}`。
+
+## 4. 司会 `/h/<t>`（Host.tsx）— check-browser の P10 網が実測済み
+
+枠: `main.host` / `header.host-top[data-menu]`（`p.host-onair`・`span.idle-tag`・
+`span.badge.small.{kind}`・`button.btn.host-burger[.down]`）/ `div.host-scrim` /
+`div.host-tools#host-tools`（btn 群: URL・開会/閉会・拍手 `.btn.clap[.primary]`・一時停止
+`.btn[.warn]`・字幕 `.btn[.warn]`・消去・export・`span.host-conn`）。
+
+一覧: `div.mode.host-tabs[role=group]`（`span.n` 件数）→ `div.host-panes[data-tab]` →
+`section.pane[data-pane=topics|questions|comments]`（`h2>span.n` / `ul.rows[role=listbox]` /
+`span.row-text[.fresh]` / `em.row-sub` / `p.pane-empty` / `form.host-add`）。
+フッタ: `p.host-foot[role=status]` + `span.hint`。
+
+### 4.1 URL/QR モーダル（UrlsModal.tsx）★=P10 網
+
+- `dialog.urls[aria-label="URL と QR"]` を **`showModal()` で開く**（`:modal` で判定★。
+  Esc はブラウザ原生＋Host のグローバル Esc との衝突を検査済み★）
+- ★`div.url-row` **4 本**（参加者/上映/マイク/司会・この順）。行頭行末の DOM 構造:
+  `p.url-label(+span.url-hint)` / `input.url-text`（★司会行は既定マスキング、★value も全文でない。
+  `[表示]`★で全文、`コピー`★で clipboard、`開く`）/ `div.url-acts`
+- ★`img.qr-img`（`.huge` 修飾で拡大）は `naturalWidth>0` まで poll。QR は base 固定（トグル不変）
+- ★base ⇄ 127.0.0.1 トグル: 4 行が切り替わる／★パス（トークン）は不変／★戻すと base
+- 読み込み中は `p.urls-note`=「読み込み中…」、错误時 `p.urls-err`
+
+## 5. フォールバックページ（**将来契約**・M26 P2 で新設）
+
+現 React 版には無い（wasm 版で新設する唯一の新出力）。D-25 の WasmGC 下限（Chrome 119+ /
+Firefox 120+ / Safari・iOS 26+）に掛からないブラウザへローダが見せる静的ページ:
+
+- 検出は wasm 本体加载前にローダ（`index.html` インラインスクリプト）で行う — wasm 自体が
+  動かない環境に wasm 側のコードは使えない
+- 契約: `p.no-wasmgc` に「このブラウザでは開けません（Chrome 119+ / Safari iOS 26+ が
+  必要です）」の文言。文言・クラス名はここで固定し、P2 実装時に check-browser へ検査を足す
+- サーバ側 404（`このページはありません`）と混同させないため、**ページルートは 200 で返す**
+
+## 6. 移行実装が守るべき不文律（コードを読んでも落ちるもの）
+
+1. **行の特定は index でなくラベル**（P22 の教訓。司会行は 4 本目のラベル「司会」で探す）
+2. 弾幕・共有・字幕の**要素生成/破棄タイミング**（`share-layer` は connecting から出す。
+   `<video>` より `ontrack` が先着するため stream は ref に退けて要素出現時に貼る）
+3. `screen` の修飾クラスは**複合で共存**しうる（`sharing` と `toc-screen` は排他ではない:
+   `sharing` 自体が `!tocOn` で決まる）。CSS grid の組み替えは `.screen.sharing` 頼み
+4. clipboard 書き込みは user activation 必須（trusted クリック経由）、Esc も trusted key event
+5. React の controlled 要素Input は検査では native setter + `input` イベント（wasm 移行後は
+   直接 DOM 操作になるためこの回避は不要になるが、**検査側は移行後もそのまま通す**）
