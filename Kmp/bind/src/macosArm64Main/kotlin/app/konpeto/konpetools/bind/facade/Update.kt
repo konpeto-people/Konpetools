@@ -30,16 +30,18 @@ import platform.posix.readdir
 /// - 適用: Swift の使い捨て swap スクリプト（旧 process 終了待ち → 同一ボリューム mv 二段 →
 ///   復元フォールバック → open 再起動 → `.konpetools-update.log`）を [renderSwapScript] で再現。
 ///
-/// **安全装置（本番置き換えをデモで絶対に実行しない・BindLaunchAgent と同じ流儀）**:
+/// **安全装置（D-23・2026-12-28 改訂。裁定①の「本番名パス常に拒否」は廃止）**:
 /// - [installSwap] は **dryRun 既定 true**（true の間は apply.sh を生成も実行もしない・文言返却のみ）
-/// - 対象 bundle が**本番パス（名前に依存せず末尾 `/KonpeTools.app` を常に拒否**）なら
-///   dryRun でも実モードでも**常に拒否**。解放フラグのようなものは作らない（LaunchAgent の
-///   本番 ID 拒否と同じ）。本番適用経路は当面 Swift Updater が担い、K/N 側が本番パスを
-///   書き換える日は来ない設計にする（R3 方針・司会報告 §）。
+/// - 安全装置の本体は**検証3段**（[verifyStaged]: 版数一致 → `codesign --verify --strict` →
+///   TeamID 行頭一致。通らなければ差し替え前に必ず中断）と、パスクォート拒否・
+///   残骸 prefix ガード（[removeUpdateDebris] 三重ガード）。名前による一律拒否はしない
+///   （自己適用が本分の機能・D-23）。
+/// - 実モード [detached]=true はスクリプトを**切り離し実行**（`sh -c '… &'` で孤児化。アプリ終了後も
+///   launchd 継承で走る・Swift `Process.run()` を wait しないの同等物）。
 /// - パスに `'` を含む場合は拒否（Swift と同じ。スクリプトのシングルクォート壊れ防止）
 object BindUpdate {
 
-    /** 本番アプリバンドルの末端名（この名前の先を [installSwap] は常に拒否する）。 */
+    /** 本番アプリバンドルの末端名（更新 zip の top level 名。staged 名の既定）。 */
     const val PRODUCTION_BUNDLE_NAME: String = "KonpeTools.app"
 
     /** GitHub Releases API の最新リリース応答から取れた最小情報（core `ReleaseInfo` への写し元）。 */
@@ -69,18 +71,13 @@ object BindUpdate {
 
     /** スワップ実行結果。 */
     sealed interface SwapResult {
-        /** 安全装置による拒否（理由を必ず列挙。dryRun でも本番パスはここ）。 */
+        /** 安全装置による拒否（理由を必ず列挙・検証3段不合格やクォート/staged 不在）。 */
         data class Rejected(val reasons: List<String>) : SwapResult
         /** dry-run: 生成されるスクリプト文本のみ返却（ファイルも一切書かない）。 */
         data class Planned(val script: String, val reasons: List<String> = emptyList()) : SwapResult
-        /** 実モード（非本番のみ到達可）: apply.sh を書き同期実行した結果。 */
+        /** 実モード: apply.sh を書き実行した結果（detached 時は「発火」まで。差し替え完了は log で見る）。 */
         data class Applied(val exitCode: Int, val output: String, val scriptPath: String) : SwapResult
     }
-
-    /** 本番パスか（`KonpeTools.app` を名前で常に拒否・場所を問わない）。 */
-    fun isProductionBundlePath(bundlePath: String): Boolean =
-        bundlePath.removeSuffix("/").endsWith("/$PRODUCTION_BUNDLE_NAME") ||
-            bundlePath == PRODUCTION_BUNDLE_NAME
 
     // ---- 1) リリース確認（GitHub API 互換 JSON を GET） ----
 
@@ -223,11 +220,16 @@ object BindUpdate {
 
     /**
      * スワップ適用。**dryRun 既定 true**（生成されるスクリプトを返すだけで何も書かない）。
-     * 実モードは「非本番パス + パスに `'` なし + staged 実在 + work 配下」のみ。
-     * 本番パス（`KonpeTools.app`）は dryRun でも**常に拒否**（解放パラメータは存在しない）。
+     * 実モードのガード: パスに `'` なし + staged 実在。**本番名パス拒否は D-23 で廃止**
+     * （安全装置は検証3段・呼出元が [verifyStaged] 通過後にのみ呼ぶ契約）。
      *
-     * 実モードは同期実行（demo 検証用・popen）。本番形状（切り離し実行 + 親 terminate）は
-     * 当面 Swift Updater が担うため意図的に未実装（R3 方針・報告 §D）。
+     * 実行形態:
+     * - [detached]=false（demo/自己検証）: apply.sh を**同期実行**して結果を返す
+     * - [detached]=true（本番形状・Swift `spawnSwapScript` の切り離し同等）: `sh -c '… &'` で
+     *   **背景発火**（nohup 不使用 — macOS nohup は exec 前失敗の実測あり・上記注釈）。
+     *   popen は背景化された stdout（=/dev/null）が閉じた時点で即復帰し、
+     *   スクリプトはアプリ終了後も launchd 養子で走り続ける（旧 pid 終了待ち→swap→`open` 再起動）。
+     *   戻りの Applied は「発火」までを意味する（差し替え成否は bundle 隣の `.konpetools-update.log`）。
      */
     fun installSwap(
         stagedPath: String,
@@ -236,9 +238,9 @@ object BindUpdate {
         waitPid: Int = 0,
         relaunch: Boolean = false,
         dryRun: Boolean = true,
+        detached: Boolean = false,
     ): SwapResult {
         val reasons = mutableListOf<String>()
-        if (isProductionBundlePath(bundlePath)) reasons += "本番バンドルパス（$PRODUCTION_BUNDLE_NAME）への適用は常に拒否（demo 領域外）"
         if (listOf(stagedPath, bundlePath, workDir).any { it.contains("'") }) reasons += "パスにクォート文字（スクリプト壊れ防止・Swift と同じ）"
         if (!fileExists(stagedPath)) reasons += "staged が存在しない: $stagedPath"
         if (reasons.isNotEmpty()) return SwapResult.Rejected(reasons)
@@ -249,7 +251,16 @@ object BindUpdate {
         ensureDir(workDir)
         val scriptPath = "$workDir/apply.sh"
         if (!writeText(scriptPath, script)) return SwapResult.Rejected(listOf("apply.sh 書込失敗: $scriptPath"))
-        val run = runToolImpl("/bin/sh", listOf(scriptPath))
+        val run = if (detached) {
+            // 切り離し発火（D-23）。**nohup は使わない** — macOS の nohup は本環境で
+            // `can't detach from console`（exit 127）ターゲット exec 前に失敗する実測（K25・§kb-kotlin-native）。
+            // 素の `&` で孤児化すれば十分: 親（アプリ）終了時は SIGHUP 送信経路がなく（launchd/open 起動）、
+            // 孤児は launchd 養子で走り切る（Swift `Process` を wait しない発火と同性质）。
+            // scriptPath はガードにより `'` を含まないため素で埋め込んで安全。
+            runToolImpl("/bin/sh", listOf("-c", "/bin/sh $scriptPath >/dev/null 2>&1 &"))
+        } else {
+            runToolImpl("/bin/sh", listOf(scriptPath))
+        }
         return SwapResult.Applied(run.exitCode, run.output, scriptPath)
     }
 

@@ -369,3 +369,20 @@ K/N は注釈なし C 関数の `CFTypeRef` を追跡しない（§13 本体と�
 **検証の実情**: demo bundle は AX 許可が出ており gui-selftest の tile write 成功 path が緑
 （apply 10 回+検証連鎖・over-release クラッシュ無し）。`--mem-probe` H は TextEdit 不在で
 ヒット 0/50=判定不可だった → クローズは本番デプロイ後の leaks 2 点（armed窓 Δ≈0）に置く。
+
+## 14. 自己適用の切り離し発火と実機テストの刻み技（D-23・M25・2026-12-29 実測）
+
+- **macOS の `nohup` は開発シェル経路で exec 前に死ぬ**: `popen("/bin/sh -c 'nohup … &'")` で
+  `nohup: can't detach from console: No such process`（exit 127）となり**ターゲットに到達しない**。
+  素の `&` 孤児化で十分（`open`/launchd 起動のアプリは終了時に SIGHUP 送信経路がなく、孤児は
+  launchd 養子で走り切る — Swift era の `Process` を wait しない発火と同性质）。
+  `BindUpdate.installSwap(detached=true)` はこれで発火する
+- **実機自己適用テストは「新コードを古版数に刻む」で作る**: 自己適用する側は新コードなので、
+  古く公開済み Release を拾わせるには新コードビルドを `MARKETING_VERSION` 一時変更（pbxproj 単一
+  ソース）→ `kn-release.sh` → **pbxproj 即復元（刻みコミット禁止・刻み zip は upload 禁止）**で
+  入れる。更新先 Release 実体（本番署名 zip・匿名 curl 200 確認）で検証3段が通ることも事前確認
+- **TCC は差し替え後も維持**（実測）: swap は同一 bundle ID + 同一署名の bundle 内容置換なので
+  アクセシビリティ許可はそのまま（⌥⌘V・履歴窓そのままで可）。失敗時は swap 前に中断し旧 bundle
+  をリストア（`.konpetools-old-swap.app`）。成否ログは bundle 隣の `.konpetools-update.log`
+- auto チェック（起動 10s・以後 1 日）は**alert を出さずログのみ**。発火の口はメニュー
+  「アップデートを確認…」（`ConfirmUpdate` → 2 ボタン alert）

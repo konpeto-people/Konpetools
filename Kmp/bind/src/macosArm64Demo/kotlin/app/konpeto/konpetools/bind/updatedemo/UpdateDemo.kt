@@ -25,10 +25,11 @@ import app.konpeto.konpetools.bind.facade.string
 /// - フェイク HTTP サーバー（python3 http.server・127.0.0.1）に
 ///   `releases/latest`（GitHub API 互換 JSON）と配布 zip を置く
 /// - 使い捨てアプリディレクトリ（/tmp…）の `KonpeFake.app` を**本番に見立てた対象**にする
-///   （本番 guard は名前で発火するのでフェイク名 `KonpeFake.app` でなければ最初の一歩で拒否）
+///   （本番名パスも D-23 で拒否されないため、対象は常に /tmp 内の使い捨て dir を明示する）
 ///
 /// golden 一覧（すべて自動・exit 0 で GREEN）:
-/// 1. 安全装置: 本番パス `/Applications/KonpeTools.app` は **dryRun でも実モードでも常に拒否**
+/// 1. 安全装置（D-23 改訂）: 本番名パスは**名前は理由で拒否しない**。ガードは
+///    クォート/staged 実在/検証3段。staged 実在なら本番名宛 dryRun も Planned
 /// 2. 安全装置: パスに `'` / staged 実在チェック
 /// 3. fetchRelease + releaseFromJson（MiniJson）: フェイク API JSON を正しく読む
 /// 4. downloadTo → unzipZip（ditto）: zip を展開し staged bundle を得る
@@ -78,11 +79,21 @@ fun main(args: Array<String>) {
     }
     println("$TAG demo start base=$base work=$work target=$target（本番バンドルには触らない構成）")
 
-    // ---- 1/2. 安全装置 golden（ネットワーク不要・最初に固める） ----
+    // ---- 1/2. 安全装置 golden（ネットワーク不要・最初に固める。D-23 で名前拒否は廃止） ----
+    // /Applications 本番名宛でも「名前」は拒否理由にならないこと。ただし本実体は存在しないので
+    // **staged 不在で拒否**される（= 発火前に止まる別のガードが生きている）。
     val prodDry = BindUpdate.installSwap("/tmp/staged/KonpeTools.app", "/Applications/KonpeTools.app", "/tmp/work", dryRun = true)
-    check("安全装置: 本番パスは dryRun でも拒否", prodDry is BindUpdate.SwapResult.Rejected, (prodDry as? BindUpdate.SwapResult.Rejected)?.reasons?.firstOrNull() ?: "!!拒否されていない")
+    val prodReasons = (prodDry as? BindUpdate.SwapResult.Rejected)?.reasons.orEmpty()
+    check("D-23: 本番名は拒否理由にならない（dryRun・拒否理由=staged 不在のみ）",
+        prodReasons.isNotEmpty() && prodReasons.none { it.contains("本番") }, prodReasons.toString())
     val prodReal = BindUpdate.installSwap("/tmp/staged/KonpeTools.app", "/Applications/KonpeTools.app", "/tmp/work", dryRun = false)
-    check("安全装置: 本番パスは実モードでも拒否", prodReal is BindUpdate.SwapResult.Rejected)
+    val prodRealReasons = (prodReal as? BindUpdate.SwapResult.Rejected)?.reasons.orEmpty()
+    check("D-23: 本番名は実モードでも名前では拒否されない（staged 不在で拒否）",
+        prodRealReasons.isNotEmpty() && prodRealReasons.none { it.contains("本番") }, prodRealReasons.toString())
+    // staged 実在なら本番名宛 dryRun は Planned（自己適用経路が開いていること・/tmp 内なので実害なし）
+    val prodNamePlanned = BindUpdate.installSwap(target, "$work/KonpeTools.app", work, dryRun = true)
+    check("D-23: 本番名宛 dryRun は Planned（staged 実在）", prodNamePlanned is BindUpdate.SwapResult.Planned,
+        (prodNamePlanned as? BindUpdate.SwapResult.Rejected)?.reasons?.toString() ?: "")
     val quoted = BindUpdate.installSwap("/tmp/it's/staged.app", "/tmp/target/Fake.app", "/tmp/work", dryRun = false)
     check("安全装置: パス内クォート拒否", quoted is BindUpdate.SwapResult.Rejected)
     val noStaged = BindUpdate.installSwap("/tmp/definitely-missing-app/Staged.app", "/tmp/target/Fake.app", "/tmp/work", dryRun = false)
