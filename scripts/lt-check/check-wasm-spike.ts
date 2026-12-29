@@ -421,6 +421,77 @@ async function runUrls(server: { log: () => string }) {
 
 // =============================================================================================
 
+// =============================================================================================
+// mic — P2-5 マイク画面（実 `/m/<t>` ルート・DOM 契約 §3 の wasm 版）
+// 音声認識の有無はマシン/ブラウザ依存なので期待値にしない（React 網と同じ哲学）。
+// 「どの分岐でも .mic-status に『認識』」と DOM 構造、停止時の字幕クリア POST を見る。
+// =============================================================================================
+async function runMic(server: { log: () => string }) {
+  const MT = tok(server.log(), "m");
+  launchChrome(9441, "/tmp/rt-spike-chrome-mic", []);
+  await waitCdp(9441);
+  const cdp = new Cdp(9441);
+  await cdp.attach();
+  await cdp.navigate(`${BASE}/m/${MT}`);
+  const q = (sel: string, prop = "textContent") =>
+    cdp.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? String(e[${JSON.stringify(prop)}]) : null; })()`);
+  const waitQ = async (sel: string, prop = "textContent", re?: RegExp, timeoutMs = 8000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = (await q(sel, prop)) as string | null;
+      if (v != null && (!re || re.test(v))) return v;
+      if (Date.now() - t0 > timeoutMs) return v ?? "(無し)";
+      await Bun.sleep(150);
+    }
+  };
+
+  check("Mic: div.mic-page > h1 =字幕マイク（契約 §3）", "字幕マイク", await waitQ(".mic-page h1"));
+  check("★Mic: p.mic-note は React 版と一字一句（改行=半角1つの文間）",
+    "押すと音声認識が始まり、上映画面の下に字幕が出ます。音声の行き先は下の表示どおり。 画面オン・このタブ最前面のまま置いてください（閉じると止まります）",
+    await waitQ(".mic-page p.mic-note"));
+  check("Mic: トグル開始ラベル=▶ 字幕をはじめる", "▶ 字幕をはじめる", await waitQ("button.mic-toggle"));
+  check("★Mic: 子順 h1→p.mic-note→button.mic-toggle→div.mic-preview（engine/status は条件付き兄弟）",
+    "H1,P,BUTTON,DIV",
+    String(await cdp.eval(`[...document.querySelector(".mic-page").children].map(e => e.tagName).join(",")`)));
+  check("Mic: div.mic-preview[aria-live=polite]", true,
+    (await cdp.eval(`!!document.querySelector('.mic-preview[aria-live="polite"]')`)) === true);
+  check("★Mic: 空&非稼働時「まだ何も認識していません」(p.mic-old)", "まだ何も認識していません", await waitQ(".mic-preview p.mic-old"));
+
+  // fetch を押さえておく（wasm 橋は window.fetch を通る → 字幕クリア POST の着弾を見る）
+  await cdp.eval(`window.__posts = []; const of = window.fetch.bind(window);
+    window.fetch = (...a) => of(...a).then(r => { try { window.__posts.push(a[0] + " " + r.status + " " + ((a[1] && a[1].body) || "")); } catch {} return r; });`);
+
+  await cdp.click("button.mic-toggle");
+  const st = await waitQ(".mic-page p.mic-status", "textContent", /認識/, 8000);
+  check("★Mic: 開始押下で .mic-status に「認識」（分岐不問・オンデバイス/クラウド/無し）", true, /認識/.test(String(st)));
+  // 稼働中なら停止押下（許可エラー分岐では既に停止済み → 二重 start を避けて条件付き）
+  const labelNow = String(await q("button.mic-toggle"));
+  if (labelNow.includes("とめる")) await cdp.click("button.mic-toggle").catch(() => {});
+  const back = await waitQ("button.mic-toggle", "textContent", /字幕/, 8000);
+  check("Mic: 再押下で開始ラベルへ戻る（停止）", "▶ 字幕をはじめる", String(back));
+
+  // 停止（または許可エラー時の stop）で sendClear → /api/m/subtitle に空 final が飛ぶ（2xx）
+  let hit = false;
+  const t0 = Date.now();
+  for (; Date.now() - t0 < 6000; ) {
+    const arr = String(await cdp.eval(`(window.__posts || []).join("\\n")`));
+    hit = /\/api\/m\/subtitle 2\d\d \{"text":"","final":true\}/.test(arr);
+    if (hit) { console.log("  posts=" + arr.split("\n").slice(-3).join(" | ")); break; }
+    await Bun.sleep(200);
+  }
+  if (!hit) {
+    console.log("  [diag] status=" + String(await q(".mic-page p.mic-status")) +
+      " engine=" + String(await cdp.eval(`!!document.querySelector(".mic-engine")`)) +
+      " posts=" + String(await cdp.eval(`(window.__posts || []).length`)) +
+      " body=" + String(await cdp.eval(`JSON.stringify((window.__posts || []).slice(0,3))`).catch(() => "?")));
+  }
+  check("★Mic: 停止で字幕クリア POST（/api/m/subtitle {text:'',final:true} が 2xx）", true, hit);
+
+  const exc = cdp.lines.filter((l) => l.startsWith("[page-exc]"));
+  check("ページ例外ゼロ", "0", String(exc.length));
+  if (exc.length) console.log("  " + exc.join("\n  "));
+}
+
 makeStaging();
 const server = await bootServer();
 try {
@@ -429,8 +500,9 @@ try {
   else if (MODE === "core") await runCore(server);
   else if (MODE === "pad") await runPad(server);
   else if (MODE === "urls") await runUrls(server);
+  else if (MODE === "mic") await runMic(server);
   else {
-    console.error("usage: check-wasm-spike.ts <b|rtc|core|pad|urls>");
+    console.error("usage: check-wasm-spike.ts <b|rtc|core|pad|urls|mic>");
     process.exit(2);
   }
 } finally {

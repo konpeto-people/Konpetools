@@ -396,3 +396,17 @@ P2-1〜P2-4（`:contract`+golden / danmaku 1:1 / api・sse・theme / Pad・Urls�
   `clapPulse` は rnd 消費順 beats→gap が TS と同一であることが再現性の鍵
 - **`:contract`⇔core golden**: `ContractGoldenTest`（core commonTest・**test 専用依存**）が EVT 同順・
   語彙・上限・offShare を張る。片方だけ変えると core テストが赤くなる（製品コード不侵入）
+
+**P2-5 Mic 移植の追記実測（同日）**:
+
+- 橋 `SpeechGlue` に無い `processLocally`/`maxAlternatives`/静的 `available()/install()` は
+  **plate 宣言でその場言い直し**で足りた（橋追加不要・`dialog.showModal` と同じ判断が再確認）
+- **Kotlin 局所 fun は相互再帰できない**（前参照が unresolved）。`onError → startMic → newRec → onError`
+  は `var restartMic: suspend (String) -> Unit = {}` を先に宣言し宣言後 `restartMic = { … }` で結んだ
+- 橋 `onResult` は結果を**1 発ずつ**呼ぶ。React の「同一 result イベントの interim をマージして
+  1 発 sendInterim」は `openBuf` + `afterMillis(0)` フラッシュで再現（マクロタスク境界＝1 イベント単位）
+- **検査の fetch 押さえは 2 引数形**（`fetch(url, init)`・body は `a[1].body`）。wasm 橋も window.fetch を
+  通るので `window.fetch` ラップで URL/status/body がそのまま捕まる（字幕クリア POST `{"text":"","final":true}`
+  の 2xx 着弾をこれで張った）
+- DOM 契約 §3 の `p.mic-note` は **JSX 改行=半角スペース 1 個**まで再現して一字一句一致（React 網の
+  「分岐不問で『認識』」哲学も踏襲。headless の mic 有無はマシン依存なので期待値にしない）

@@ -12,8 +12,8 @@ import app.konpeto.konpetomoide.webapp.dom.elementById
 import kotlinx.browser.document
 import kotlinx.browser.window
 
-/** 画面実装の移植状況（P2-5/P2-6 で埋まる。webroot 開発中の暫定表示・本番ルートには出ない）。 */
-private val pendingScreens = setOf(Screen.DISPLAY, Screen.HOST, Screen.MIC)
+/** 画面実装の移植状況（P2-6 で埋まる。webroot 開発中の暫定表示・本番ルートには出ない）。 */
+private val pendingScreens = setOf(Screen.DISPLAY, Screen.HOST)
 
 private external interface BootPlate : kotlin.js.JsAny {
     var __konpeBooted: Boolean?
@@ -50,7 +50,8 @@ fun main() {
     val (screen, token) = routeOf(window.location.pathname)
     when (screen) {
         Screen.PAD -> if (token != null) mountPad(root, token) else noPage(root)
-        Screen.MIC, Screen.DISPLAY, Screen.HOST ->
+        Screen.MIC -> if (token != null) mountMic(root, token) else noPage(root)
+        Screen.DISPLAY, Screen.HOST ->
             if (screen in pendingScreens) pending(root, screen) else noPage(root)
         Screen.NONE -> noPage(root)
     }
