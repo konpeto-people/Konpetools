@@ -122,6 +122,8 @@ fun mountMic(
 ): () -> Unit {
     root.clearChildren()
 
+    // 参加者（マイク）のテーマも端末追随（Pad と同じ理由・plan-theme・P10-④）
+    watchSystemTheme()
     // --- 状態（React useState/useRef 対応） ---------------------------------------------------------
     var running = false
     var engine = "none" // none / local / cloud

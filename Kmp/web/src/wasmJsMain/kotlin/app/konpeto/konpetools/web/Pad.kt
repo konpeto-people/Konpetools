@@ -50,6 +50,10 @@ fun mountPad(
     token: String,
 ): () -> Unit {
     root.clearChildren()
+    // 参加者のテーマ真実はこの端末の prefers-color-scheme（`doc/plan-theme.md`・客席スマホを
+    // ステージの背景に縛らない）。plan-theme に対して配線が欠けていた（SelfTest のみで呼ばれ
+    // 参加者画面は常に dark 既定だった）を P10-④ で埋める（2026-12-30）
+    watchSystemTheme()
     // --- 状態（React useState 対応） -------------------------------------------------------------
     var text = ""
     var isQuestion = false
