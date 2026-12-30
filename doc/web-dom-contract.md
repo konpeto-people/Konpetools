@@ -27,7 +27,7 @@
 |---|---|---|
 | ★ | `.screen` | ルート。修飾クラス `idle-screen` / `sharing` / `toc-screen`（複合・順序なし） |
 | | `section.onair` | 上映枠。idle 時は `div.idle > img.qr.huge + p.idle-note` |
-| ★ | `p.badge.{kind}` | kind ∈ `topic/question/toc`。文言は `ONAIR_LABEL`（shared.ts） |
+| ★ | `p.badge.{kind}` | kind ∈ `topic/question/toc`。文言は `ONAIR_LABEL`（shared.ts）。**C-6（2026-12-30）**: 基本肌は konpetolin `components.css` `.badge` 正書（DOM・クラス不変）。`question` 色・`toc` pill はプレゼン固有修飾として styles.css 残置 |
 | ★ | `h1.onair-title.{kind}` | 上映タイトル。detail は `p.onair-detail`（有るときだけ） |
 | | `ol.onair-toc > li` | 目次上映中のみ。番号は list-style（文字列に焼かない）。空は `p.onair-detail`=「議題はまだ登録されていません」 |
 | ★ | `img.qr`（通常版） | 参加 QR。`src=/api/d/qr.svg?t=`（`naturalWidth>0` まで poll） |
@@ -35,7 +35,7 @@
 | | `div.share-layer.{state} > video.share-video` | `state ∈ connecting/live/error`。`sharing = state!=="off" && !tocOn`。live 以外だけ `p.share-caption`（「接続中…」/「映像が止まりました（司会タブを確認して）」/「共有が切れました（司会タブを確認して）」） |
 | ★ | `div.danmaku-item` | 弾幕 1 件。`span.danmaku-nick`（昵称）+ 本文 span。`--travel`/`animationDuration` は style |
 | ★ | `div.subtitle-band[aria-live=off]` | 字幕帯（下部固定・不透明）。`p.subtitle-final`（直近 2 行 join " "）+ interim 時 `p.subtitle-interim`。`control.subtitles` OFF で要素ごと消える |
-| ★ | `footer.status[aria-live=polite]` | `span.dot.up/.down`（SSE 接続）+ 再接続中… + `control.paused` 時「⏸ 弾幕を止めています」 |
+| ★ | `footer.status[aria-live=polite]` | `span.dot.up/.down`（SSE 接続）+ 再接続中… + `control.paused` 時「⏸ 弾幕を止めています」。**C-6**: 灯の色は正書（up=`--kl-accent`・down=`--kl-danger`・§7 承認済みの意図的変化）。blink はプレゼン固有として styles.css 残置 |
 
 契約として効かせる見張り（移行後も同等の挙動）: 映像 stall 見張り（2s×3→`report("error")`）、
 字幕 60s 見張りで消去、`EVT.snapshot` 時の `ready` 再要求。
@@ -77,7 +77,7 @@
 > `.warn` / `.clap` / `.host-burger[.down]` / `.on` は**名前のまま維持**。`.btn` 語彙は廃止。
 
 枠: `main.host` / `header.host-top[data-menu]`（`p.host-onair`・`span.idle-tag`・
-`span.badge.small.{kind}`・`button.button-ghost.mini.host-burger[.down]`・`button.button-ghost.mini`）/
+`span.badge.small.{kind}`（基本肌=konpetolin `.badge` 正書・C-6/2026-12-30・DOM 不変）・`button.button-ghost.mini.host-burger[.down]`・`button.button-ghost.mini`）/
 `div.host-scrim` / `div.host-tools#host-tools`（ボタン群: URL・開会/閉会・
 拍手 `.button-ghost.mini.clap`（**拍手中は `.button-primary.mini.clap`**）・一時停止
 `.button-ghost.mini[.warn]`・字幕 `.button-ghost.mini[.warn]`・消去・export・`span.host-conn`）。

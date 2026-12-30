@@ -105,13 +105,8 @@ body {
   border-bottom: 2px solid var(--line);
 }
 
-.badge {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: var(--accent);
-}
+/* バッジの地（large・letter-spacing・accent）は konpetolin `components.css` `.badge` 正書へ
+   移管（C-6・2026-12-30・DOM 不変）。ここからは kind/状態の固有修飾だけ */
 
 .badge.question {
   color: var(--question);
@@ -383,15 +378,9 @@ body {
   border-top: 1px solid var(--line);
 }
 
-.dot {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 50%;
-  background: #5cd685;
-}
-
+/* 灯の地と 2 色（up=accent・down=danger）は konpetolin `components.css` `.dot` 正書へ移管
+   （C-6・2026-12-30・DOM 不変）。点滅はプレゼン固有（再接続中の「生きてる感」） */
 .dot.down {
-  background: #ff6b6b;
   animation: blink 1s steps(2) infinite;
 }
 

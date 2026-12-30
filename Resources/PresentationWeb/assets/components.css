@@ -265,3 +265,29 @@
     background-size: 80px 80px;
     background-position: 0 0, 40px 40px;
 }
+
+/* ---- バッジ（語ラベル: ONAIR 等。「主役を飾らない見出し語」の地） ----
+   プレゼン（上映 ONAIR レベル・司会 badge.small）の実測肌からの昇格（2026-12-30・plan-p9 §7
+   バッチ 3 C-6）。DOM クラスはアプリ側既存のまま（`badge {kind}` / `badge small {kind}`）。
+   kind 色・pill 化・縮小などの個別変化はアプリ固有修飾の分工 */
+.badge {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--kl-accent);
+}
+
+/* ---- 接続灯（up=生・down=切の 2 色。点滅 animation はアプリ側の分工） ----
+   色は正書トークン（新色を作らない）。プレゼン従来の #5cd685/#ff6b6b から
+   accent/danger へ寄せた（§7 バッチ 3 でユーザー承認済みの意図的変化） */
+.dot {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--kl-accent);
+}
+
+.dot.down {
+    background: var(--kl-danger);
+}
