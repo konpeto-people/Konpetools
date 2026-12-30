@@ -54,6 +54,11 @@ konpetomoide から移植し、konpetools で 2026-12-19 に実測した制約�
 
 ## pbxproj bump の安全装置（konpetools の追加）
 
+> **P13 追記（2026-12-30）**: 下記の bash ゲート（sed + `head -n1`）は退役し、
+> konpetolin release ツール（`releaseGate`/`releaseBump`・`PbxprojSource` 行アンカー置換）へ移管。
+> 安全装置は同上へ継承され**強化**された: 全 occurrences 値一致必須（混在は failure・旧 `head -n1` は
+> 混在を黙って隠していた）、diff=MARKETING_VERSION 行数の機械検証、TAB/改行保持。以下は歴史読みとして残す。
+
 - sed 前に「`MARKETING_VERSION = ` の出現がちょうど 2 箇所（Debug/Release）」を gate、
   sed 後に「diff が +2/-2 のみ」を機械検証してから push（手書き pbxproj を機械が触るための歯止め）
 - bump commit の親は workflow の checkout 時点の main。マージと bump が競合すると

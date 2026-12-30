@@ -74,3 +74,22 @@ bash コピー）を退役し、Konpetolin に集約された release ツール�
   の存在を要確認**）
 - konpetolin 側は**実マージ本試験まで完了**（PR #2 → autolabel patch → bump commit
   `283407c`（gradle.properties+BuildInfo 同 commit）→ v0.2.6 ドラフト）。配線は本物
+
+### B5 実施記録（2026-12-30・本リポ実体でローカル検査まで）
+
+- 配線: `konpetolin-release.yml` 新設（`versionSource: pbxprojMarketing:KonpeTools.xcodeproj/project.pbxproj` /
+  `konpetolinRef: release-v1`・BuildInfo 2 行無し=§11-3「KT は無し」）→ `releaseYmlRender` で
+  `.github/workflows/release.yml` を thin caller 25 行に再生成（旧 bash 139 行を置換・buildinfo 入力は空文字）。
+  生成は mini host 経由（`-PkonpetolinRelease.repo=$PWD`）。**アプリビルドへのプラグイン適用・includeBuild なし**（§11-7）
+- 検査（すべて本リポ実体・dummy リポ不使用）: `releaseYmlCheck` 緑 / `releaseCheck` 緑
+  （軸1=0.9.0 厳密 semver・軸2/3 スキップ宣言=ツールの toml 規約が root 直下で本リポは `Kmp/gradle/` 配下。
+  kotlin 2.4.21 相互一致と pin 0.2.5=published konpetolin 版は**手突合済**・隣接 working copy 0.2.6 は未 Publish ドラフト）/
+  `releaseGate` は対象なし・現状維持・bump・ダウングレード失敗・非厳密 semver 失敗の 5 挙動を実 pbxproj で確認 /
+  `releaseBump` 往復: 0.9.1 実書き換え diff=+2/-2 のみ・TAB インデント/LF 保持をバイト列で確認 →
+  `git checkout` で復元 → 同値指定は no-op（write 短絡）を確認
+- **bootstrap §11-5 合格**: published Release `v0.9.0` 実在（`releases/latest` draft=false）→ 手動 Publish 不要
+- 随時ドキュメント追随: AGENTS.md「リリース」1 段落（生成物化の正体）/ kb-release-drafter.md pbxproj 安全装置節に
+  退役→ツール移管（旧 bash は歴史読み）の追記。`kn-release.sh`・Xcode・`release-drafter.yml`・pr-labels は無変更
+- **残（ユーザー）**: `workflow_dispatch` dry-run → run 目視 → PR 実マージ 1 件で従来同一挙動
+  （採番→bump commit→ドラフト）確認 → 旧 bash ゲート削除確定。この PR がその実マージ試験を兼ねる
+  （`feat/` ブランチ→semver:minor→0.10.0 採番予定。patch に落とすなら PR ラベルを人が差し替え）

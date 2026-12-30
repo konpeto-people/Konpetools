@@ -51,7 +51,9 @@
 開発はブランチ → PR → merge。ブランチ名で semver ラベルが
 自動付与され（`fix/… chore/…` → patch・`feature/…` → minor・`docs/…` → 採番除外）、
 merge 時に GitHub Actions が次の版を採番して **pbxproj の `MARKETING_VERSION` を bump** し、
-ドラフト Release を更新する（`.github/`・konpetomoide の移植）。
+ドラフト Release を更新する（P13・2026-12-30〜: `release.yml` は**生成物**の thin caller で、
+`Konpetolin/.github/workflows/release-lib.yml@release-v1` を呼ぶ。リリース設定の正は
+`konpetolin-release.yml`・更新は「正を編集 → `releaseYmlRender` で再生成」・親 plan §11）。
 main 直 push も「外部変更」として採番に数えられる（kb-release-drafter）ので、原則 PR に乗せる。
 
 1. （作成時）PR に採番根拠のラベル。無いと `PR Labels` check が赤くなる
