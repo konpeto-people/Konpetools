@@ -403,6 +403,10 @@ body {
 
 /* ---------- 参加者画面 ---------- */
 
+/* 上にも `env(safe-area-inset-top)`（2026-12-30 ユーザー要求「参加者画面の上下マージンがほぼない」）。
+   ホーム画面追加の全画面 PWA（`viewport-fit=cover`）は iPhone 上部に URL バーが無く、
+   1.25rem だけだと白いカードがステータスバー/ノッチにほぼ触れた（KM K3-1 と同じ教訓）。
+   通常のブラウザでは `env()` が 0 なので**見え方は不変** */
 .pad {
   min-height: 100%;
   display: flex;
@@ -410,7 +414,7 @@ body {
   gap: 1rem;
   max-width: 34rem;
   margin: 0 auto;
-  padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  padding: calc(1.25rem + env(safe-area-inset-top, 0px)) 1rem calc(1.25rem + env(safe-area-inset-bottom));
 }
 
 /* 上部の枠付きカードは廃止した（2026-11-05）。議題名をでかく出すと画面からの
