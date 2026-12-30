@@ -54,3 +54,23 @@ bash コピー）を退役し、Konpetolin に集約された release ツール�
   plist パーサ不採用は親 plan §8-3 の設計判断）
 - **public リポジトリの公開履歴**: 秘密スキャンは Konpetolin 側で実施済。本リポは元々 public で変化なし
 - tool ref ピン放置で旧ツール稼働 = 意図した挙動（升级は ref 1 行 PR で明示）
+
+
+---
+
+## 更新ノート（2026-12-30・親 plan §11 が確定変更 — konpetolin 実測で方式切替）
+
+親 plan §11 を**唯一の正**として読むこと。この plan md を書いた時点からの差分:
+
+- **§11-3 step 3 の「includeBuild + プラグイン適用」は廃止**。本リポの `settings.gradle.kts` に
+  `pluginManagement { includeBuild(...) }` を**追加しない**・`app.konpetolin.release` を**適用しない**
+  （Kotlin 系プラグイン build をアプリ realm に取り込むと KGP 二重ロードで wasm ビルドが壊れる実測・
+  親 plan §11-7）
+- BuildInfo は tool `generateBuildInfo` の**チェックイン生成物**に変更。正の yml に
+  `buildinfoDir` / `buildinfoPackage` の 2 行を足し、初回 1 回だけ生成して commit。
+  以後 CI の bump 直後に自動再生成・ズレは `releaseCheck` 軸 4 が赤くする
+- §11-5 に**初回 bootstrap**ルール追加（published Release が 0 個なら版本源現値で 1 回手動 Publish。
+ KM は v1.0.0・KP は v3.0.0 のリリースが既にあるので通常不要。**KT は v0.9.0 の GitHub Release
+  の存在を要確認**）
+- konpetolin 側は**実マージ本試験まで完了**（PR #2 → autolabel patch → bump commit
+  `283407c`（gradle.properties+BuildInfo 同 commit）→ v0.2.6 ドラフト）。配線は本物
