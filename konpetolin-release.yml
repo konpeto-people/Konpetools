@@ -9,8 +9,8 @@
 # CURRENT_PROJECT_VERSION は射程外（親 plan §7）
 versionSource: pbxprojMarketing:KonpeTools.xcodeproj/project.pbxproj
 
-# リリース・ツールのピン（§9-6: タグピン必須・更新は release-vN を新タグにして 1 行 PR）
-konpetolinRef: release-v1
+# リリース・ツールのピン（§9-6 改訂: konpetolin の published Release タグ・更新は新タグへ 1 行 PR + 再生成）
+konpetolinRef: v0.2.8
 
 # BuildInfo は無し（§11-3「KT は無し」）: アプリ版本＝pbxproj の MARKETING_VERSION で、
 # BuildInfo.APP_VERSION を読む KMP ソースを持たない。プレゼン web（Kmp）もこの機構に絡めない

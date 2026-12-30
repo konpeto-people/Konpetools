@@ -19,7 +19,7 @@ bash コピー）を退役し、Konpetolin に集約された release ツール�
    `pbxprojMarketing`（正は `KonpeTools.xcodeproj/project.pbxproj` の `MARKETING_VERSION` —
    現在値 0.9.0・2 箇所 Debug/Release・**位置と Xcode 語彙は動かさない**。
    Xcode archive と `scripts/kn-release.sh` が同じ行を読む既存の単一正運用は不変）。
-   tool ref ピン（`release-vN`）、drafter 設定パス
+   tool ref ピン（現 `v0.2.8`= konpetolin の Release タグ・§9-6 改訂）、drafter 設定パス
 2. **`.github/workflows/release.yml` を `releaseYmlRender` 生成の thin caller（~15 行）に置換**。
    旧 bash（sed 読み・`head -n1`）は**削除**。読み手（Xcode・`kn-release.sh`）は変更ゼロ。
    `release-drafter.yml`（ラベル政策）は本リポに残す
@@ -121,3 +121,14 @@ bash コピー）を退役し、Konpetolin に集約された release ツール�
     この PR を実マージ試験に兼ねる（minor 0.10.0 or 人が patch へ）
   - **B（指摘の手順）**: この PR を人手 skip-changelog でマージ（no-op スモーク）→
     マージ後 Actions UI で dry-run 目視 → 次の feature/fix 1 件で従来同一確認 → ここで ✅
+
+---
+
+## 更新ノート 2（2026-12-31・v0.2.8 ピン移行）
+
+- ピン方式が改訂された（親 plan §9-6/§11-8）: `release-vN` 平行タグではなく **konpetolin の
+  published Release タグ（現 `v0.2.8`）をピン**。CI の tool checkout には `tool-ref`
+  （reusable と同値）が自動で乗り、wire と tool が 1 ピンで同期する（composite 廃止）
+- 本リポの追随: `konpetolinRef: v0.2.8` + `release.yml` 再生成。上記「実装/検証」節の
+  `release-v1` 記述は当時の記録として残す（現行の正は本节）
+- 実マージ本試験も完了済（main の `chore(release): v0.10.0 [skip ci]` bump commit 実在）
