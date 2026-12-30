@@ -66,36 +66,14 @@
 }
 
 /* ---- 下から出るシート ---- */
-.sheet-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    display: none;
-    align-items: flex-end;
-    justify-content: center;
-    background: var(--kl-scrim);
-}
+/* ---- 下出しシート（P11 B2・2026-12-30）----
+ * 幾何（暗幕・配置・420px・角丸 18・sticky 操作行・自然幅ボタン・キーボード inset）は
+ * **konpetolin `overlays.css` の「bottom sheet 幾何正書」1 箇所**へ統一（基準=KM アルバム作成）。
+ * ここに几何を持っていた時代（560px/82dvh/flex:1）は KM と見た目が分裂していた張本人のため、
+ * 語彙だけ残して削除。クラス: `.sheet-backdrop`/`.sheet-scrim`（開閉は `is-open`）→ `.sheet`。
+ * 読むアプリは `overlays.css` を本体 CSS の後ろで読むこと（KP index.html の link 順） */
 
-.sheet-scrim.is-open {
-    display: flex;
-}
-
-.sheet {
-    width: 100%;
-    max-width: 560px;
-    max-height: 82dvh;
-    overflow-y: auto;
-    background: var(--kl-sheet);
-    border: 2px solid var(--kl-ink);
-    border-bottom: 0;
-    border-radius: 24px 24px 0 0;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    -webkit-overflow-scrolling: touch;
-}
-
+/* シート内の見出し行（タイトル + 閉じる）。配置系はアプリ固有（konpetolin-ui `BottomSheet` が生成） */
 .sheet-header {
     display: flex;
     align-items: center;
@@ -115,14 +93,8 @@
     color: var(--kl-text-dim);
 }
 
-.sheet-actions {
-    display: flex;
-    gap: 12px;
-}
-
-.sheet-actions > button {
-    flex: 1;
-}
+/* シート操作行の幾何（flex・sticky・自然幅 `flex:none`）は `overlays.css` 幾何正書へ移管済み
+   （P11 B2）。全幅 `flex:1` は撤廃——決定②で正書既定=自然幅（KM 基準）に統一 */
 
 /* ---- 中央ダイアログ ---- */
 .dialog-overlay {
