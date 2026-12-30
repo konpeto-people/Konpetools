@@ -28,6 +28,7 @@ import app.konpetolin.dom.appendTextArea
 import app.konpetolin.dom.clearChildren
 import app.konpetolin.js.getItem
 import app.konpetolin.js.setItem
+import app.konpetolin.ui.SegmentedToggle
 import kotlinx.browser.document
 import org.w3c.dom.HTMLElement
 import kotlin.js.JsAny
@@ -86,11 +87,11 @@ fun mountPad(
     val row1 = form.appendDivRow()
     val count = row1.appendSpan("count")
     val mode = row1.appendDivRole("mode", "group", "投稿の種類")
-    // ★form 内 button は既定 submit。React 版どおり **type=button**（効かないと種別トグルが発信になる）
-    val btnComment = mode.appendButton("コメント")
-    btnComment.type = "button"
-    val btnQuestion = mode.appendButton("質問")
-    btnQuestion.type = "button"
+    // C-3（契約 §2 改訂 2026-12-30）: konpetolin ui の SegmentedToggle（動くピル・スライド選択）。
+    // onIndex が render を呼ぶので**構築は render 宣言の後**（local fun は宣言前参照できない）。
+    // ここでは器だけ先に作って DOM 位置を保つ。`type="button"` は部品本体（0.2.5）が付ける —
+    // form 内 button は既定 submit で、効かないと種別トグルが発信になる（旧実装で明示していた防災）
+    var modeToggle: SegmentedToggle? = null
     val row2 = form.appendDivRow()
     val nickLabel = row2.appendLabel("nick-label")
     nickLabel.textContent = "おなまえ（任意）"
@@ -132,10 +133,8 @@ fun mountPad(
         input.maxLength = max
         count.textContent = "$used/$max"
         setClass(count, "full", used >= max)
-        setClass(btnComment, "on", !isQuestion)
-        setClass(btnQuestion, "on", isQuestion)
-        btnComment.setAttribute("aria-pressed", (!isQuestion).toString())
-        btnQuestion.setAttribute("aria-pressed", isQuestion.toString())
+        // 選択の正書は is-selected + aria-pressed（部品の sync が揃える・契約 §2 C-3）
+        modeToggle?.sync(if (isQuestion) 1 else 0)
         sendBtn.disabled = pending || used == 0
         sendBtn.textContent = if (pending) "送信中…" else if (isQuestion) "質問を送る" else "送る"
 
@@ -183,6 +182,12 @@ fun mountPad(
         render()
     }
 
+    // --- トグル構築（render 宣言の後・local fun 参照のため） ------------------------------------------
+    modeToggle = SegmentedToggle(mode, listOf("コメント", "質問")) { index ->
+        isQuestion = index == 1
+        render()
+    }
+
     // --- 結線（React の onChange/onClick/onSubmit 対応） ---------------------------------------------
     input.addEventListener("input") { ev ->
         text = ev.currentValue()
@@ -191,14 +196,7 @@ fun mountPad(
     nick.addEventListener("input") { ev ->
         nickname = ev.currentValue()
     }
-    btnComment.onClick {
-        isQuestion = false
-        render()
-    }
-    btnQuestion.onClick {
-        isQuestion = true
-        render()
-    }
+    // トグルの結線は SegmentedToggle の onIndex に入っている（C-3・旧 btnComment/btnQuestion の onClick は消えた）
     form.addEventListener("submit") { ev ->
         ev.preventDefault()
         launch { send() }

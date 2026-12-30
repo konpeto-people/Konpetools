@@ -335,9 +335,14 @@ async function main() {
         await evalJs(`document.querySelector(".pad-input").placeholder`));
       check("質問トグルで送信ラベル", "質問を送る",
         await evalJs(`document.querySelector(".pad-send").textContent`));
+      // C-3（2026-12-30 契約改訂）: SegmentedToggle の選択正書 is-selected（旧 class="on" 廃止）
+      check("質問トグルで .toggle.is-selected", "質問",
+        await evalJs(`document.querySelector(".mode .toggle.is-selected")?.textContent`));
       await evalJs(`[...document.querySelectorAll(".mode button")].find(b => b.textContent === "コメント").click()`);
       check("コメント戻しで placeholder 復元", "ひと言、自由に",
         await evalJs(`document.querySelector(".pad-input").placeholder`));
+      check("コメント戻しで .toggle.is-selected", "コメント",
+        await evalJs(`document.querySelector(".mode .toggle.is-selected")?.textContent`));
       // 未知トークンのページルートは **サーバ側 404**（React まで届かない・check-api と同じ契約）。
       // `p.stale`（QR 読み直し案内）は「読み込み時は有効 → セッション中に失効」でしか出ないため、
       // ブラウザ網では再現不能 → P3 実機項目（再起動後の旧 QR 読み直し）で担保する

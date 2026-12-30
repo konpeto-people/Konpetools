@@ -25,6 +25,7 @@ kotlin {
     sourceSets {
         wasmJsMain.dependencies {
             implementation(libs.konpetolin.dom)
+            implementation(libs.konpetolin.ui)
             implementation(project(":contract"))
         }
     }

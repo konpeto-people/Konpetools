@@ -47,7 +47,7 @@
 | ★ | `main.pad > form.pad-form` | ルート。`label.sr-only[for=text]`（コメント/質問） |
 | ★ | `textarea#text.pad-input` | placeholder ★「ひと言、自由に」⇄★「司会者に読んでほしい質問」。`maxLength`=LIMITS（comment 200/question…shared.ts 由来） |
 | | `div.pad-row > span.count` | `n/max`。`used>=max` で `span.count.full` |
-| ★ | `div.mode[role=group] > button` | 2 ボタン「コメント」「質問」。active は `class="on"` + `aria-pressed` |
+| ★ | `div.mode.toggle-row[role=group]`（`div.toggle-thumb` + `button.toggle`×2） | konpetolin ui `SegmentedToggle`（動くピル・スライド選択。**C-3 契約改訂 2026-12-30**・旧 `div.mode > button` の `class="on"` は廃止）。2 セグメント「コメント」「質問」はラベル不変。選択は `.toggle.is-selected` + `aria-pressed="true"`。ボタンは `type="button"`（form 内でトグルが送信を起こさない。konpetolin-ui 0.2.6 で正書化） |
 | | `input#nick.pad-nick` | `label.nick-label`=「おなまえ（任意）」。localStorage `rt.nickname` に保存 |
 | ★ | `button.pad-send.button-primary.wide[type=submit]` | ラベル ★「送る」⇄★「質問を送る」⇄「送信中…」。`disabled = pending || used===0`（C-2 で正書 `button-primary wide` を併記・2026-12-30） |
 | ★ | `p.pad-foot[role=status]` | 通常 `span.pad-onair`（★「上映中: …」/「いま議題は出ていません…」/「つながっています…」）、错误時 `span.error`、★送信後 `span.pad-sent`=「送信済み n 件」 |

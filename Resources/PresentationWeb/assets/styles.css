@@ -469,14 +469,28 @@ body {
   color: var(--accent);
 }
 
+/* 幾何（アプリ側分工・正書 components.css のコメントどおり）。同 row の `.pad-nick` と同じ
+   `flex:1` で残り幅を埋める — 親が shrink-to-fit だと `.toggle{flex:1}` の伸縮余地がゼロに
+   なり等分が効かない（実測: コメント 88px/質問 56px で thumb の半分位置が「質問」区切りに
+   届かずピルが噛み合わなかった・2026-12-30）。幅が決まればセグメント等分=thumb と一致 */
 .mode {
+  flex: 1;
+}
+
+/* 種別トグルの肌は konpetolin 正書 `.toggle-row/.toggle/.toggle-thumb`（components.css）へ
+   移管した（C-3 契約改訂・2026-12-30）。パッドの `.mode` は器（role=group の入る div）に
+   なるので旧 `.mode` 肌は離脱 — **司会の件数タブ（C-5 議論待ち）が同じ肌を使っていた**ため、
+   `.host-tabs` へリネームしてここで維持する（見た目は 1 ピクセルも変えない）。
+   ※狭い窓の `.host-tabs{display:flex}`（のちほど media 内）が base の display:none を
+   後勝ちで戻す順序は改名前と同じ */
+.host-tabs {
   display: flex;
   border: 1px solid var(--line);
   border-radius: 0.6rem;
   overflow: hidden;
 }
 
-.mode button {
+.host-tabs button {
   padding: 0.5rem 0.9rem;
   border: 0;
   background: transparent;
@@ -487,7 +501,7 @@ body {
   touch-action: manipulation;
 }
 
-.mode button.on {
+.host-tabs button.on {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
@@ -964,7 +978,8 @@ kbd {
     white-space: normal;
   }
 
-  /* タブバーは参加者画面の `.mode` そのもの。`flex: 0 0 100%` でヘッダの 2 行目に張る */
+  /* タブバーの器は `.mode.host-tabs`（class は契約どおり残る）。肌は上の `.host-tabs`。
+     `flex: 0 0 100%` でヘッダの 2 行目に張る */
   .host-tabs {
     display: flex;
     flex: 0 0 100%;
