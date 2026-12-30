@@ -520,7 +520,10 @@ body {
 }
 
 /* 参加者画面のフッター。送信状態と「いま何について書いているか」をここ 1 行に寄せる。
-   `margin-top: auto` で画面下に固定（短い内容でも居場所が変わらない） */
+   `margin-top: auto` で画面下に固定（短い内容でも居場所が変わらない）。
+   区切り線（border-top）は**無し**（2026-12-30 ユーザー決定「区切り線要らなくない」— ボタンの下に
+   余白だけあけて文字が来れば十分。旧 `.btn.primary` 時代は枠と離れていたが、枠 0 の大ボタンでは
+   線だけが浮いて見えた）。余白 `padding-top` はそのまま残す */
 .pad-foot {
   display: flex;
   flex-wrap: wrap;
@@ -530,7 +533,6 @@ body {
   min-height: 1.4em;
   margin: auto 0 0;
   padding-top: 0.6rem;
-  border-top: 1px solid var(--line);
   font-size: 0.8125rem;
   color: var(--dim);
 }
