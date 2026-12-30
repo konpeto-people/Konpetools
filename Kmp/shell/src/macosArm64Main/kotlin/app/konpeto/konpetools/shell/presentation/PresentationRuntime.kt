@@ -4,7 +4,6 @@ package app.konpeto.konpetools.shell.presentation
 
 import app.konpeto.konpetools.core.api.KonpeFileIO
 import app.konpeto.konpetools.core.api.AppSettings
-import app.konpeto.konpetools.core.api.HttpListenException
 import app.konpeto.konpetools.core.api.PRESENTATION_CMD_TIMEOUT_MS
 import app.konpeto.konpetools.core.api.PresentationDefaults
 import app.konpeto.konpetools.core.api.PresentationFunnelClose
@@ -172,13 +171,15 @@ class PresentationRuntime(
         val srv = PresentationServer(st, port, statics)
         // 定期 autosave は無い（ユーザー決定 2026-12-22「autosave 機能はいらない」）。
         // 保存はメニュー「保存」と停止時（stop）の 2 経路のみ。CLI と同じファイルを書く
-        try {
-            srv.start() // R8 契約: bind 失敗は同期 throw（「起動できた顔で死んでいる」を作らない）
-        } catch (e: HttpListenException) {
-            return "ポート $port を取れません（`--lt-serve` や他アプリが起動していませんか？）\n${e.message ?: e}"
-        } catch (e: Throwable) {
-            return "ポート $port を取れません（`--lt-serve` や他アプリが起動していませんか？）\n${e.message ?: e}"
-        }
+        // R8 契約: bind 失敗は同期 throw（「起動できた顔で死んでいる」を作らない）。
+        // 従来は HttpListenException と Throwable の 2 段 catch で文言は同一だったため、
+        // 全例外を同じ文にして返す（throw 系はここを通ると文に倒される・挙動不変）
+        runCatching { srv.start() }.fold(
+            onSuccess = { },
+            onFailure = { e ->
+                return "ポート $port を取れません（`--lt-serve` や他アプリが起動していませんか？）\n${e.message ?: e}"
+            },
+        )
         server = srv
         state = st
         sessionTokens = tokens
@@ -262,13 +263,12 @@ class PresentationRuntime(
         val st = state ?: return
         background {
             if (!funnelBusy.compareAndSet(0, 1)) return@background // 連打防止（操作中は無視）
-            val report = try {
+            // 例外は従来どおり文に倒す（runCatching は catch (Throwable) と同型）。
+            // funnelBusy の解放は try/finally と同じく成否を問わず必ず通る
+            val report = runCatching {
                 if (funnelURL == null) openFunnelInner(srv, st) else closeFunnelInner(srv, st)
-            } catch (e: Throwable) {
-                "funnel 操作で例外: ${e.message ?: e}"
-            } finally {
-                funnelBusy.value = 0
-            }
+            }.getOrElse { e -> "funnel 操作で例外: ${e.message ?: e}" }
+            funnelBusy.value = 0
             onMain { done(report) }
         }
     }

@@ -15,6 +15,9 @@ kotlin {
     sourceSets {
         commonTest.dependencies {
             implementation(kotlin("test"))
+            // M26 P2-1: EVT・DTO 契約（`:contract`）とのgolden一致。**test 専用依存** —
+            // 製品コードの依存方向（shell→ui/bind→core の一方向）には触らない
+            implementation(project(":contract"))
         }
     }
 }

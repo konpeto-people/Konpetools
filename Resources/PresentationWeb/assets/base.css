@@ -1,0 +1,67 @@
+/*
+ * konpetolin base（P3）: reset と body。`tokens.css` のあとに `<link>` で素読みする。
+ * 幾何（overflow / height など画面構成）はアプリ固有なのでここに無い。
+ */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: var(--kl-bg);
+    color: var(--kl-text);
+    font-family: var(--kl-font);
+    /* 長押し・ピンチでブラウザジェスチャに取られないようにする（編集アプリで必須）
+       とラバーバンドの連鎖スクロール止め（KM 実証の 2 種） */
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+}
+
+button,
+input,
+textarea,
+select {
+    font: inherit;
+}
+
+/* 共通の無効化（透過 + 彩度落とすだけ。部品固有スタイルに重ねて効かせる・KP PAINT-6 由来） */
+button:disabled {
+    opacity: 0.45;
+    filter: saturate(0.5);
+}
+
+/* 起動中の 1 行（wasm が mount するまで）。起動失敗は白い（まっ青の）画面にしない */
+.booting {
+    margin: 0;
+    padding: 16px;
+    color: var(--kl-text-dim);
+    font-size: 14px;
+}
+
+.boot-error {
+    margin: 24px;
+    font-size: 14px;
+    color: var(--kl-danger);
+    white-space: pre-wrap;
+}
+
+/* 視覚障がい者向けのラベル（読む人専用・見た目は消す）。プレゼン契約 §2 の `label.sr-only` 系譜、
+   P9-0 ギャップ記録より（アプリ側各自だったものを共通化・既存の自前定義は後読みでそのまま勝つ） */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}

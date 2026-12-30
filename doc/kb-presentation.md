@@ -328,3 +328,127 @@ banner に funnel URL。public 経路で healthz `ok konpetools (swift)`・参�
   SwiftPM 実行物 + codesign + ファイルシグナルでの決定的タイミング」で作るのが速い
   （占有者 kill のタイミングを sleep で合わせると必ず競合する。`dead.flag` のような
   観測可能イベントで待たせる）
+
+## 15. M26 P1 橋実走実測（2026-12-29・Kotlin/Wasm×wasm-dom 0.3.0・`check-wasm-spike.ts` b=14/0 rtc=13/0）
+
+実 `--lt-serve` + `--lt-webroot` のスパイクページ（`Kmp/web/.../Spike.kt`）で橋を実走した結果。
+**abort ゲート通過**（B3 成立・B2 結線可）。再実行: `bun scripts/lt-check/check-wasm-spike.ts <b|rtc>`。
+
+- **B1 fetch**: POST 201 / 未知トークン **404**（403 区別なし・check-api と同じ契約）/ 空 text・
+  壊 JSON 422 / `keepalive=true` でも 201。`fetchRequest` の headers/body/keepalive は素で使える
+- **B2 SSE**: `openEventSource`+`onNamed` で全イベント受診。`lastEventId` は**数値文字列**で届く。
+  閉じて `?since=<id>` で開くと ring の残り（リプレイ 1 件）が着弾・snapshot は再載されない。
+  heartbeat（サーバ 20s 周期・**event 名 `hb`**）受信が続く限り 45s watchdog は不发火。
+  45s 欠測→close/open+since の結線は橋の口だけで書ける（実路では不发火を確認）
+- **B3 RTC（最大の山）**: 同一 Mac **headless Chrome 2 プロセス**で
+  offer(iceRestart)→answer→**track→初フレーム（videoWidth>0）→connected→capMaxBitrate=true→
+  offer 差し替え再造作→2 回目の初フレーム**まで全部緑。React `share.ts` の教訓
+  （candidate キュー・connected 後 cap・再造作）は**橋の String 越境 API で等価に再現できた**
+- **実測の落とし穴 3 個**:
+  1. headless では `getDisplayMedia` が **無期限 pending**（`--auto-select-desktop-capture-source`
+     を渡しても取れる display が無い）。headless 検査は fake device
+     （`--use-fake-ui/-device-for-media-stream` + getUserMedia）で同一通路を検証。
+     **実ピッカー・auto-select は headed/実機の検査項目**として残る
+  2. 別プロセス Chrome 同士の ICE は `--force-mdns-hide-send-address=false` が無いと詰む
+     （mDNS 候補を相手が解れない・React 時代の実測の橋版。同じブラウザ 2 窓でも同じ）
+  3. **role ルート（`/d/<t>` 等）はサーバが 302 で cookie 昇格**するため **URL クエリが消える**。
+     スパイクのように URL パラメータを運ぶものは **hash（`#mode=…`）で渡す**のが唯一の安全路
+     （ブラウザはリダイレクトでも断片を保つ）。→ `doc/web-dom-contract.md` §0 に関連
+- **B5**: localStorage 往復/削除・`prefersLight()`・`canReadClipboard()` とも橋で足りる。
+  clipboard 書き込みの trusted クリック実走は React 版 check-browser と同一経路（P0-2 で緑済）
+- **B7**: 橋全部込みのスパイクビルドで **wasm 91KB + js 15KB（gzip 前・計 ~106KB）**。
+  `:web:clean` → 2 回ビルドが**バイト一致**（決定的ビルド OK・check-web-artifact 相当が将来成立する前提）。
+  Konpetomoide 本番 anchor 816KB に対して当アプリは画面規模が小さいので 1.5MB 予算は楽に見える
+- **wasm-dom 側の小所感（橋は無変更で通った）**: `suspend` ラムダ引数高阶は SAM 変換不可で
+  `suspend fun` 側に寄せる（呼び出し側学）。`launch`（async）と `JsPromise.awaitOrThrow` で
+  コルーチン結線は十分。`Reflect.construct` ベースの `createPeer`/`openEventSource` は
+  headless Chrome 159 で実動
+
+## 16. M26 P2 クローン実測（2026-12-29・Kotlin/Wasm×wasm-dom・`check-wasm-spike.ts <core|pad|urls>`）
+
+P2-1〜P2-4（`:contract`+golden / danmaku 1:1 / api・sse・theme / Pad・Urls）の実測。検査は
+`bun scripts/lt-check/check-wasm-spike.ts <b|rtc|core|pad|urls>`（b 14・rtc 13・core 13・pad 13・urls 11・全 0）。
+
+- **静的配付レイアウト固定**: `BundleWebStaticProvider` は `index.html` と `/assets/**` しか配らない
+  （フラット配置の `/web.js`・`/styles.css` は 404 → WasmGC フォールバックが出て一見「ブラウザ非対応」に
+  見えるわな）。**wasm 成果物は `{index.html, assets/{web.js,*.wasm,styles.css}}`**
+- **web.js は `<script type="module" src>` で直接読む**: 動的 `import("/assets/web.js")` は
+  module コンテキストで webpack の自動 publicPath が落ちる（`Automatic publicPath is not supported`）。
+  ローダは ①`window error`(web.js 由来) ②`unhandledrejection`+boot 旗 ③10 秒 boot 旗見張り の 3 段。
+  boot 旗は `main()` が `window.__konpeBooted = true`（external plate 代入で OK）
+- **plate 代入の化け（Kotlin スコープの落とし穴）**: `{ text = draft }` のように
+  **lambda 内の子プロパティ名が外側クロージャの変数名と同種**だと、代入が**外側変数へ落ち**
+  plate は `{}` のまま（ローカルスコープ > 暗黙レシーバーの実測。`jsJsonStringify` すると `body={}`）。
+  Plate 名衝突は右辺だけでなく**左辺も**効く。回避: 変数名を変えるか、`jsonEscape` 文字列組み立てに
+  寄せる（Pad の送信 body は後者で確定動作）
+- **form 内 `<button>` は既定 submit**: 種別トグル（コメント/質問）がそのまま送信ボタンになる。
+  React 版どおり `type="button"` 必須（検査の trusted クリックで黙って発火した）
+- **`urls.base` は LAN IP 既定**: `-presentationBaseURL ""` でも `/api/h/urls` の base は LAN IP
+  （会場配り前提）。検査は localhost 接頭辞でなく**応答値そのものと一致**を見る
+- **POST 認証はヘッダ（または cookie）が効く**: パストークンが化けても `x-rt-token` が有効なら 201。
+  404 契約検査は**パスとヘッダの両方**を化かして打つ（片方だけ通すと 201 が返る）
+- **wasm で読めないもの（wasm-dom 教訓の追撃）**: `String` は `JsAny` でないので JS 文字列は
+  「external 宣言の `String` プロパティ」か「`jsJsonStringify` して Kotlin で割る」の 2 路のみ
+  （scalar 用に mini パーサ `jsonStringScalar`/`jsonStringArrayRaw` を `:web Wire.kt` に置いた）。
+  `JsArray` は `.length` と `[i]` で回れる（`size` は無い）
+- **danmaku テスト移植の教訓**: Kotlin 識別子は数字・★ 始まり不可（`一脈…`/`星_…` に）。
+  仮想時刻ループは**同一 ArrayDeque をまたぐ**こと（写しを渡すと消費が保存されず二重に飛ぶ）。
+  `clapPulse` は rnd 消費順 beats→gap が TS と同一であることが再現性の鍵
+- **`:contract`⇔core golden**: `ContractGoldenTest`（core commonTest・**test 専用依存**）が EVT 同順・
+  語彙・上限・offShare を張る。片方だけ変えると core テストが赤くなる（製品コード不侵入）
+
+**P2-5 Mic 移植の追記実測（同日）**:
+
+- 橋 `SpeechGlue` に無い `processLocally`/`maxAlternatives`/静的 `available()/install()` は
+  **plate 宣言でその場言い直し**で足りた（橋追加不要・`dialog.showModal` と同じ判断が再確認）
+- **Kotlin 局所 fun は相互再帰できない**（前参照が unresolved）。`onError → startMic → newRec → onError`
+  は `var restartMic: suspend (String) -> Unit = {}` を先に宣言し宣言後 `restartMic = { … }` で結んだ
+- 橋 `onResult` は結果を**1 発ずつ**呼ぶ。React の「同一 result イベントの interim をマージして
+  1 発 sendInterim」は `openBuf` + `afterMillis(0)` フラッシュで再現（マクロタスク境界＝1 イベント単位）
+- **検査の fetch 押さえは 2 引数形**（`fetch(url, init)`・body は `a[1].body`）。wasm 橋も window.fetch を
+  通るので `window.fetch` ラップで URL/status/body がそのまま捕まる（字幕クリア POST `{"text":"","final":true}`
+  の 2xx 着弾をこれで張った）
+- DOM 契約 §3 の `p.mic-note` は **JSX 改行=半角スペース 1 個**まで再現して一字一句一致（React 網の
+  「分岐不問で『認識』」哲学も踏襲。headless の mic 有無はマシン依存なので期待値にしない）
+
+**P2-6 Display 移植の追記実測（同日）**:
+
+- **孤児ノードは render を殺す（大砲の落とし穴）**: 骨格製作で `stage` を作って `danmakuArea` への
+  `appendChild` を漏らすと、後続の `insertBefore(layer, stage)` / `removeChild` が **NotFoundError で
+  throw** し、その throw が SSE リスナ抜けても画面は静か（ページ例外ゼロ）— **以後の全 render が
+  同期箇所の手前で中断**して「onair だけ効き、共有/弾幕/字幕/footer が全部死んだ」ように見えた。
+  教訓: ①`insertBefore` の基準ノードは必ず実接続を確認 ②削除は `removeChild` でなく **`el.remove()`**
+  （親無しで黙る）③「一部効き一部死」は render 中断の疑いで同期順を疑う（wasm 側 debug log で
+  分岐別に着弾を張るのが最速）
+- **局所 fun の前参照は張れない**（相互再帰も不可）。render をまたぐコールバック（playing リスタ等）は
+  `var rerender: () -> Unit = {}` を先に宣言し定義後 `rerender = { render() }` で結ぶ
+- 保持/再構築の線引き（reconciler 不在）: **画像・video・弾幕 stage はインスタンス保持**で
+  `insertBefore`/差し戻し、onair 中身・字幕帯・footer は都度再構築（ノード小・画像なし）。
+  QR img を再構築で張り直すと読み込みのちらつきが出る
+- 共有 answer 側は橋 `RtcGlue` で足りた（`setRemote→drain→createAnswer` は setLocalDescription 済み SDP を
+  返す）。offer 差し替えは PC 破棄再造作 + candidate キュー再生成（Spike P1 教訓の生産コード化）
+
+**P2-7 Host 移植と dialog の穴（同日）**:
+
+- **headless では `<dialog>` の close イベントが飛ぶ経路と飛ばない経路がある（大穴）**: native Esc は
+  `cancel` だけ出て **close が来ない**（`open` だけ false になる）。`showModal()` 直後の `close()` も
+  飛ばない（新規 dialog で JS から show+close しても無発火を実測）。実ブラウザでは飛ぶので
+  **close は「後始末の唯一の口」にできない**。解: モーダル側で `done` ガード付き self-closing
+  （明示 close 経路と close イベントの**いずれか**から冪等に後始末）+ `openUrlsModal` が **close
+  ハンドルを返し**、Host はグローバル Esc をそのハンドルへ振る（同一打で上映を止めない React P10
+  挙動はそのまま再現）。cancel からの後始末保険は `afterMillis(0)` のマクロタスクで（cancel 発火中の
+  close() は再入でイベントがこぼれる実測あり）
+- **`pkill -f` は自コマンドに自己一致する**: ドライバ/シェル自身の命令行がパターンを含むと
+  起こしたばかりのサーバごと自分を殺す（check-api のログが空になった実測）。**PID で kill** する
+- **K/N `--lt-serve` の stdout はファイルリダイレクトで flush されない**（10 秒 0 行・pipe（Bun.spawn）は
+  即読める実測。`script -q` の pty 化でも出なかった）。ログからトークンを取る検証はパイプ受けして
+  ファイルへ写してから `check-api.sh` へ渡す（/m 行がそろうのを待つ。早期 break は取りこぼす）
+- **Host 移植は対応表どおりで足りました**: `useState`→クロージャ+`render()`、制御された input は
+  「値が変わったときだけ `.value`」（キャレット飛避け）、`<ul>` 保持で行だけ張替え、clap は
+  `holding`（指）を 1 秒 ping が読む・`lostpointercapture` も解除口。橋に無い口は plate
+  （`setPointerCapture`/`scrollIntoView`/`Blob`/`URL.createObjectURL`/`Date().getTimezoneOffset`）。
+  コンパイル穴: import した拡張関数（`pushJs`）は **prefix 呼び不可・受信者構文必須**、
+  `JsAny`/`JsArray` は `kotlin.js` の import、`kotlinx.browser.navigator` は無く **`window.navigator`**
+- **司会共有は offerer 側を `ShareSession(local=…)` で受けた**（橋に `onnegotiationneeded` が無いので
+  start 直後 `startOffer()` 明示・`ready`/ICE 死で `renegotiate()`=iceRestart）。cap 2.5Mbps は
+  connected 後に `capMaxBitrate`（交渉前の setParameters は encodings が空）

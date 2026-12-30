@@ -28,8 +28,9 @@
    開発シェルでは署名 identity が無いため即停止する（罠は `doc/kb-signing-tcc.md` §5 §6）
 - 開発ビルド（開発シェルで可）: `cd Kmp && ./gradlew :shell:linkKonpeShellDebugExecutableMacosArm64 --no-daemon`
   → `bash scripts/kn-bundle-shell.sh`（demo ID バンドル・**Debug kexe を積む**教訓）
-- **ユニットテスト口は K/N のみ**: `cd Kmp && ./gradlew :core:macosArm64Test :ui:macosArm64Test --no-daemon`
-  （ui は部品検査 `UiComponentsSelfTest`・K23-4 T2 で ui/demo SelfTest から移管）。
+- **ユニットテスト口は K/N のみ**: `cd Kmp && ./gradlew :core:macosArm64Test :ui:macosArm64Test :contract:macosArm64Test --no-daemon`
+  （ui は部品検査 `UiComponentsSelfTest`・K23-4 T2 で ui/demo SelfTest から移管。
+  contract は EVT golden 込・M26 P2 で追加）。
   gui-selftest は `open <バンドル> --args --gui-selftest`（ログ `~/Library/Logs/KonpeShell/`）。
   bind 検査台は `Kmp/bind/scripts/demo-*.sh`（`macosArm64Demo` 隔離ソースセット・K23-4 T3）。
   系呼び境界監査: `bash scripts/audit-shell-syscalls.sh`（製品コードの非 UI 系呼び直呼び=宣言済み例外のみ。K23-4 T4）
@@ -41,7 +42,8 @@
   - `bun scripts/lt-check/check-browser.ts <司会URL>` — 司会モーダルのブラウザ検査。
     **Terminal.app の GUI セッション**で実行（Chrome の CDP 起動が開発シェルから不可）
   - `bash scripts/check-web-artifact.sh` — コミット済みフロント成果物（`Resources/PresentationWeb`）の
-    再ビルド差分検証。bun 必須
+    再ビルド差分検証（中身は konpetolin 規約プラグイン `:web:checkEmbeddedDist` へ委譲・bun 不要。
+    更新は `:web:syncEmbeddedDist`、契約は konpetolin `doc/kb-embed-mode.md`）
 - 起動: `open dist/KonpeTools.app`（本番）または demo バンドル（LSUIElement。終了はメニューバーメニューから）
 
 # リリース（PR ラベル採番・D-14）

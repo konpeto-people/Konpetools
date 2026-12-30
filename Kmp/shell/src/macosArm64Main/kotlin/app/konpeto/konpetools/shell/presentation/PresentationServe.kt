@@ -83,8 +83,11 @@ object PresentationServe {
         resumePath(args)?.let { resume(state, it, base.url) }
 
         // 空値・非数は既定に落ちる（Swift `Int(env ?? "") ?? 10` と同じ読み方）
+        // dev/検査専用: 静的配信の webroot 差し替え（M26 P0・React 版 ⇄ Kotlin/Wasm 版の並列検証）。
+        // 指定無しは null = bundle の `PresentationWeb/` のまま（本番経路・既存検査の不変）
+        val webroot = webrootOverride(args)
         val server = PresentationServer(
-            state, port, BundleWebStaticProvider(),
+            state, port, BundleWebStaticProvider(webroot),
             ratePerMin = env("RATE_LIMIT_PER_MIN")?.toIntOrNull() ?: PresentationApi.RATE_PER_MIN_DEFAULT,
             subtitleRatePerMin = env("SUBTITLE_RATE_PER_MIN")?.toIntOrNull() ?: PresentationApi.SUBTITLE_RATE_PER_MIN_DEFAULT,
         )
@@ -98,13 +101,13 @@ object PresentationServe {
             server.addTimer(PresentationDefaults.AUTOSAVE_EVERY_MS) { save(state, autosaveFile) }
         }
 
-        try {
-            server.start()
-        } catch (e: HttpListenException) {
-            err("プレゼンツールサーバ起動失敗: ${e.message}\n")
-            exitProcess(1)
-        } catch (e: Throwable) {
-            err("プレゼンツールサーバ起動失敗: ${e.message ?: e}\n")
+        // bind 失敗は従来 catch (HttpListenException) / catch (Throwable) の 2 段（終了コードは 1 で共通）。
+        // runCatching は catch (Throwable) と同型なので when で例外型を分け、従来の文言差をそのまま保つ
+        runCatching { server.start() }.onFailure { e ->
+            when (e) {
+                is HttpListenException -> err("プレゼンツールサーバ起動失敗: ${e.message}\n")
+                else -> err("プレゼンツールサーバ起動失敗: ${e.message ?: e}\n")
+            }
             exitProcess(1)
         }
 
@@ -113,6 +116,10 @@ object PresentationServe {
         signal(SIGTERM, serveSignalTrap)
 
         banner(state, port, base, notices, wantFunnel, funnelURL, autosaveFile, openRequested(args))
+
+        // banner は Swift byte 一致契約なので触らない。webroot 差し替えの通知は banner の**外**に出す
+        //（`--lt-webroot` は dev/検査専用。指定時のみ 1 行増えるので既存検査の byte 契約に不影響）
+        webroot?.let { out("webroot override: $it\n") }
 
         // dispatchMain 相当: シグナルまで sleep 輪番（fflush 済みの stdout に BASE 行を足す — 検査の入口）
         out("BASE=http://localhost:$port\n")
@@ -138,6 +145,14 @@ object PresentationServe {
     // MARK: - 引数・環境
 
     private fun env(name: String): String? = getenv(name)?.toKString()
+
+    /** dev/検査専用フラグ `--lt-webroot <dir>`（M26 P0・並列検証）。未指定・空・次がフラグなら null */
+    private fun webrootOverride(args: List<String>): String? {
+        val i = args.indexOf("--lt-webroot")
+        if (i < 0 || i + 1 >= args.size) return null
+        val value = args[i + 1]
+        return value.takeIf { it.isNotEmpty() && !it.startsWith("--") }
+    }
 
     private fun resolvePort(args: List<String>): Int {
         env("PORT")?.toIntOrNull()?.let { return it.coerceIn(PresentationDefaults.PORT_RANGE) }
@@ -283,9 +298,12 @@ object PresentationServe {
 /** kexe/app bundle の `PresentationWeb/` からページと静的ファイルを配る提供者（Swift serveStatic 対応）。
  *  常駐ランタイム（PresentationRuntime）と同じ提供者を使う（internal: presentation パッケージ内共有）。 */
 @OptIn(ExperimentalForeignApi::class)
-internal class BundleWebStaticProvider : PresentationStaticProvider {
+internal class BundleWebStaticProvider(
+    /** dev/検査専用の差し替え root（`--lt-webroot`・M26 P0）。null = bundle の `PresentationWeb/`（本番不変） */
+    private val overrideRoot: String? = null,
+) : PresentationStaticProvider {
     /** bundle の Resources 配下。素の kexe 実行（バンドル外）なら null → 501 を返す。 */
-    private val webRoot: String? = NSBundle.mainBundle.resourcePath?.let { "$it/PresentationWeb" }
+    private val webRoot: String? = overrideRoot ?: NSBundle.mainBundle.resourcePath?.let { "$it/PresentationWeb" }
 
     override fun indexPage(): PresentationHTTPReply {
         val root = webRoot
@@ -337,6 +355,9 @@ internal class BundleWebStaticProvider : PresentationStaticProvider {
         "ico" -> "image/x-icon"
         "json" -> "application/json; charset=utf-8"
         "woff2" -> "font/woff2"
+        // Kotlin/Wasm 産フロント（M26・D-24）。ブラウザは application/wasm 以外の Content-Type で
+        // .wasm を compile しない（streaming compile も不可）ため必須
+        "wasm" -> "application/wasm"
         else -> "application/octet-stream"
     }
 
