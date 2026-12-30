@@ -420,10 +420,13 @@ body {
 /* 上部の枠付きカードは廃止した（2026-11-05）。議題名をでかく出すと画面からの
    挨拶に読めるし、なにより入力欄が下へ押される。情報は下の `.pad-foot` 1 行に寄せる */
 
+/* 列余白 1.25rem（2026-12-30 ユーザー実機 FB「トグル・名前欄・送るの余白がない」）。
+   旧 0.85rem は flex 殺し bug（インライン display）の陰で一度も実効化しておらず、
+   flex 復活の初実測で「詰まって見える」と判明した量 */
 .pad-form {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 1.25rem;
 }
 
 .pad-input {
@@ -513,6 +516,7 @@ body {
    地だけ薄まると枠だけが残って余計に立つ） */
 .pad-send {
   border: 0;
+  margin-top: 0.75rem;
   padding: 1rem;
   font-size: 1.125rem;
   touch-action: manipulation;
