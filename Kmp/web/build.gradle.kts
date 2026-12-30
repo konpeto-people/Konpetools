@@ -40,7 +40,7 @@ kotlin {
 val copyKonpetolinCss by tasks.registering(Copy::class) {
     dependsOn("wasmJsBrowserDistribution")
     from(rootProject.projectDir.resolve("../../konpetolin/css")) {
-        include("tokens.css")
+        include("tokens.css", "base.css")
     }
     into(layout.buildDirectory.dir("dist/wasmJs/productionExecutable"))
 }

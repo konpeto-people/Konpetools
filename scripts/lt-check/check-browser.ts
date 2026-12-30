@@ -116,6 +116,17 @@ async function main() {
   check("トークンが DOM に無い（開く前・バンドル also）", false,
     await evalJs(`document.documentElement.outerHTML.includes(${JSON.stringify(TOK)})`));
 
+  // 契約 §5（WasmGC フォールバック）+ 起動行の正書化（P9-c・★契約アサート）。
+  // WasmGC 無しブラウザ（Chrome<119/iOS<26）はこの網で実物擬似ができないため、
+  // **配信されている index.html ソースに配線が在る**ことを契約文言ごとアサートする
+  const indexSrc = String(await evalJs("fetch(window.location.pathname).then(r => r.text())"));
+  check("§5 <script nomodule> フォールバックが配られている", true, indexSrc.includes("<script nomodule>"));
+  check("§5 __konpeFail と 10 秒起動旗が配線されている", true,
+    indexSrc.includes("window.__konpeFail") && indexSrc.includes("setTimeout(window.__konpeFail, 10000)"));
+  check("§5 p.no-wasmgc の契約凍結文言", true,
+    indexSrc.includes("このブラウザでは開けません（Chrome 119+ / Safari iOS 26+ が必要です）"));
+  check("起動行 `.booting` が在る（konpetolin 正書・P9-c）", true, indexSrc.includes('class="booting"'));
+
   // モーダルを開く（クリック = ユーザージェスチャなので clipboard も user activation あり）
   await evalJs(`(() => { ${OPEN_URLS}; })()`);
   await until('!!document.querySelector("dialog.urls:modal")');

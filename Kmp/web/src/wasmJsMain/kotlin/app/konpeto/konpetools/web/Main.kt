@@ -7,6 +7,7 @@
  */
 package app.konpeto.konpetools.web
 
+import app.konpetolin.dom.clearChildren
 import app.konpetolin.dom.elementById
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -57,6 +58,8 @@ fun main() {
 
 /** 不一致と同じ応答を返す（情報は Nothing・契約 §0 の `p.no-page`）。 */
 private fun noPage(root: org.w3c.dom.HTMLElement) {
+    // 4 画面の mount と違い append 型なので、P9-c の起動行 `.booting` を先に消す（残ると「読み込み中…」が居座る）
+    root.clearChildren()
     val p = document.createElement("p")
     p.className = "no-page"
     p.textContent = "このページはありません"
