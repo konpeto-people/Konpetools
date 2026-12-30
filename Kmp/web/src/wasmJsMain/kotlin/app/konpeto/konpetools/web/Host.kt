@@ -289,6 +289,9 @@ fun mountHost(
                 val snap = res.data?.unsafeCast<WHostState>()
                 val base: DisplayState = (snap as JsAny?)?.unsafeCast<WDisplayState>()?.toContract() ?: state
                 state = base
+                paintTheme(base.theme) // 起動実測バグ修正（P9-a・light 再検証中）: boot 射影は setState を
+                // 通らないためサーバが light でも暗いままだった（React の「mount 時 theme 初期値 dark」由来）。
+                // 再読込したらサーバのテーマで塗る。dark なら classNames を空に戻すので従来どおり
                 topics = snap.topicsContract()
                 items = snap.itemsContract()
                 if (snap != null && (base.share.state == ShareStates.LIVE || base.share.state == ShareStates.CONNECTING)) {
@@ -1098,6 +1101,7 @@ fun mountHost(
                     val base = (snap as JsAny?)?.unsafeCast<WDisplayState>()?.toContract()
                     if (base != null) {
                         state = base
+                        paintTheme(base.theme) // スナップショットも同じ起動バグ修正（boot GET の箇所と同じ理由）
                         topics = snap.topicsContract()
                         items = snap.itemsContract()
                         if (base.share.state == ShareStates.LIVE || base.share.state == ShareStates.CONNECTING) {

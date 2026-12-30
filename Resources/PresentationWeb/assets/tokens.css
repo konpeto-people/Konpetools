@@ -1,0 +1,42 @@
+/*
+ * konpetolin design tokens（P3）。
+ *
+ * 配色源は `doc/mascot.png` のピクセル実測（教訓と表: `doc/kb-theme-palette.md`）。
+ * **色相は画像の 6 色から増やさない** ―― 状態色・浮き・影は元色の明度 / alpha 派生だけ。
+ * `<link>` で素読み（バンドル禁止）。読む順は tokens → base → components → アプリ固有。
+ */
+:root {
+    /* 画像の 6 色（実測） */
+    --kl-bg: #a8d8f8;            /* 空（アプリ地）。theme-color / 初期描画 background も同源 */
+    --kl-surface: #ffffff;        /* 白いシャツ（カード・シート・ダイアログ） */
+    --kl-ink: #000000;            /* 輪郭線（文字 + 部品の 2px 境界。cartoon の骨格） */
+    --kl-accent: #d0e898;         /* 黄緑・主役（primary 地・選択・フォーカス） */
+    --kl-highlight: #f8f088;      /* 星（注意・通知） */
+    --kl-danger: #d06868;         /* 口（エラー。白地で約 3.6:1 ―― 枠・アイコン・大文字用） */
+    --kl-muted: #d8b098;          /* クリップのタン（補助・装飾） */
+
+    /* 派生（明度・alpha のみで新色を作らない） */
+    --kl-accent-press: #b4d97b;   /* 黄緑の押下 */
+    --kl-border-button: var(--kl-muted); /* ボタン枠線（2026-12-29 ユーザー要求: ink でなくタン）。
+       枠線だけ差し替えられるトークンにしてある ―― 他部品の輪郭は ink のまま */
+    --kl-text: #a55f33;          /* 文字はすべて茶（2026-12-29 ユーザー要求「通常テキストも茶」）。
+       タン `#d8b098` の同色相・明度派生（新色を作らない原則）。白地で約 4.9:1・大文字 / bold なら黄緑地でも可読。
+       ink は「輪郭線の色」として生き続ける（文字は here、線は ink） */
+    --kl-text-dim: rgba(165, 95, 51, 0.66); /* 茶の alpha 派生（薄字・hint・未選択タブ） */
+    --kl-surface-float: rgba(255, 255, 255, 0.88); /* プレビュー等に浮かせるカード地（surface の半透明） */
+    --kl-scrim: rgba(0, 0, 0, 0.4);                /* シートの裏暗転（ink 半透明） */
+    --kl-scrim-strong: rgba(0, 0, 0, 0.55);        /* ダイアログの裏暗転 */
+    --kl-chip: rgba(0, 0, 0, 0.55);                /* 写真の上に被せるチップ地（ink alpha 派生）。
+       任意の写真の上では白チップが読めないため**意図して黒のまま**の唯一の面（P6.6・KM 実機） */
+    --kl-chip-text: var(--kl-surface);             /* 上のチップの文字（白） */
+    --kl-sheet: rgba(255, 255, 255, 0.85);         /* シート・メニュー・ダイアログの面板地
+       （surface の 85%・**正式値** 2026-12-29 ユーザー決定「85%にして fix にしよう」）。
+       **透明度のツマミはこの 1 個** ―― KP/KM ともここを読む。暗幕（--kl-scrim*）とは別物 */
+
+    /* 字の約定: M PLUS Rounded 1c（OFL・フォントファイルの同梱と @font-face はアプリ側）。
+       無い環境はシステム font へ自然に落ちる */
+    --kl-font: "M PLUS Rounded 1c", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+        "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+
+    color-scheme: light;
+}

@@ -30,6 +30,25 @@ kotlin {
     }
 }
 
+/**
+ * konpetolin css 同梱（P9-a・plan-p9 §5 #1/#2/#7/#9）: 隣接 konpetolin の `tokens.css` を
+ * dist 直下へ寄せる（`assets/tokens.css` として配られる・KM webapp と同じ「隣から Copy」方式）。
+ * **実体をこの repo に複製しない** — 配色の正書は konpetolin が持つ（ユーザー方針）。
+ * 順序: `wasmJsBrowserDistribution`（dist 組立）→ Copy → sync/check（Sync が dist を再実行すると
+ * 消えるため copy は dist タスクの**後ろ**に置く）
+ */
+val copyKonpetolinCss by tasks.registering(Copy::class) {
+    dependsOn("wasmJsBrowserDistribution")
+    from(rootProject.projectDir.resolve("../../konpetolin/css")) {
+        include("tokens.css")
+    }
+    into(layout.buildDirectory.dir("dist/wasmJs/productionExecutable"))
+}
+
+tasks.matching { it.name == "syncEmbeddedDist" || it.name == "checkEmbeddedDist" }.configureEach {
+    dependsOn(copyKonpetolinCss)
+}
+
 konpetolinEmbed {
     distDir.set(layout.buildDirectory.dir("dist/wasmJs/productionExecutable"))
     outputDir.set(rootProject.projectDir.resolve("../Resources/PresentationWeb"))

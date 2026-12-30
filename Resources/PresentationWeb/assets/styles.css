@@ -15,26 +15,32 @@
   --fresh: rgb(126 224 192 / 30%); /* 新着行が短く光る */
   --warn: #ff8a5c;
   color-scheme: dark; /* スクロールバーと入力欄を OS に任せる */
-  --font: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
-    "Yu Gothic", sans-serif; /* web font を読まない（Funnel の band 制限 + 会場の低速回線） */
+  --font: var(--kl-font, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic", sans-serif); /* P9-a: --kl-font（M PLUS Rounded 1c→システム自然フォールバック）。
+    web font 同梱はアプリ側约定のため --kl-font 実体は tokens.css 由来（band 制限・低速回線は
+    フォールバックで従来どおり）。面板地のツマミ（dark は従来面・light は 85% シートへ） */
+  --panel: var(--surface);
 }
 
-/* 明るい会場・映写機向け。`?light` を 1 回付けるか、画面で `L` を押すと切り替わる */
+/* 明るい会場・映写機向け。`?light` を 1 回付けるか、画面で `L` を押すと切り替わる。
+   P9-a（plan-p9 §5 #1/#2/#9）: 配色を konpetolin tokens（tokens.css）へ写す。
+   写さないのは可読性優先の 3 色（--question/--error/--warn・パレット外の中深色）だけ */
 html.light {
-  --bg: #f7f8fa;
-  --fg: #10151c;
-  --dim: #59626f;
-  --accent: #b45309; /* 白地で消えない琥珀。淡い黄色は映写機で飛ぶ */
-  --on-accent: #fff;
-  --surface: #fff;
+  --bg: var(--kl-bg); /* 空色 */
+  --fg: var(--kl-text); /* 文字は茶（KP/KM と同一） */
+  --dim: var(--kl-text-dim);
+  --accent: var(--kl-accent); /* 黄緑（primary 约定） */
+  --on-accent: var(--kl-text); /* 黄緑地に茶字（KP/KM ボタン约定） */
+  --surface: var(--kl-surface); /* 白カード */
   --question: #0f766e;
   --error: #b42318;
-  --line: #d3d9e2;
+  --line: var(--kl-border-button); /* タンの枠線（konpetolin ボタン约定と同一ツマミ） */
   --shadow: none;
-  --sel: rgb(180 83 9 / 10%);
-  --onair-bg: rgb(180 83 9 / 18%);
-  --fresh: rgb(15 118 110 / 18%);
+  --sel: rgb(208 232 152 / 35%); /* --kl-accent の alpha 派生（新色を作らない） */
+  --onair-bg: rgb(208 232 152 / 45%);
+  --fresh: rgb(248 240 136 / 45%); /* --kl-highlight（星黄）の alpha 派生 */
   --warn: #b42318;
+  --panel: var(--kl-sheet); /* 面板 85%（透明度の唯一のツマミ・2026-12-29 fix） */
   color-scheme: light;
 }
 
@@ -926,7 +932,7 @@ kbd {
     padding: 0.5rem;
     border: 1px solid var(--line);
     border-radius: 0.6rem;
-    background: var(--surface);
+    background: var(--panel); /* P9-a: 面板ツマミ（light で --kl-sheet 85%） */
     box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
   }
 
@@ -942,7 +948,7 @@ kbd {
     position: fixed;
     inset: 0;
     z-index: 1; /* パネル（5）より下 */
-    background: rgb(0 0 0 / 35%); /* 閉じられる余白だと分かるようにわずかに落とす */
+    background: var(--kl-scrim, rgb(0 0 0 / 35%)); /* P9-a: konpetolin の暗幕（40%・閉じられる余白だと分かるようにわずかに落とす） */
   }
 
   /* ヘッダ自前の部品は scrim より上（☰ をもう 1 回押して閉じる／タブ切り替えが生きている）。
@@ -1010,14 +1016,14 @@ kbd {
   overscroll-behavior: contain; /* 端で止まったら背後の司会一覧をスクロールさせない */
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: var(--surface);
+  background: var(--panel); /* P9-a: 面板ツマミ（light で --kl-sheet 85%） */
   color: var(--fg);
   padding: 1rem 1.1rem 1.2rem;
   box-shadow: 0 12px 48px rgb(0 0 0 / 60%);
 }
 
 .urls::backdrop {
-  background: rgb(0 0 0 / 62%);
+  background: var(--kl-scrim-strong, rgb(0 0 0 / 62%)); /* P9-a: konpetolin の暗幕（55%） */
 }
 
 .urls-head {
