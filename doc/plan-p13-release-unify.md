@@ -93,3 +93,31 @@ bash コピー）を退役し、Konpetolin に集約された release ツール�
 - **残（ユーザー）**: `workflow_dispatch` dry-run → run 目視 → PR 実マージ 1 件で従来同一挙動
   （採番→bump commit→ドラフト）確認 → 旧 bash ゲート削除確定。この PR がその実マージ試験を兼ねる
   （`feat/` ブランチ→semver:minor→0.10.0 採番予定。patch に落とすなら PR ラベルを人が差し替え）
+
+### 指摘検証（2026-12-30・「マージ前 dry-run は構造的に打てない」→ 部分正）
+
+外部指摘の 3 主張を docs と実ソースで検証した結果:
+
+- **① GitHub 仕様（docs `workflow_dispatch` 原文）**: 「ファイルがデフォルトブランチに存在すること
+  が発火条件」「**一度でも run した workflow なら API/CLI で任意の branch/tag に dispatch できる**」。
+  = 発火口は**ファイルパスの登録条件**であり、dispatch された run は** dispatch した ref 側の
+  workflow ファイル**で走る。本リポは `release.yml`（同一パス・同一 name）が main に旧 bash 版として
+  登録済み・多数回 run 済 → マージ前 `--ref feat/p13-release-unify -f dry-run=true` は理論上打てる
+  （走れば branch 側 thin caller が使われ、dry-run 既定で書き込みゼロ）。指摘の「構造的に打てない」は
+  **新規 workflow 初回**（main にパスが存在しない）には正しく、同一パス移行の本リポには外れる。
+  ただし ② で現状打てないため実証はユーザー待ち（外れても書き込みリスクなし）
+- **② gh token 401**: 事実（当セッションで `gh auth status` = gutugutu3030 token invalid 確認済）。
+  `gh auth refresh -h github.com -s workflow` で再認可すれば上の dispatch が打てる
+- **③ skip-changelog マージ=実質 no-op スモーク**: **実ソース上正**（`release-lib.yml` 読解）—
+  skip-changelog のみの PR 群では drafter 解決が空 → gate=NoTarget → `skip=true/bump=false`
+  （ローカルで緑確認済）→ bump/push（`bump==true` ゲート）・ドラフト（`skip!='true'` ゲート）が
+  全部スキップでステップ全通過。真の `push:main` 発火で reusable 疎通 + `@release-v1` composite
+  解決 + JDK21 + tool 実行まで CI で検証できる。代价: この PR が採番/changelog から外れる＋
+  bump/ドラフトの**書き込み経路は通らない**（従来同一確認は別途 1 件必要）
+- **KT 向け訂正**: 指摘 step3 の「BuildInfo 再生成」は KT では該当ステップ無し
+  （buildinfo-dir 空 → `if` でスキップ）。「旧ゲート削除確定」の削除自体はブランチで上書き済
+- 手順の選択肢（ユーザー判断）:
+  - **A（§11-5 本来の順・安め）**: token 再認可 → マージ前 `--ref` dry-run 目視 →
+    この PR を実マージ試験に兼ねる（minor 0.10.0 or 人が patch へ）
+  - **B（指摘の手順）**: この PR を人手 skip-changelog でマージ（no-op スモーク）→
+    マージ後 Actions UI で dry-run 目視 → 次の feature/fix 1 件で従来同一確認 → ここで ✅
