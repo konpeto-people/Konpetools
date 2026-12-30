@@ -148,7 +148,8 @@ fun mountMic(
     page.appendParagraph("mic-note").textContent =
         "押すと音声認識が始まり、上映画面の下に字幕が出ます。音声の行き先は下の表示どおり。 " +
             "画面オン・このタブ最前面のまま置いてください（閉じると止まります）"
-    val toggle = page.appendButton("▶ 字幕をはじめる", "mic-toggle")
+    // 大ボタンの正書は konpetolin `button-primary wide`（C-2・契約 §3）。`mic-toggle`/`.on` は微調整皿として残す
+    val toggle = page.appendButton("▶ 字幕をはじめる", "button-primary wide mic-toggle")
     val preview = page.appendDiv("mic-preview")
     preview.setAttribute("aria-live", "polite")
     // engine/status は toggle と preview の**兄弟**として条件付きで出る（契約 §3 の並び）。

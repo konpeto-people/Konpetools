@@ -1,0 +1,267 @@
+/*
+ * konpetolin 部品正書（P3）。クラス語彙の辞書と歴史: `doc/kb-css-vocabulary.md`。
+ *
+ * アートディレクション: マスコットの輪郭線に倣い **ink 2px 輪郭 + 角丸**（`doc/kb-theme-palette.md` §2）。
+ * primary は**黄緑地 + 茶文字**（2026-12-29 変更3・文字は `--kl-on-accent`。ダークでも茶の约定。
+ * 白文字は黄緑上でコントラスト不足）。
+ *
+ * ここは**肌だけ**。位置・サイズ・z-index・touch-action など画面構成はアプリ固有に任せる。
+ * アプリが同じクラス名で上書きするのは可（最後の `<link>` が勝つ cascade 順）。
+ */
+
+/* ---- ボタン ---- */
+.button-primary {
+    appearance: none;
+    border: 2px solid var(--kl-border-button);
+    border-radius: 14px;
+    padding: 12px 16px;
+    font-weight: 700;
+    color: var(--kl-on-accent);
+    background: var(--kl-accent);
+}
+
+.button-primary:active {
+    background: var(--kl-accent-press);
+}
+
+.button-ghost {
+    appearance: none;
+    border: 2px solid var(--kl-border-button);
+    border-radius: 14px;
+    padding: 11px 16px;
+    font-weight: 600;
+    background: transparent;
+    color: var(--kl-text);
+}
+
+.wide {
+    width: 100%;
+}
+
+/* 小サイズ修正子（2026-12-30 プレゼン C-1/C-2 で正書化）。toolbar・行内・モーダルの
+   Compact ボタン用。値はプレゼン `btn mini` の現状肌に近い（ユーザー要求「前の見た目どおり小さく」）。
+   KM の自前 `.compact` と同系譜 — KM は将来こちらへ一本化できる。色は変えない（地は button-* が決める） */
+.mini {
+    padding: 5px 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* 破棄・削除系の主張ボタン（2026-12-29 ユーザー要求「赤ボタンに白字で反転」）。
+   文字の白は新色ではなく既存の surface。白 on danger 約 3.5:1 のため **bold（太字）専用**。
+   薄い赤文字で足りなかった場所（レイヤー削除など）に使う */
+.button-danger {
+    appearance: none;
+    border: 2px solid var(--kl-border-button);
+    border-radius: 14px;
+    padding: 11px 16px;
+    font-weight: 700;
+    color: var(--kl-surface);
+    background: var(--kl-danger);
+}
+
+.button-danger:active {
+    filter: brightness(0.9);
+}
+
+/* ---- 下から出るシート ---- */
+.sheet-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    background: var(--kl-scrim);
+}
+
+.sheet-scrim.is-open {
+    display: flex;
+}
+
+.sheet {
+    width: 100%;
+    max-width: 560px;
+    max-height: 82dvh;
+    overflow-y: auto;
+    background: var(--kl-sheet);
+    border: 2px solid var(--kl-ink);
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sheet-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.sheet-hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--kl-text-dim);
+}
+
+.sheet-actions {
+    display: flex;
+    gap: 12px;
+}
+
+.sheet-actions > button {
+    flex: 1;
+}
+
+/* ---- 中央ダイアログ ---- */
+.dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: var(--kl-scrim-strong);
+    padding: 24px;
+}
+
+.dialog-overlay.is-open {
+    display: flex;
+}
+
+.dialog-card {
+    background: var(--kl-sheet);
+    border: 2px solid var(--kl-ink);
+    border-radius: 20px;
+    padding: 20px;
+    max-width: 360px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dialog-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.dialog-message {
+    margin: 0;
+    font-size: 13px;
+    color: var(--kl-text-dim);
+}
+
+/* ---- セグメントトグル（ピルが動く iOS 風・KP DOM-9 由来） ---- */
+.toggle-row {
+    display: flex;
+    padding: 2px;
+    /* 枠線なし（2026-12-29 ユーザー要求「タブセレクターの枠線は一旦無し」）。
+       戻すときは `border: 2px solid var(--kl-ink);` */
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.04);
+    position: relative;
+    /* スライド選択中にブラウザのスクロール・長押し選択に pointer を取られない */
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.toggle-thumb {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    width: calc(50% - 2px);
+    border-radius: 10px;
+    background: var(--kl-accent);
+    transition: transform 0.15s ease;
+    pointer-events: none;
+}
+
+.toggle {
+    flex: 1;
+    appearance: none;
+    border: 0;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-weight: 600;
+    background: transparent;
+    color: var(--kl-text-dim);
+    transition: color 0.15s ease;
+    position: relative; /* ピルより上: 文字とタップ領域を負けない */
+    z-index: 1;
+    white-space: nowrap; /* ラベルの縦折り返し防止 */
+}
+
+.toggle.is-selected {
+    color: var(--kl-on-accent); /* ピル（黄緑地）の上は on-accent（ダークの星黄文字でも茶の约定） */
+}
+
+/* ---- リスト行（レイヤー等。選択は ink 縁 + 黄緑地） ---- */
+.layer-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.04);
+    cursor: pointer;
+}
+
+.layer-row.is-selected {
+    border-color: var(--kl-ink);
+    background: var(--kl-accent);
+    color: var(--kl-on-accent); /* 選択行の文字（行内 chip・name に継承）。ライトは従来と同じ茶 */
+}
+
+.layer-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 行内操作のコンパクトボタン（ghost を小振りになっただけ） */
+.layer-chip {
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+/* ---- スライダー ---- */
+.slider {
+    width: 100%;
+    /* `--slider-accent` を行ごとに JS がセットする運用（未設定なら黄緑） */
+    accent-color: var(--slider-accent, var(--kl-accent));
+}
+
+/* ---- キャンバス透明市松（KP プレビュー-pane 由来・P10 で共通化 2026-12-30）----
+ * 「透明」を表す市松地。地は `--kl-surface`（ライト=薄紙の白 → ダーク=灰で自追随）。
+ * 市松の目 = 空色 45% を**リテラル**で置く — mascot 6 色の空は白地でも灰地でも効くため、
+ * テーマ分岐を作らず 1 値で両テーマ成立（ライトの見た目は KP 従来と字节一致）。
+ * セル 40px 固定（skiko 原版は画面短辺/10 だが CSS では固定で十分近い） */
+.checker {
+    background-color: var(--kl-surface, #ffffff);
+    background-image:
+        linear-gradient(45deg, rgba(168, 216, 248, 0.45) 25%, transparent 25%, transparent 75%, rgba(168, 216, 248, 0.45) 75%),
+        linear-gradient(45deg, rgba(168, 216, 248, 0.45) 25%, transparent 25%, transparent 75%, rgba(168, 216, 248, 0.45) 75%);
+    background-size: 80px 80px;
+    background-position: 0 0, 40px 40px;
+}

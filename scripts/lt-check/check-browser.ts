@@ -40,7 +40,7 @@ import { check, summary, tokenFrom } from "./check-harness";
 const DBG = "http://127.0.0.1:9333";
 
 // D13: headless Chrome に渡す JS 文字列。**同じものを 4 回 / 3 回書いていた**ので名前を付ける
-const OPEN_URLS = `[...document.querySelectorAll(".host-tools .btn")].find(b => b.textContent.includes("URL / QR")).click()`;
+const OPEN_URLS = `[...document.querySelectorAll(".host-tools button")].find(b => b.textContent.includes("URL / QR")).click()`;
 const ONAIR_KIND =
   `(async () => (await (await fetch("/api/h/state",{headers:{"x-rt-token":location.pathname.slice(3)}})).json()).onair.kind)()`;
 
@@ -112,7 +112,7 @@ async function main() {
   const TOK = tokenFrom(HOST_URL, "h");
   check("司会画面が描画される", true, await evalJs(`!!document.querySelector(".host-top")`));
   check("ヘッダに URL / QR ボタンがある", true,
-    await evalJs(`[...document.querySelectorAll(".host-tools .btn")].some(b => b.textContent.includes("URL / QR"))`));
+    await evalJs(`[...document.querySelectorAll(".host-tools button")].some(b => b.textContent.includes("URL / QR"))`));
   check("トークンが DOM に無い（開く前・バンドル also）", false,
     await evalJs(`document.documentElement.outerHTML.includes(${JSON.stringify(TOK)})`));
 
@@ -149,13 +149,13 @@ async function main() {
 
   check("★QR がロードされている（naturalWidth > 0）", true,
     await until(`(document.querySelector(".qr-img")?.naturalWidth ?? 0) > 0`));
-  check("QR を拡大すると大きくなる", true, await evalJs(`(() => { const b=[...document.querySelectorAll(".urls-qr-acts .btn")][0]; const w0=document.querySelector(".qr-img").getBoundingClientRect().width; b.click(); return new Promise(r => setTimeout(() => r(document.querySelector(".qr-img").getBoundingClientRect().width > w0), 200)); })()`));
+  check("QR を拡大すると大きくなる", true, await evalJs(`(() => { const b=[...document.querySelectorAll(".urls-qr-acts button")][0]; const w0=document.querySelector(".qr-img").getBoundingClientRect().width; b.click(); return new Promise(r => setTimeout(() => r(document.querySelector(".qr-img").getBoundingClientRect().width > w0), 200)); })()`));
 
   // --- P18: base ⇄ 127.0.0.1 トグル --------------------------------------
   // 押すと 3 行の textarea が `urls.local` 由来になり、もう一度押すと base へ戻る。
   // 2 回押して戻した状態で終わる（この後のコピー検査は base 版を見る）
   const TOGGLE = `(() => {
-    const b = [...document.querySelectorAll(".urls-head .btn")].find((x) => /127\\.0\\.0\\.1|base で表示/.test(x.textContent));
+    const b = [...document.querySelectorAll(".urls-head button")].find((x) => /127\\.0\\.0\\.1|base で表示/.test(x.textContent));
     b.click();
     return new Promise((r) => setTimeout(() => r([...document.querySelectorAll(".url-row .url-text")].map((t) => t.value)), 200));
   })()`;
@@ -172,16 +172,16 @@ async function main() {
   // **CDP の trusted クリック**で押す。`el.click()`（synthetic）は user activation を作らないため、
   // permissions を grant していても clipboard.writeText が NotAllowedError になる（2026-12-22 実測）
   const btnPos = await evalJs(`(() => {
-    const b = document.querySelectorAll(".url-row")[0].querySelectorAll(".btn")[0];
+    const b = document.querySelectorAll(".url-row")[0].querySelectorAll("button")[0];
     const r = b.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   })()`);
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
     await send("Input.dispatchMouseEvent", { type, x: btnPos.x, y: btnPos.y, button: "left", clickCount: type === "mouseMoved" ? 0 : 1 });
   }
-  await untilEq('document.querySelectorAll(".url-row")[0].querySelectorAll(".btn")[0].textContent', "コピー ✓");
+  await untilEq('document.querySelectorAll(".url-row")[0].querySelectorAll("button")[0].textContent', "コピー ✓");
   const copied = await evalJs(`(async () => {
-    const btn = document.querySelectorAll(".url-row")[0].querySelectorAll(".btn")[0];
+    const btn = document.querySelectorAll(".url-row")[0].querySelectorAll("button")[0];
     const label = btn.textContent;
     let clip = "";
     try { clip = await navigator.clipboard.readText(); } catch (e) { clip = "read-blocked"; }
@@ -246,7 +246,7 @@ async function main() {
     // ラベルで司会行を特定（行順は モーダル実装に依存。index 依存はマイク行追加で崩れた）
     const row = [...document.querySelectorAll(".url-row")].find(r => r.querySelector(".url-label").textContent.startsWith("司会"));
     const masked = row.querySelector(".url-text").value;
-    [...row.querySelectorAll(".btn")].find(b => b.textContent === "表示").click();
+    [...row.querySelectorAll("button")].find(b => b.textContent === "表示").click();
     await new Promise(r => setTimeout(r, 200));
     return { masked, shown: row.querySelector(".url-text").value };
   })()`);

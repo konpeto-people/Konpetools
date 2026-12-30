@@ -503,16 +503,10 @@ body {
   text-align: right;
 }
 
+/* 地・文字・枠・角丸は正書 `button-primary wide`（C-2）。ここではサイズ調整だけ */
 .pad-send {
   padding: 1rem;
-  border: 0;
-  border-radius: 0.75rem;
-  background: var(--accent);
-  color: var(--on-accent);
-  font: inherit;
   font-size: 1.125rem;
-  font-weight: 700;
-  cursor: pointer;
   touch-action: manipulation;
 }
 
@@ -778,48 +772,31 @@ body {
   }
 }
 
-.btn {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--fg);
-  border-radius: 0.45rem;
-  padding: 0.3rem 0.55rem;
-  font: inherit;
-  font-size: 0.85rem;
+/* ボタンの肌は konpetolin `components.css` の正書へ移管した（C-1/C-2 契約改訂・2026-12-30）。
+   `button-ghost`/`button-primary` + `.mini`/`.wide` が色と形を持ち、押し込みは正書 `:active`、
+   disabled は `base.css` の `button:disabled` が持つ。旧 `.btn` 系（base/hover/mini/primary）は廃止 */
+
+/* ボタンのマウスカーソル（正書 base.css は持たない。デスクトップの司会操作のためのプレゼン側 1 行） */
+button {
   cursor: pointer;
-  white-space: nowrap;
 }
 
-.btn:hover {
-  border-color: var(--dim);
+/* プレゼンは ghost を**白地維持**で上書き（KM と同じ前例 — 空色地で透明だと浮いてぼやける。
+   2026-12-29 ユーザー要求の系譜・2026-12-30 再確認）。司会 toolbar の白ボタン並列は今の印象のまま */
+.button-ghost {
+  background: var(--surface);
 }
 
-.btn.mini {
-  font-size: 0.75rem;
-  padding: 0.15rem 0.4rem;
-}
-
-.btn.primary {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: transparent;
-  font-weight: 700;
-}
-
-.btn.warn {
+/* 一時停止 / 字幕 OFF の強調。旧 `.btn.warn` のリネーム（契約 §4 凍結修飾・名は維持） */
+.warn {
   border-color: var(--warn);
   color: var(--warn);
   font-weight: 700;
 }
 
-.btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 /* 拍手ボタン（P12）だけ。長押ししてドラッグすると一覧のテキストが選択されて画面が汚れる。
    司会画面にテキストを選択する用事は無いので、このボタンでは選ばせない */
-.btn.clap {
+.clap {
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
@@ -1194,16 +1171,12 @@ kbd {
   margin: 0.35rem 0;
 }
 
+/* 地・文字・枠・角丸は正書 `button-primary wide`（C-2）。ここでは寸法だけ（`.on` は稼働中の白地） */
 .mic-toggle {
   width: 100%;
   margin: 0.8rem 0;
   padding: 1.1rem;
   font-size: 1.35rem;
-  font-weight: 700;
-  border-radius: 0.8rem;
-  border: 1px solid var(--line);
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .mic-toggle.on {

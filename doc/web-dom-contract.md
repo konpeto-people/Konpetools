@@ -3,6 +3,8 @@
 出典: 現 React 版（`Web/presentation/src/`）の実測 DOM。`scripts/lt-check/check-browser.ts` が
 この契約の**実行可能な本体**（実測値から書いた）。Kotlin/Wasm 版は **P2/P3 でこの契約に合格する**
 ことが出口条件の一つ（CSS は `styles.css` を移植して同一見た目、クラス名は変更禁止）。
+**例外 1 件**: ボタン語彙の `.btn` 系は 2026-12-30 のユーザー承認で konpetolin 正書へ改訂した
+（§4 の注記・konpetolin `doc/plan-p9-konpetools-ui-cutover.md` §7 バッチ 1）。
 
 - 変更ルールの根拠: `doc/plan-presentation-wasm-dom.md` §5（DOM 契約凍結）・D-24
 - サーバ・API・SSE イベントは不変（本契約は**ブラウザ側出力だけ**を扱う）
@@ -47,7 +49,7 @@
 | | `div.pad-row > span.count` | `n/max`。`used>=max` で `span.count.full` |
 | ★ | `div.mode[role=group] > button` | 2 ボタン「コメント」「質問」。active は `class="on"` + `aria-pressed` |
 | | `input#nick.pad-nick` | `label.nick-label`=「おなまえ（任意）」。localStorage `rt.nickname` に保存 |
-| ★ | `button.pad-send[type=submit]` | ラベル ★「送る」⇄★「質問を送る」⇄「送信中…」。`disabled = pending || used===0` |
+| ★ | `button.pad-send.button-primary.wide[type=submit]` | ラベル ★「送る」⇄★「質問を送る」⇄「送信中…」。`disabled = pending || used===0`（C-2 で正書 `button-primary wide` を併記・2026-12-30） |
 | ★ | `p.pad-foot[role=status]` | 通常 `span.pad-onair`（★「上映中: …」/「いま議題は出ていません…」/「つながっています…」）、错误時 `span.error`、★送信後 `span.pad-sent`=「送信済み n 件」 |
 | | `main.pad > p.stale` | セッション中失効時のみ（QR 読み直し案内）。ブラウザ網では再現不能→P3 実機 |
 
@@ -58,7 +60,7 @@
 | ★ | 選択規則 | 要素・内容 |
 |---|---|---|
 | ★ | `div.mic-page` > `h1` | タイトル★「字幕マイク」+ `p.mic-note`（説明） |
-| ★ | `button.mic-toggle` | 停止時★「▶ 字幕をはじめる」、稼働時 `class="on"`（停止ラベルへ）。押下で★`.mic-status` に「認識」を含むステータス（オンデバイス/クラウド/無しどの分岐でも通す） |
+| ★ | `button.mic-toggle.button-primary.wide` | 停止時★「▶ 字幕をはじめる」、稼働時 `class="on"`（停止ラベルへ）。押下で★`.mic-status` に「認識」を含むステータス（オンデバイス/クラウド/無しどの分岐でも通す）。C-2 で正書 `button-primary wide` を併記・2026-12-30 |
 | | `p.mic-engine.local` / `.cloud` | 🔒 オンデバイス認識 / ☁ クラウド認識（エンジンを明示。音声の外部流出の可視化） |
 | ★ | `div.mic-preview[aria-live=polite]` | `p.mic-interim`（書きかけ）+ `p.mic-latest`（直近 1 行）/`p.mic-old`（それまで）。空＆非稼働時「まだ何も認識していません」 |
 
@@ -67,10 +69,18 @@
 
 ## 4. 司会 `/h/<t>`（Host.tsx）— check-browser の P10 網が実測済み
 
+> **ボタン語彙（C-1/C-2・2026-12-30 契約改訂）**: 全画面のボタンは konpetolin `css/components.css`
+> の正書を使う — `button.button-primary`（黄緑地・`--kl-on-accent` 茶文字）/ `button.button-ghost`
+> （**プレゼンは白地に上書き**。KM と同じ前例・2026-12-29 ユーザー要求の系譜）。サイズは
+> `.mini`（司会の toolbar/行内/モーダルはすべて付く。ユーザー要求「前の見た目どおり小さく」）で、
+> 大ボタン（§2「送る」・§3「▶ 字幕をはじめる」）のみ `.wide`。プレゼン固有の修飾
+> `.warn` / `.clap` / `.host-burger[.down]` / `.on` は**名前のまま維持**。`.btn` 語彙は廃止。
+
 枠: `main.host` / `header.host-top[data-menu]`（`p.host-onair`・`span.idle-tag`・
-`span.badge.small.{kind}`・`button.btn.host-burger[.down]`）/ `div.host-scrim` /
-`div.host-tools#host-tools`（btn 群: URL・開会/閉会・拍手 `.btn.clap[.primary]`・一時停止
-`.btn[.warn]`・字幕 `.btn[.warn]`・消去・export・`span.host-conn`）。
+`span.badge.small.{kind}`・`button.button-ghost.mini.host-burger[.down]`・`button.button-ghost.mini`）/
+`div.host-scrim` / `div.host-tools#host-tools`（ボタン群: URL・開会/閉会・
+拍手 `.button-ghost.mini.clap`（**拍手中は `.button-primary.mini.clap`**）・一時停止
+`.button-ghost.mini[.warn]`・字幕 `.button-ghost.mini[.warn]`・消去・export・`span.host-conn`）。
 
 一覧: `div.mode.host-tabs[role=group]`（`span.n` 件数）→ `div.host-panes[data-tab]` →
 `section.pane[data-pane=topics|questions|comments]`（`h2>span.n` / `ul.rows[role=listbox]` /

@@ -97,12 +97,12 @@ fun openUrlsModal(
     fun render() {
         dialog.clearChildren()
         val h = head()
-        val toggleBtn = h.appendButton(if (local) "base で表示" else "127.0.0.1 で表示", "btn mini")
+        val toggleBtn = h.appendButton(if (local) "base で表示" else "127.0.0.1 で表示", "button-ghost mini")
         toggleBtn.onClick {
             local = !local
             render()
         }
-        val closeBtn = h.appendButton("閉じる", "btn")
+        val closeBtn = h.appendButton("閉じる", "button-ghost mini")
         closeBtn.innerHTML = "閉じる <kbd>Esc</kbd>"
         closeBtn.onClick { close() }
 
@@ -126,7 +126,7 @@ fun openUrlsModal(
         setClass(img, "qr-img", true)
         setClass(img, "huge", big)
         val acts = qrBox.appendDiv("urls-qr-acts")
-        acts.appendButton(if (big) "QR を戻す" else "QR を拡大", "btn mini").onClick {
+        acts.appendButton(if (big) "QR を戻す" else "QR を拡大", "button-ghost mini").onClick {
             big = !big
             render()
         }
@@ -233,7 +233,7 @@ private fun urlRow(
     val acts = row.appendDiv("url-acts")
     var showBtn: HTMLElement? = null
     if (maskable) {
-        showBtn = acts.appendButton("", "btn mini")
+        showBtn = acts.appendButton("", "button-ghost mini")
         showBtn.textContent = if (shown) "隠す" else "表示"
         showBtn.onClick {
             shown = !shown
@@ -241,7 +241,7 @@ private fun urlRow(
             paintTa()
         }
     }
-    val copyBtn = acts.appendButton("コピー", "btn")
+    val copyBtn = acts.appendButton("コピー", "button-ghost mini")
     copyBtn.onClick {
         launch {
             val ok = copyText(url, ta)
@@ -256,7 +256,7 @@ private fun urlRow(
         }
     }
     if (canOpen) {
-        acts.appendButton("開く", "btn").onClick {
+        acts.appendButton("開く", "button-ghost mini").onClick {
             window.open(url, "_blank", "noopener")
         }
     }

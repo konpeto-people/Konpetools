@@ -528,7 +528,7 @@ fun mountHost(
         }
         p.appendChild(el("span", "badge small ${state.onair.kind}").also { it.textContent = onairLabel(state.onair.kind!!) })
         p.appendChild(el("strong").also { it.textContent = state.onair.title ?: "" })
-        val b = el("button", "btn").also { it.textContent = "上映をやめる " }
+        val b = el("button", "button-ghost mini").also { it.textContent = "上映をやめる " }
         b.appendChild(document.createElement("kbd").also { it.textContent = "Esc" })
         b.onClick { stopOnair() }
         p.appendChild(b)
@@ -547,14 +547,14 @@ fun mountHost(
         }
         if (sending) {
             add(
-                el("button", "btn warn").also {
+                el("button", "button-ghost mini warn").also {
                     it.setAttribute("title", "このタブの共有をやめる（上映は議題の表示に戻ります）")
                     it.textContent = "■ 共有をやめる"
                     it.onClick { stopShare() }
                 },
             )
         } else if (state.share.state == ShareStates.OFF) {
-            val b1 = el("button", "btn")
+            val b1 = el("button", "button-ghost mini")
             b1.setAttribute(
                 "title",
                 when {
@@ -567,14 +567,14 @@ fun mountHost(
             if (starting || !canShare || tocOn) b1.setAttribute("disabled", "")
             b1.onClick { launch { startShare("screen", false) } }
             add(b1)
-            val b2 = el("button", "btn")
+            val b2 = el("button", "button-ghost mini")
             b2.setAttribute("title", if (tocOn) "目次を上映中です（Esc で目次をやめてから）" else "カメラ（あなたの顔）を上映に映す")
             b2.textContent = "カメラ"
             if (starting || !canShare || tocOn) b2.setAttribute("disabled", "")
             b2.onClick { launch { startShare("camera", false) } }
             add(b2)
         } else {
-            val b = el("button", "btn primary")
+            val b = el("button", "button-primary mini")
             b.setAttribute("title", "このタブから送り直します（ブラウザの許可窓がもう一度開きます）")
             b.textContent = "↻ 共有を続ける"
             if (starting || !canShare) b.setAttribute("disabled", "")
@@ -626,7 +626,7 @@ fun mountHost(
     fun miniBtn(
         label: String,
         title: String? = null,
-        cls: String = "btn mini",
+        cls: String = "button-ghost mini",
         act: () -> Unit,
     ): HTMLElement {
         val b = el("button", cls).also { it.textContent = label }
@@ -667,7 +667,7 @@ fun mountHost(
                 li.setAttribute("aria-selected", "false")
             }
             li.setAttribute("role", "option")
-            li.appendChild(miniBtn("上映", null, "btn primary mini") { onair("topic", t.id) })
+            li.appendChild(miniBtn("上映", null, "button-primary mini") { onair("topic", t.id) })
             val text = el("span", "row-text").also { it.textContent = t.title }
             if (t.detail.isNotEmpty()) text.appendChild(el("em", "row-sub").also { it.textContent = t.detail })
             li.appendChild(text)
@@ -694,7 +694,7 @@ fun mountHost(
                 li.setAttribute("aria-selected", "false")
             }
             li.setAttribute("role", "option")
-            li.appendChild(miniBtn("上映", null, "btn primary mini") { onair("question", q.id) })
+            li.appendChild(miniBtn("上映", null, "button-primary mini") { onair("question", q.id) })
             val text = el("span", freshCls(q.createdAt)).also { it.textContent = q.text }
             text.appendChild(
                 el("em", "row-sub").also {
@@ -733,7 +733,7 @@ fun mountHost(
             )
             li.appendChild(text)
             if (!c.hidden) {
-                val b = el("button", "btn mini").also {
+                val b = el("button", "button-ghost mini").also {
                     it.textContent = "隠す"
                     it.setAttribute("title", "上映から消す（記録は残る）")
                 }
@@ -770,7 +770,7 @@ fun mountHost(
         // header / tools（保持要素は同期のみ）
         if (menu) h.setAttribute("data-menu", "") else h.run { removeAttribute("data-menu") }
         burgerBtn?.let {
-            it.className = "btn host-burger" + if (up) "" else " down"
+            it.className = "button-ghost mini host-burger" + if (up) "" else " down"
             it.setAttribute("aria-expanded", if (menu) "true" else "false")
             it.setAttribute("title", if (up) "ボタン一覧（URL・共有・拍手・弾幕・export）" else "ボタン一覧（再接続中です）")
             it.textContent = if (up) "☰" else "☰ ⚠"
@@ -778,16 +778,17 @@ fun mountHost(
         rebuildOnair()
         rebuildShareButtons()
         clapBtn?.let {
-            it.className = "btn clap" + if (state.control.clap) " primary" else ""
+            // 拍手中は正書の primary（黄緑地茶文字）へ（契約 §4・C-1 で `btn primary` 相当を置き換え）
+            it.className = (if (state.control.clap) "button-primary" else "button-ghost") + " mini clap"
             it.setAttribute("aria-pressed", if (state.control.clap) "true" else "false")
             it.textContent = if (state.control.clap) "👏 拍手中…" else "👏 拍手"
         }
         pauseBtn?.let {
-            it.className = "btn" + if (state.control.paused) " warn" else ""
+            it.className = "button-ghost mini" + if (state.control.paused) " warn" else ""
             it.textContent = if (state.control.paused) "▶ 弾幕を動かす" else "⏸ 弾幕を止める"
         }
         subsBtn?.let {
-            it.className = "btn" + if (state.control.subtitles) "" else " warn"
+            it.className = "button-ghost mini" + if (state.control.subtitles) "" else " warn"
             it.setAttribute("aria-pressed", if (state.control.subtitles) "true" else "false")
             it.setAttribute(
                 "title",
@@ -801,7 +802,7 @@ fun mountHost(
         // 目次トグル（P19）: 上映中は primary。「今これが映っている」をサーバの真実から出す
         val tocOn = state.onair.kind == "toc"
         tocBtn?.let {
-            it.className = "btn mini" + if (tocOn) " primary" else ""
+            it.className = (if (tocOn) "button-primary" else "button-ghost") + " mini"
             it.setAttribute("aria-pressed", if (tocOn) "true" else "false")
         }
         dotEl?.className = if (up) "dot up" else "dot down"
@@ -842,7 +843,7 @@ fun mountHost(
             if (title.trim().isEmpty()) it.setAttribute("disabled", "") else it.removeAttribute("disabled")
         }
         if (editing != null && cancelBtn == null) {
-            cancelBtn = el("button", "btn").also {
+            cancelBtn = el("button", "button-ghost mini").also {
                 it.setAttribute("type", "button")
                 it.textContent = "取り消す"
                 it.onClick { resetForm() }
@@ -863,7 +864,7 @@ fun mountHost(
     headerEl = header
     main.appendChild(header)
     onairP = el("p", "host-onair").also { header.appendChild(it) }
-    val burger = el("button", "btn host-burger")
+    val burger = el("button", "button-ghost mini host-burger")
     burger.setAttribute("aria-controls", "host-tools")
     burger.onClick {
         menu = !menu
@@ -886,7 +887,7 @@ fun mountHost(
     }
     // 保持ボタン（結線は 1 回）
     toolsEl?.appendChild(
-        el("button", "btn").also {
+        el("button", "button-ghost mini").also {
             it.textContent = "URL / QR"
             it.onClick {
                 urlsOpen = true
@@ -894,7 +895,7 @@ fun mountHost(
             }
         },
     )
-    clapBtn = el("button", "btn clap").also { b ->
+    clapBtn = el("button", "button-ghost mini clap").also { b ->
         b.setAttribute(
             "title",
             "押している間、上映に「8」の列（個数も本数も飛ぶ間隔もランダム）の拍手が流れます。離すと止まります（このタブが死んでも 4 秒で自動停止）",
@@ -912,27 +913,27 @@ fun mountHost(
         b.addEventListener("lostpointercapture") { stopClap() }
     }
     toolsEl?.appendChild(clapBtn!!)
-    pauseBtn = el("button", "btn").also {
+    pauseBtn = el("button", "button-ghost mini").also {
         it.onClick { togglePause() }
         toolsEl?.appendChild(it)
     }
-    subsBtn = el("button", "btn").also {
+    subsBtn = el("button", "button-ghost mini").also {
         it.onClick { toggleSubtitles() }
         toolsEl?.appendChild(it)
     }
-    themeBtn = el("button", "btn").also {
+    themeBtn = el("button", "button-ghost mini").also {
         it.setAttribute("title", "司会と上映の背景を切り替えます（明るい会場・映写機向け）。参加者画面は各自の端末の設定に従うので、ここでは変わりません")
         it.onClick { toggleTheme() }
         toolsEl?.appendChild(it)
     }
     toolsEl?.appendChild(
-        el("button", "btn").also {
+        el("button", "button-ghost mini").also {
             it.textContent = "全消去"
             it.onClick { wipe() }
         },
     )
     toolsEl?.appendChild(
-        el("button", "btn").also {
+        el("button", "button-ghost mini").also {
             it.textContent = "export"
             it.onClick { download() }
         },
@@ -981,7 +982,7 @@ fun mountHost(
             topicsN = h2.appendChild(el("span", "n").also { it.textContent = "0" }) as HTMLElement
         },
     )
-    tocBtn = el("button", "btn mini").also {
+    tocBtn = el("button", "button-ghost mini").also {
         it.textContent = "目次を上映"
         it.setAttribute("title", "登録済みの議題一覧を配信画面に出す（Esc で待機に戻る）")
         it.onClick { showToc() }
@@ -1045,7 +1046,7 @@ fun mountHost(
         }
         formEl?.appendChild(it)
     }
-    submitBtn = el("button", "btn primary").also {
+    submitBtn = el("button", "button-primary mini").also {
         it.setAttribute("type", "submit")
         it.textContent = "追加"
         formEl?.appendChild(it)

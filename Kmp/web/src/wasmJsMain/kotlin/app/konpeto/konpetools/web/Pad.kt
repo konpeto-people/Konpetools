@@ -97,7 +97,8 @@ fun mountPad(
     nickLabel.unsafeCast<org.w3c.dom.HTMLLabelElement>().htmlFor = "nick"
     val nick = row2.appendInputLike("nick", "pad-nick", Limits.NICKNAME, "done")
     nick.value = nickname
-    val sendBtn = form.appendButton("送る", "pad-send")
+    // 大ボタンの正書は konpetolin `button-primary wide`（C-2・契約 §2）。`pad-send` は微調整皿として残す
+    val sendBtn = form.appendButton("送る", "button-primary wide pad-send")
     sendBtn.type = "submit"
     val foot = form.appendParagraph("pad-foot")
     foot.setAttribute("role", "status")
