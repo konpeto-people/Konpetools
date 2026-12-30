@@ -96,33 +96,10 @@
 /* シート操作行の幾何（flex・sticky・自然幅 `flex:none`）は `overlays.css` 幾何正書へ移管済み
    （P11 B2）。全幅 `flex:1` は撤廃——決定②で正書既定=自然幅（KM 基準）に統一 */
 
-/* ---- 中央ダイアログ ---- */
-.dialog-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    background: var(--kl-scrim-strong);
-    padding: 24px;
-}
-
-.dialog-overlay.is-open {
-    display: flex;
-}
-
-.dialog-card {
-    background: var(--kl-sheet);
-    border: 2px solid var(--kl-ink);
-    border-radius: 20px;
-    padding: 20px;
-    max-width: 360px;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
+/* ---- ダイアログ ----
+   中央配置の几何（overlay の flex 中央寄せ・card の角丸 20/全幅 360 等）は退役。
+   下出し sheet 化（P11 B4・決定①）で `.dialog-overlay`/`.dialog-card` も
+   `overlays.css` 幾何正書（シート族と同一形状）を読む。ここに残すのは見出し・本文の**肌**だけ */
 
 .dialog-title {
     margin: 0;
