@@ -113,13 +113,16 @@ fun mountPad(
     }
 
     fun render() {
+        // form の出しかたは `hidden` 属性（インライン `style.display="block"` は
+        // スタイルシートより強く、`.pad-form` の flex+gap を永遠に殺していた・2026-12-30 実測:
+        // 名前欄と「送る」の間隔 0px。React 移植時からlatent）
         if (stale) {
             setClass(main, "stale-mode", true)
-            form.style.display = "none"
+            form.hidden = true
             staleP.style.display = "block"
             return
         }
-        form.style.display = "block"
+        form.hidden = false
         staleP.style.display = "none"
 
         val max = if (isQuestion) Limits.QUESTION else Limits.COMMENT
