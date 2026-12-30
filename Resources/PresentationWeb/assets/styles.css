@@ -1060,7 +1060,9 @@ kbd {
 }
 
 .url-hint {
-  color: var(--accent);
+  /* 2026-12-30 実機: ライトで黄緑（旧 --accent）が白パネル上で見づらく**茶**に。
+     ダークは通常文字と同じ星黄で可読を維持（新色を作らない约定） */
+  color: var(--kl-text);
   font-weight: 700;
 }
 
