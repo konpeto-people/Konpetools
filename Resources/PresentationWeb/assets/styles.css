@@ -503,8 +503,12 @@ body {
   text-align: right;
 }
 
-/* 地・文字・枠・角丸は正書 `button-primary wide`（C-2）。ここではサイズ調整だけ */
+/* 地・文字・角丸は正書 `button-primary wide`（C-2）。ここではサイズ調整だけ。
+   枠は**従来どおり無しに戻す**（正書の 2px タン枠は大ボタンの下面で `.pad-foot` の 1px 区切り線と
+   重なり「太くはみ出した線」に見える・2026-12-30 実機 FB。disabled の opacity+saturate で
+   地だけ薄まると枠だけが残って余計に立つ） */
 .pad-send {
+  border: 0;
   padding: 1rem;
   font-size: 1.125rem;
   touch-action: manipulation;
@@ -1171,12 +1175,14 @@ kbd {
   margin: 0.35rem 0;
 }
 
-/* 地・文字・枠・角丸は正書 `button-primary wide`（C-2）。ここでは寸法だけ（`.on` は稼働中の白地） */
+/* 地・文字・角丸は正書 `button-primary wide`（C-2）。寸法と**従来の細枠 1px** を皿で戻す
+   （大ボタンに 2px タン枠は使わない。`.on` は稼働中の白地） */
 .mic-toggle {
   width: 100%;
   margin: 0.8rem 0;
   padding: 1.1rem;
   font-size: 1.35rem;
+  border: 1px solid var(--line);
 }
 
 .mic-toggle.on {
