@@ -1,25 +1,28 @@
-/* 配色はここだけに集約する。白背景版は `html.light` を 1 枚被せるだけで済ませる（`src/theme.ts`） */
+/* 配色はここだけに集約する。白背景版は `html.light` を 1 枚被せるだけで済ませる（`src/theme.ts`）。
+   dark（既定・2026-12-30 ユーザー要求）: 背景は黒でなく**灰色**、面板は灰色の 85% 半透明
+   （light の `--kl-sheet` と同じ透明感の约定）、通常文字は mascot の星黄 `--kl-highlight`、
+   黄緑ボタンの文字は light と同じ茶 `--kl-text`（KP/KM と同一ツマミ） */
 :root {
-  --bg: #0d0f12;
-  --fg: #f5f7fa;
+  --bg: #2e3237; /* 灰。黒は避ける（ユーザー要求） */
+  --fg: var(--kl-highlight, #f8f088); /* 通常文字=星黄（mascot 実測色・tokens 由来） */
   --dim: #8b94a3;
-  --accent: #ffd166;
-  --on-accent: #1a1a1a; /* accent の上に置く文字。dark は黄背景なので黒 */
-  --surface: #12161c; /* ひと段明るい面（入力欄・カード） */
+  --accent: var(--kl-accent, #d0e898); /* 黄緑（light・KP/KM の primary と同一） */
+  --on-accent: var(--kl-text, #a55f33); /* 黄緑地の上の文字は茶（light と同じ约定） */
+  --surface: #363b42; /* ひと段明るい面（入力欄・カード）。灰 */
   --question: #7ee0c0;
   --error: #ff9b9b;
-  --line: #262b33;
+  --line: #4a515a; /* 灰面で消えない枠 */
   --shadow: 0 2px 8px rgb(0 0 0 / 85%); /* 弾幕の縁取り。白背景では不要 */
-  --sel: rgb(255 209 102 / 14%); /* 司会一覧のカーソル行 */
-  --onair-bg: rgb(255 209 102 / 22%);
+  --sel: rgb(208 232 152 / 18%); /* 司会一覧のカーソル行（accent の alpha 派生） */
+  --onair-bg: rgb(208 232 152 / 32%);
   --fresh: rgb(126 224 192 / 30%); /* 新着行が短く光る */
   --warn: #ff8a5c;
   color-scheme: dark; /* スクロールバーと入力欄を OS に任せる */
   --font: var(--kl-font, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
     "Yu Gothic", sans-serif); /* P9-a: --kl-font（M PLUS Rounded 1c→システム自然フォールバック）。
     web font 同梱はアプリ側约定のため --kl-font 実体は tokens.css 由来（band 制限・低速回線は
-    フォールバックで従来どおり）。面板地のツマミ（dark は従来面・light は 85% シートへ） */
-  --panel: var(--surface);
+    フォールバックで従来どおり）。面板地は `--panel`（dark=灰 85% 半透明・light=85% シート） */
+  --panel: rgb(86 92 100 / 85%); /* 面板（☰・URL モーダル）。灰の 85% 半透明 */
 }
 
 /* 明るい会場・映写機向け。`?light` を 1 回付けるか、画面で `L` を押すと切り替わる。
