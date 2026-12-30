@@ -101,13 +101,13 @@ object PresentationServe {
             server.addTimer(PresentationDefaults.AUTOSAVE_EVERY_MS) { save(state, autosaveFile) }
         }
 
-        try {
-            server.start()
-        } catch (e: HttpListenException) {
-            err("プレゼンツールサーバ起動失敗: ${e.message}\n")
-            exitProcess(1)
-        } catch (e: Throwable) {
-            err("プレゼンツールサーバ起動失敗: ${e.message ?: e}\n")
+        // bind 失敗は従来 catch (HttpListenException) / catch (Throwable) の 2 段（終了コードは 1 で共通）。
+        // runCatching は catch (Throwable) と同型なので when で例外型を分け、従来の文言差をそのまま保つ
+        runCatching { server.start() }.onFailure { e ->
+            when (e) {
+                is HttpListenException -> err("プレゼンツールサーバ起動失敗: ${e.message}\n")
+                else -> err("プレゼンツールサーバ起動失敗: ${e.message ?: e}\n")
+            }
             exitProcess(1)
         }
 

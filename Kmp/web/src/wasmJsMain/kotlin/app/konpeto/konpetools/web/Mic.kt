@@ -74,6 +74,7 @@ private suspend fun awaitScalar(promise: JsPromise?): String? {
     return runCatching { jsJsonStringify(v) }.getOrNull()?.let { jsonStringScalar(it) }
 }
 
+/** 認識オプションの皿（ja-JP・ローカル処理。`quality` は dictation 寄り設定）。 */
 private fun deviceOpts(
     quality: Boolean,
 ): JsAny? = jsJsonParse(
@@ -311,6 +312,7 @@ fun mountMic(
         return r
     }
 
+    /** 認識を始める（`auto` は on-device 試行→だめならクラウド。モード変更の再開始もここ）。 */
     suspend fun startMic(mode: String) {
         if (!speechAvailable()) {
             engine = "none"
@@ -330,7 +332,9 @@ fun mountMic(
         if (mode == "auto") {
             val cls = speechClass()?.let { runCatching { it.unsafeCast<SRStaticPlate>() }.getOrNull() }
             if (cls != null) {
-                try {
+                // on-device 拡張の探測一式。例外は従来の catch (Throwable) と同様に拾って
+                // local=false（クラウド降格）で続ける — 認識自体は諦めない
+                local = runCatching {
                     status = "認識モデルを確認しています…"
                     render()
                     val opts = deviceOpts(quality = true)
@@ -340,10 +344,8 @@ fun mountMic(
                         render()
                         awaitScalar(runCatching { cls.install(deviceOpts(quality = false)) }.getOrNull())
                     }
-                    local = awaitScalar(runCatching { cls.available(opts) }.getOrNull()) == "available"
-                } catch (e: Throwable) {
-                    local = false // 拡張の探測に失敗しても認識自体は諦めない（クラウドへ）
-                }
+                    awaitScalar(runCatching { cls.available(opts) }.getOrNull()) == "available"
+                }.getOrDefault(false)
             }
         }
         val r = newRec(local)

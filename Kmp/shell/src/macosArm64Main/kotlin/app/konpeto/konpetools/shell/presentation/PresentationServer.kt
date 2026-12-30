@@ -71,11 +71,11 @@ class PresentationServer(
         val unsubscribe = state.onFrame { frame ->
             e.broadcast { role -> api.broadcastBytesFor(role, frame) }
         }
-        try {
-            e.start()
-        } catch (t: Throwable) {
+        // bind 失敗は例外をそのまま再スロー（R8 契約）。従来 catch (Throwable) と同型に全部拾い、
+        // 購読だけを roll back する（state を触り続ける幽読者を残さない）
+        runCatching { e.start() }.onFailure {
             unsubscribe() // bind 失敗で購読が宙に浮かない（state を触り続ける幽読者は事故の元）
-            throw t
+            throw it
         }
         engine = e
         frameSubscription = unsubscribe

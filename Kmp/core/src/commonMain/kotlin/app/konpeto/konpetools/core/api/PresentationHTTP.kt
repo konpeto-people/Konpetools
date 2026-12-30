@@ -94,11 +94,14 @@ object PresentationHTTP {
      */
     fun parseRequest(buf: ByteArray, length: Int, peerIP: String): PresentationHTTPParse {
         val headEnd = indexOfHeadEnd(buf, length) ?: return PresentationHTTPParse.NeedMore
-        val headText = try {
-            buf.decodeToString(0, headEnd, throwOnInvalidSequence = true)
-        } catch (_: IllegalArgumentException) {
-            return PresentationHTTPParse.Malformed
-        }
+        val headText = runCatching { buf.decodeToString(0, headEnd, throwOnInvalidSequence = true) }.fold(
+            onSuccess = { it },
+            // 従来は IllegalArgumentException だけ catch していた（他の例外は再スローで挙動不変）
+            onFailure = { e ->
+                if (e !is IllegalArgumentException) throw e
+                return PresentationHTTPParse.Malformed
+            },
+        )
         val lines = headText.split("\r\n")
         val parts = lines[0].split(" ", limit = 3)
         if (parts.size < 2) return PresentationHTTPParse.Malformed
@@ -328,13 +331,17 @@ object PresentationHTTP {
                 i++
             }
         }
-        return try {
-            out.toByteArray().decodeToString(throwOnInvalidSequence = true)
-        } catch (_: IllegalArgumentException) {
-            null
-        }
+        return runCatching { out.toByteArray().decodeToString(throwOnInvalidSequence = true) }.fold(
+            onSuccess = { it },
+            // 従来は IllegalArgumentException だけ catch して null（他の例外は再スローで挙動不変）
+            onFailure = { e ->
+                if (e !is IllegalArgumentException) throw e
+                null
+            },
+        )
     }
 
+    /** ASCII hex 文字 → 数値（表に無い文字は -1）。`removingPercentEncoding` の下請け。 */
     private val HEX_DIGITS: IntArray = IntArray(128) { -1 }.also { table ->
         for (i in 0..9) table['0'.code + i] = i
         for (i in 0..5) table['A'.code + i] = 10 + i
