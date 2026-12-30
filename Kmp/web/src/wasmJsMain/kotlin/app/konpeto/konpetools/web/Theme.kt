@@ -32,12 +32,15 @@ fun htmlHasLightClass(): Boolean =
         document.documentElement?.unsafeCast<ClassPlate>()?.className.orEmpty().split(" ").contains("light")
     }.getOrDefault(false)
 
-/** `html` の `light` class を theme に合わせる（付け外しはここだけ・React `paintTheme` と同じ）。 */
+/** `html` の `light` class を theme に合わせる（付け外しはここだけ・React `paintTheme` と同じ）。
+ *  P10-② 配線（2026-12-30）: konpetolin `tokens.css` のダーク 1 枚は `html[data-theme=dark]` で
+ *  切り替わるため、class と**同じ真実から** `data-theme` 属性もここでたたく（入口はここ 1 本のまま）。 */
 fun paintTheme(theme: String) {
     val html = document.documentElement ?: return
     val cls = runCatching { html.unsafeCast<ClassPlate>() }.getOrNull() ?: return
     val kept = (cls.className ?: "").split(" ").filter { it.isNotEmpty() && it != "light" }
     cls.className = if (theme == Themes.LIGHT) (kept + "light").joinToString(" ") else kept.joinToString(" ")
+    runCatching { html.setAttribute("data-theme", if (theme == Themes.LIGHT) "light" else "dark") }
 }
 
 /**

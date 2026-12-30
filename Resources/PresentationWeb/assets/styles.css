@@ -1,14 +1,15 @@
 /* 配色はここだけに集約する。白背景版は `html.light` を 1 枚被せるだけで済ませる（`src/theme.ts`）。
-   dark（既定・2026-12-30 ユーザー要求）: 背景は黒でなく**灰色**、面板は灰色の 85% 半透明
-   （light の `--kl-sheet` と同じ透明感の约定）、通常文字は mascot の星黄 `--kl-highlight`、
-   黄緑ボタンの文字は light と同じ茶 `--kl-text`（KP/KM と同一ツマミ） */
+   dark（既定・2026-12-30）: 肌の正書は **konpetolin tokens.css の `html[data-theme=dark]` 1 枚**
+   （灰地・灰 85% 半透明面板・星黄文字・黄緑地上の茶文字）。`Theme.kt` が class と同時に
+   `data-theme` もたたく。ここに残すのはプレゼン固有の余情報だけ
+   （dim/line・黄緑 alpha の sel/onair・映写機可読性の question/error/warn・弾幕 shadow） */
 :root {
-  --bg: #2e3237; /* 灰。黒は避ける（ユーザー要求） */
-  --fg: var(--kl-highlight, #f8f088); /* 通常文字=星黄（mascot 実測色・tokens 由来） */
+  --bg: var(--kl-bg, #2e3237); /* 灰。黒は避ける（ユーザー要求） */
+  --fg: var(--kl-text, #f8f088); /* 通常文字=星黄（mascot 実測色・tokens 由来） */
   --dim: #8b94a3;
   --accent: var(--kl-accent, #d0e898); /* 黄緑（light・KP/KM の primary と同一） */
-  --on-accent: var(--kl-text, #a55f33); /* 黄緑地の上の文字は茶（light と同じ约定） */
-  --surface: #363b42; /* ひと段明るい面（入力欄・カード）。灰 */
+  --on-accent: var(--kl-on-accent, #a55f33); /* 黄緑地の上の文字は茶（light と同じ约定） */
+  --surface: var(--kl-surface, #363b42); /* ひと段明るい面（入力欄・カード）。灰 */
   --question: #7ee0c0;
   --error: #ff9b9b;
   --line: #4a515a; /* 灰面で消えない枠 */
@@ -22,7 +23,7 @@
     "Yu Gothic", sans-serif); /* P9-a: --kl-font（M PLUS Rounded 1c→システム自然フォールバック）。
     web font 同梱はアプリ側约定のため --kl-font 実体は tokens.css 由来（band 制限・低速回線は
     フォールバックで従来どおり）。面板地は `--panel`（dark=灰 85% 半透明・light=85% シート） */
-  --panel: rgb(86 92 100 / 85%); /* 面板（☰・URL モーダル）。灰の 85% 半透明 */
+  --panel: var(--kl-sheet, rgb(86 92 100 / 85%)); /* 面板（☰・URL モーダル）= konpetolin の面板ツマミそのもの */
 }
 
 /* 明るい会場・映写機向け。`?light` を 1 回付けるか、画面で `L` を押すと切り替わる。

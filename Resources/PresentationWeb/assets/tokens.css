@@ -23,6 +23,9 @@
        タン `#d8b098` の同色相・明度派生（新色を作らない原則）。白地で約 4.9:1・大文字 / bold なら黄緑地でも可読。
        ink は「輪郭線の色」として生き続ける（文字は here、線は ink） */
     --kl-text-dim: rgba(165, 95, 51, 0.66); /* 茶の alpha 派生（薄字・hint・未選択タブ） */
+    --kl-on-accent: var(--kl-text);         /* 黄緑地の上に置く文字（primary ボタン・選択ピル・選択行）。
+       ライトは文字と同じ茶。ダークは文字が星黄になるが **黄緑地の上は茶の约定のまま**なので別ツマミにする
+       （2026-12-30 ユーザー要求「黄緑ベースのボタンの文字色はライトモードでも使ってる茶色」） */
     --kl-surface-float: rgba(255, 255, 255, 0.88); /* プレビュー等に浮かせるカード地（surface の半透明） */
     --kl-scrim: rgba(0, 0, 0, 0.4);                /* シートの裏暗転（ink 半透明） */
     --kl-scrim-strong: rgba(0, 0, 0, 0.55);        /* ダイアログの裏暗転 */
@@ -39,4 +42,25 @@
         "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
 
     color-scheme: light;
+}
+
+/* ---- ダークテーマ（P10-②・2026-12-30 ユーザー指定値で確定）----
+ * `<html data-theme="dark">` で被さる。プレゼン実機でユーザー目視済みの値が正書
+ * （出典: konpetolin plan-p9 §5「P9-a 実施記録」→ P10 に昇格）。
+ * 新色を作らない约定は不変: 黄緑・星黄・茶・タン・口紅は 6 色そのまま、
+ * 灰は消色（黒/白の明度派生）、text-dim/float/sheet は alpha 派生のみ。
+ * 適用入口（トグル/システム追随）はアプリ側裁定・plan-p10 §2 P10-④ */
+html[data-theme=dark] {
+    --kl-bg: #2e3237;                       /* 地は灰。黒は避ける（ユーザー要求） */
+    --kl-surface: #363b42;                  /* 灰面（カード・入力欄） */
+    --kl-ink: rgba(255, 255, 255, 0.6);     /* 輪郭は白線（シャツ白の alpha 派生。灰地で黒輪郭は消える） */
+    /* --kl-accent / --kl-highlight / --kl-danger / --kl-muted / --kl-accent-press /
+       --kl-border-button は 6 色そのまま（灰地でも成立。新値を作らない） */
+    --kl-text: #f8f088;                     /* 通常文字 = mascot の星黄（ユーザー要求） */
+    --kl-text-dim: rgba(248, 240, 136, 0.66);
+    --kl-on-accent: #a55f33;                /* 黄緑地の上はライトと同じ茶（ユーザー要求） */
+    --kl-surface-float: rgba(54, 59, 66, 0.88);
+    --kl-sheet: rgba(86, 92, 100, 0.85);    /* 面板は灰 85% 半透明（ライト 85% と同じ透明度の约定） */
+    /* --kl-scrim/--kl-scrim-strong/--kl-chip は意図した黒のまま（裏暗転・写真上チップは地色不問） */
+    color-scheme: dark;
 }
