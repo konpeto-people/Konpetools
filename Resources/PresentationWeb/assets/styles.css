@@ -425,8 +425,13 @@ body {
 .pad-input {
   width: 100%;
   padding: 0.9rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
+  /* P9-b 肌寄せ（DOM 不変）: 地=空（ダーク=灰）・枠=タン・角丸 10 は konpetolin `.field-input`
+     の约定と同値（正書 konpetolin css/fields.css）。余白・字号はプレゼン固有のまま */
+  border: 1px solid var(--kl-muted, #d8b098);
+  border-radius: 10px;
+  /* 地は「器と 1 段違う」面: pad/note/host-add は空ページ上に載るため `--surface`
+     （KM の `.field-input` の空色は**白カードの上**の约定で、そのままでは同色になる）。
+     パネル内の `.url-text` は逆に `--bg` の空色（=KM のカード上の実例と同じ関係） */
   background: var(--surface);
   color: var(--fg);
   /* 16px 未満だと iOS が入力時に自動ズームする */
@@ -664,7 +669,7 @@ body {
   min-width: 0;
   max-width: 16rem;
   padding: 0.25rem 0.45rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--kl-muted, #d8b098); /* P9-b: 枠は .field-input 约定のタン（地は器と 1 段違う `--surface`・pad-input の説明） */
   border-radius: 0.45rem;
   background: var(--surface);
   color: var(--fg);
@@ -841,7 +846,7 @@ kbd {
   flex: 1 1 7rem;
   min-width: 0;
   padding: 0.4rem 0.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--kl-muted, #d8b098); /* P9-b: 枠はタン・地は器と 1 段違う `--surface`（同上） */
   border-radius: 0.45rem;
   background: var(--surface);
   color: var(--fg);
@@ -1076,8 +1081,8 @@ kbd {
   line-height: 1.35;
   background: var(--bg);
   color: var(--fg);
-  border: 1px solid var(--line);
-  border-radius: 0.45rem;
+  border: 1px solid var(--kl-muted, #d8b098); /* P9-b: タンの枠（.field-input 约定） */
+  border-radius: 10px; /* 同上 */
   padding: 0.4rem 0.5rem;
 }
 
