@@ -1,0 +1,17 @@
+# KonpeTools のリリース設定（**正**・親 plan §11 の契約）
+#
+# .github/workflows/release.yml（thin caller）はこのファイルから `releaseYmlRender` で
+# 生成される。更新: ここを編集 → 再生成 → diff を PR に。漂移は `releaseYmlCheck` が赤くする。
+
+# バージョン源: pbxproj の MARKETING_VERSION（Debug/Release 2 箇所・全箇所一致が単一の正）。
+# Xcode archive と scripts/kn-release.sh も同じ行を読む — 単一正運用は不変で、
+# 書き手だけ従来 bash の sed からツール（releaseBump・行アンカー置換）へ移管する（親 plan §8-3）。
+# CURRENT_PROJECT_VERSION は射程外（親 plan §7）
+versionSource: pbxprojMarketing:KonpeTools.xcodeproj/project.pbxproj
+
+# リリース・ツールのピン（§9-6: タグピン必須・更新は release-vN を新タグにして 1 行 PR）
+konpetolinRef: release-v1
+
+# BuildInfo は無し（§11-3「KT は無し」）: アプリ版本＝pbxproj の MARKETING_VERSION で、
+# BuildInfo.APP_VERSION を読む KMP ソースを持たない。プレゼン web（Kmp）もこの機構に絡めない
+# （親 plan §8-1・アプリ版本 ≠ library 版本）
