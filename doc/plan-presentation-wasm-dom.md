@@ -165,14 +165,23 @@ Resources/PresentationWeb/
   再実行で「一致」実測）。bun は lt-check のみへ縮小（P5 で AGENTS/README の記述更新）
 - ゲート（バンドル同梱の `PresentationWeb` 配付＝本番経路で）: check-api **180/0** / check-start **52/0** /
   audit-shell-syscalls OK / serve-drift `(funnel)` 0 件
-- 4 [ ] **GUI ターミナルでのリリース**（`bash scripts/kn-release.sh` → `.app` 内差分が
-  `PresentationWeb/*` のみ証明 → zip を Release に upload）— **ユーザー実機作業**
+- 4 [x] **GUI ターミナルでのリリース**（`bash scripts/kn-release.sh` → `.app` 内差分が
+  `PresentationWeb/*` のみ証明 → zip を Release に upload）— **ユーザー実機作業**。
+  **実施済み 2026-12-30 確認**: v0.10.1 published の添付 zip がローカル K/N 産（wasm 産
+  `web.js`+`*.wasm` 同梱）と sha256 一致（`9fca9b0d…`）
 
 ### P5 棚卸し・退役（1 日）
 
 - `Web/presentation/` を git rm（履歴・タグに残す）。AGENTS.md/README の bun 記述を「フロント再ビルドは Gradle。bun は lt-check のみ」へ更新
 - DESIGN.md へ D-24〜D-26 採番反映。フロント結線の教訓は `doc/kb-presentation.md`（橋の穴は wasm-dom 側 B-n へ）
 - 本 plan はクローズ後 plan-docs-cleanup で知見を移管して削除可
+
+**P5 実施記録（2026-12-31・PR `chore/m26-p5-retire-web-presentation`）**:
+`git rm -r Web/presentation`（React ソース 19 ファイル・来歴はタグ `web-wasm-cutover-2026-12-29` 以前に残す）・
+.gitignore の `Web/presentation/*` 節削除・AGENTS.md 配置表に「再ビルドは Gradle `:web` のみ・React era 退役」注記・
+`scripts/lt-check/baseline-dom/README.md` と `doc/web-dom-contract.md` の「現 React 版」を過去形＋来歴参照へ実態化。
+D-24〜D-26 は DESIGN.md 採番済みであることを確認。bun は `scripts/lt-check` のみ残置（裁定どおり）。
+残作業は本 PR マージ + ユーザー実機確認（本番バンドルで 4 画面動作）のみ。
 
 ## 5. 並列期運用（ダブルサポート）
 

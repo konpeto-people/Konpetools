@@ -7,7 +7,7 @@
 | `Kmp/ui` | AppKit 部品（K/N interop 経由）。履歴窓・設定窓・メニュー部品 |
 | `Kmp/shell` | 常駐本体（メニュー・結線・プレゼン `--lt-serve`・gui-selftest） |
 | `Resources/Info.plist` | 本番 Info.plist キー構成（`kn-release.sh` が組立。`LSUIElement`） |
-| `Resources/PresentationWeb` | プレゼンフロント成果物。**K/N バンドルに同梱**（check-web-artifact で検証） |
+| `Resources/PresentationWeb` | プレゼンフロント成果物。**K/N バンドルに同梱**（check-web-artifact で検証）。再ビルドは Gradle `:web`（`syncEmbeddedDist`）のみ。React era ソース `Web/presentation` は退役（M26 P5・bun は lt-check のみ） |
 | `KonpeTools.xcodeproj` | **版数アンカー専用**。Release drafter が `MARKETING_VERSION` を bump する。以後 xcodebuild しない |
 | `doc/DESIGN.md` | 設計と選定記録 `D-*`。**判断はここに書く** |
 | `doc/PROGRESS.md` | 進捗のハブ。タスク表と関連ドキュメントのみ（知見の詳細は書かない） |
