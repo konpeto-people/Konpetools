@@ -23,6 +23,16 @@ for arg in CommandLine.arguments.dropFirst() {
 let SIDE = 512
 let PAD = 0.04 // 正方形キャンバスに対する余白率
 
+// CGImageDestination の原子的書き出しが失敗時に残す一時ファイル（`.名前-XXXXXX`）を掃除する。
+// 失敗ランの後片付けがないとバンドル ditto でゴミ（0 バイト dotfile）が zip に同梱された実測あり
+let outDir = (outPath as NSString).deletingLastPathComponent
+let outBase = (outPath as NSString).lastPathComponent
+for f in (try? FileManager.default.contentsOfDirectory(atPath: outDir)) ?? [] {
+    if f != outBase && f.hasPrefix(".\(outBase)-") {
+        try? FileManager.default.removeItem(atPath: "\(outDir)/\(f)")
+    }
+}
+
 guard let srcRef = CGImageSourceCreateWithURL(repo.appendingPathComponent(srcPath).absoluteURL as CFURL, nil),
       let src = CGImageSourceCreateImageAtIndex(srcRef, 0, nil) else {
     fatalError("元絵が読めない: \(srcPath)")
