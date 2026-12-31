@@ -44,7 +44,7 @@
 - [x] `./gradlew audit` が package 数を出して完走（`tasks --group verification` に出る）— **6 モジュール 22 package / No issues**
 - [x] 偽 lockfile 負荷確認で必ず検出、仮ファイル片付け済（log4j 2.14.1 → GHSA-jfh8-c2jp-5v3q 込 8 件・`git status` クリーン）
 - [x] `osv-scanner.toml` あり（除外 0 件可）
-- [ ] ユーザーに実出力を見せ「回せる」と確認（✅ はこの実機確認後）
+- [x] ユーザーに実出力を見せ「回せる」と確認（**OK 2026-12-31**。✅ 受けて R9 クローズ）
 
 ## リスク・既知の棚上げ
 
