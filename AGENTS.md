@@ -34,6 +34,12 @@
   gui-selftest は `open <バンドル> --args --gui-selftest`（ログ `~/Library/Logs/KonpeShell/`）。
   bind 検査台は `Kmp/bind/scripts/demo-*.sh`（`macosArm64Demo` 隔離ソースセット・K23-4 T3）。
   系呼び境界監査: `bash scripts/audit-shell-syscalls.sh`（製品コードの非 UI 系呼び直呼び=宣言済み例外のみ。K23-4 T4）
+- **依存脆弱性スキャン（手元実行のみ・D-31）**: `cd Kmp && ./gradlew audit`（osv-scanner・
+  コミット済み `gradle.lockfile` を OSV と突き合わせる）。**依存を上げたら必ず同じ起動で
+  `./gradlew build --write-locks` して各モジュールの `gradle.lockfile` を同コミット**
+  （忘れると**新依存は STRICT でビルドが落ち**、**バージョン上げはロック優先で黙って不発**。
+  ロック対象はアプリの compile/runtime classpath のみ・落とし穴は `doc/kb-gradle-audit.md`）。
+  CI・hook には繋がない（ネットワーク必須のため）
 - プレゼン検査台（`scripts/lt-check/`・bun/python3 前提。実行口と依存 runtime）:
   - `bash scripts/lt-check/check-api.sh` — API 黒箱。`--lt-serve` を**新しい LOG ファイル**へ
     出してから `BASE=... LOG=... bash ...`（ヘッダに例。curl 完結 + python3。`timeout` 不要）
