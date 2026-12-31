@@ -1,0 +1,13 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+# To regenerate this file, run: ./gradlew :web:dependencies --write-locks
+app.konpeto.konpetolin:konpetolin-dom-wasm-js:0.2.5=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+app.konpeto.konpetolin:konpetolin-dom:0.2.5=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+app.konpeto.konpetolin:konpetolin-ui-wasm-js:0.2.5=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+app.konpeto.konpetolin:konpetolin-ui:0.2.5=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib-wasm-js:2.4.21=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib:2.4.21=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+org.jetbrains.kotlinx:kotlinx-browser-wasm-js:0.5.0=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+org.jetbrains.kotlinx:kotlinx-browser:0.5.0=wasmJsCompileClasspath,wasmJsRuntimeClasspath,wasmJsTestCompileClasspath,wasmJsTestRuntimeClasspath
+empty=

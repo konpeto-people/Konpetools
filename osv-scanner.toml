@@ -1,0 +1,14 @@
+# OSV-Scanner 設定。呼び出しは `cd Kmp && ./gradlew audit`（doc/plan-gradle-audit.md・D-31）
+# 除外は理由と期限を必須にする。`effectiveUntil` を過ぎると再び報告されるので除外リストが腐らない
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# reason = "このアプリは ~ を使わない（呼ぶ箇所が無い）"
+# effectiveUntil = 2027-01-31T00:00:00Z
+#
+# [[PackageIgnorances]]
+# [PackageIgnorances.package]
+# eco = "Maven"
+# name = "org.jetbrains.kotlinx:kotlinx-coroutines-core"
+# reason = "理由を書く"
+# effectiveUntil = 2027-01-31T00:00:00Z

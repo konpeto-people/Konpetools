@@ -1,0 +1,10 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+# To regenerate this file, run: ./gradlew :shell:dependencies --write-locks
+org.jetbrains.kotlin:kotlin-stdlib:2.4.21=macosArm64CompileKlibraries,macosArm64TestCompileKlibraries
+org.jetbrains.kotlinx:atomicfu-macosarm64:0.26.1=macosArm64CompileKlibraries,macosArm64TestCompileKlibraries
+org.jetbrains.kotlinx:atomicfu:0.26.1=macosArm64CompileKlibraries,macosArm64TestCompileKlibraries
+org.jetbrains.kotlinx:kotlinx-coroutines-core-macosarm64:1.10.2=macosArm64CompileKlibraries,macosArm64TestCompileKlibraries
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2=macosArm64CompileKlibraries,macosArm64TestCompileKlibraries
+empty=
