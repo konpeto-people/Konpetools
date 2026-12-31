@@ -95,8 +95,10 @@ ignoresMouseEvents=true bgAlpha=0.0 level=3` — 実窓の仕様値がそのま�
   こんぺっと単体の寄与は「96pt 透明窓 1 枚 + NSImage 1 枚 + Timer 1 本」なので、
   この平坦さは妥当。計測中に ON/OFF 2 往復も同居したが段差は残らなかった。
 - **恒久計測**: `~/Library/Logs/KonpeShell/konpetto-mem-long.csv` に 5 分間隔・48 時間で
-  `UTC時刻,PID,rssKB,threads` を追記するサンプラを常設（nohup・アプリ再起動で PID 列が変わる）。
-  傾向を見る: `awk -F, 'NR==1{b=$3} {print $1,$3} END{}' ...csv` / `tail`。
-  threads が増え続けたら Timer/ウィンドウの Lifecycle 側を疑う指針になる。
+  `UTC時刻,PID,rssKB,threads` を追記するサンプラを常設。**nohup 版はセッション後片付けで
+  消滅**（初回サンプルも残らず・実測 2026-12-31）→ automation の shell アクション
+  （5 分 every・48h expiry）に作り直した。恒久監視は nohup でなく automation でやる。
+  傾向を見る: `tail` / rssKB 列の推移。threads が増え続けたら Timer/ウィンドウの
+  Lifecycle 側を疑う指針になる。
 - **教訓**: 常駐 UI のリーク疑いは `ps -o rss=` の時系列で足りる。カーソルを自動周回させて
   追尾経路（tick ごとに坐标計算・動いた時だけ setFrame）を回してから測るのが効く。
