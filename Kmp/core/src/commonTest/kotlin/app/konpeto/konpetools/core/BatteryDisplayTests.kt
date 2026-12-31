@@ -75,6 +75,18 @@ class BatteryDisplayTests {
     }
 
     @Test
+    fun testImplausibleEstimateIsHidden() {
+        // 抜 plug 直後に 1000h 超などありえない推定が返る実測（M28）。100h 超は不明扱いで
+        // 時間テキストだけ消し、% アイコンと ⚡ は残す（既存の「推定なし」と同じ着地）。
+        val d = display(true, true, percent = 95, minutes = 100 * 60 + 1)
+        assertEquals(BatteryDisplay.MenuDisplay(text = "", percent = 95), d)
+        val c = display(true, false, charging = true, percent = 40, toFull = 100_000)
+        assertEquals(BatteryDisplay.MenuDisplay(text = "", percent = 40, isCharging = true), c)
+        // 境界: ちょうど 100h はそのまま出す（打ち切りは「超」側）
+        assertEquals("100:00", display(true, true, percent = 95, minutes = 100 * 60)?.text)
+    }
+
+    @Test
     fun testDurationFormatting() {
         assertEquals("0:05", BatteryDisplay.duration(5))
         assertEquals("0:45", BatteryDisplay.duration(45))
