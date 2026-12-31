@@ -36,7 +36,7 @@ KonpeTools「スイーツアプリ」のマスコットとして、操作に干�
    - `components/KonpettoPanel.kt` 新設: borderless + `ignoresMouseEvents` + 透明 +
      `NSFloatingWindowLevel` + `CanJoinAllSpaces|FullScreenAuxiliary` の窓に `NSImageView`。
      `show/hide/moveTo/isVisible/selfTestReport`（窓仕様の実値出し）
-   - `SettingsFormWindow` にタブ 6「こんぺっと」: チェック「こんぺっとを表示（マウスについてくる）」
+   - `SettingsFormWindow` にタブ 5「こんぺっと」: チェック「こんぺっとを表示（マウスについてくる）」
      + 注記（素通しである旨）。`SettingsFormTarget.konpettoEnabled`（既定実装付き）追加、
      `refreshFromTarget` / トグル handler（ステータス行文案）/ `selfTestFitReport` の
      tab 索引を 6 枚に追随

@@ -153,7 +153,9 @@ interface SettingsFormTarget {
 ///   定数どおりの解にならない — ラウンド 3 の制約ダンプ実測）
 /// - 窓は non-resizable（titled+closable のみ）なので frame 計算で tabView/最下行が
 ///   完全決定できる: tabView (16, 64, 540, 470)・statusLabel y=34（Swift の
-///   stack top16 + spacing14 を frame で写した値）
+///   stack top16 + spacing14 を frame で写した値）。M29 で 6 タブ化後はラベル短縮で
+///   対応（tabPosition=left は現 macOS で**レイアウト無視**・実測は横 segmented control
+///   1 本。知見 doc/kb-konpetto.md §7。ラベル一覧は selfTest で文言ピン）
 /// - フィールドは幅制約明示 + `initialFirstResponder` を録音ボタンへ（自動フォーカスの
 ///   全選択リング防止）
 class SettingsFormWindow(
@@ -200,8 +202,16 @@ class SettingsFormWindow(
     private var menuBarGrid: NSGridView? = null
     private var presStack: NSStackView? = null // F1 再構築: grid→stack（正と同型）
     private var recButton: NSButton? = null
-    /// タブ数（検証ログ用・5 固定のはずの実測値を出す）。
+    /// タブ数（検証ログ用・6 固定のはずの実測値を出す。M29 でこんぺっと tab 追加）。
     val tabCount: Int get() = tabView?.numberOfTabViewItems?.toInt() ?: -1
+    /// タブラベルの実値「a/b/c…」ラベルは横幅不足で短縮運用（M29・kb-konpetto §7）。
+    /// 長名への逆戻り（segmented control で切り詰められる）を shell gate で防ぐため出す。
+    val tabLabels: String
+        get() {
+            val tv = tabView ?: return "-"
+            return (0L until tv.numberOfTabViewItems)
+                .joinToString("/") { tv.tabViewItemAtIndex(it)?.label ?: "?" }
+        }
 
     /// tab「タイルショートカット」のスクロール（検証と scroll-to-top 用保持）。
     private var tilingScroll: NSScrollView? = null
@@ -273,11 +283,24 @@ class SettingsFormWindow(
         val title = recButton?.title ?: ""
         val cps = title.map { it.code.toString(16) }.joinToString(" ")
         val unchanged = title == target.shortcutDisplay
+        // タブストリップ幾何プローブ: tabView 直下の子（クラス+frame）を出す。
+        // 「tabPosition を立てたのに横 segmented control のまま」を実測で暴いた口（§7）。
+        // タブ帯の幅/位置が contentRect 推算だけでなく生の frame で追える
+        val subs = tv.subviews.filterIsInstance<NSView>().joinToString("; ") { v ->
+            // クラス名は description 先頭トークン（`<NSClipView 0x…>` 形式）から取る
+            // （K/N に className 生 export がない実測）
+            v.frame.useContents {
+                val cls = v.description?.substringAfter("<")?.substringBefore(" ") ?: "?"
+                "$cls(${origin.x.toInt()},${origin.y.toInt()} ${size.width.toInt()}x${size.height.toInt()})"
+            }
+        }
         return "form ${gw.toInt()}x${gh.toInt()} at(${gx.toInt()},${gy.toInt()}) " +
             "tabContent ${cw.toInt()}x${ch.toInt()} at(${cx.toInt()},${cy.toInt()}) " +
             "formInsideTab=$inside tabClip=$tabClip tab上余白=${tabTopGap.toInt()}px " +
             "tabViewFrame y=${tvY.toInt()} h=${tvH.toInt()} contentH=${contentH.toInt()} " +
-            "tabs=$tabCount 録音ボタン='$title' cps=[$cps] 表示不変=$unchanged"
+            "subs=[$subs] " +
+            "tabs=$tabCount labels=$tabLabels " +
+            "録音ボタン='$title' cps=[$cps] 表示不変=$unchanged"
     }
 
     /**
@@ -404,26 +427,31 @@ class SettingsFormWindow(
         w.setReleasedWhenClosed(false) // 閉じてもインスタンス保持（開閉再入でクラッシュ防止）
         w.delegate = this
 
-        // --- タブ 1「クリップボード履歴」: NSGridView で列ぞろえ（4 列固定・ラウンド 2 の教訓） ---
+        // --- タブ 1「履歴」: NSGridView で列ぞろえ（4 列固定・ラウンド 2 の教訓） ---
         // 列の役割: col0=ラベル / col1=主コントロール / col2=副コントロール / col3=余白（空セル）
         // （grid/録音ボタン等の部品参照はビルダー内で保持する・formGrid は検証用）
         val historyTab = buildHistoryTab()
 
-        // --- タブ 2「タイルショートカット」: スクロールペイン + 4 列表組み（行は宣言から生成） ---
+        // --- タブ 2「タイル」: スクロールペイン + 4 列表組み（行は宣言から生成） ---
         val tilingScroll = buildTilingTab()
 
-        // --- タブ 3「メニューバー表示」/ タブ 4「プレゼンツール」/ タブ 5「こんぺっと」/ タブ 6「ヘルプ」 ---
+        // --- タブ 3「メニュー」/ タブ 4「プレゼン」/ タブ 5「こんぺっと」/ タブ 6「ヘルプ」 ---
         val menuBarGrid = buildMenuBarTab()
         val presTab = buildPresentationTab()
         val konpettoTab = buildKonpettoTab()
         val helpStack = buildHelpTab()
 
-        // --- NSTabView 本体（6 タブ・追加順は Swift build() と同じ + M29 でこんぺっと追記） ---
+        // --- NSTabView 本体（6 タブ・追加順は Swift build() と同じ + M29 でこんぺっと追記）。
+        // **ラベル短縮**（履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ): 現 macOS の
+        // NSTabView はタブを横 segmented control 等分描画し、6 本で長名（タイルショートカット
+        // ≈10 字）は切り詰められる（ユーザー実測）。縦並び tabPosition=left を試みたが
+        // **レイアウトに反映されない**ことを selfTest の subs 実測で確認（doc/kb-konpetto.md §7）。
+        // 文言は shell gate（settingsTabLayout）で期待値ピン ---
         val tabView = NSTabView()
-        tabView.addTabViewItem(tabItem("history", "クリップボード履歴", historyTab))
-        tabView.addTabViewItem(tabItem("tiling", "タイルショートカット", tilingScroll))
-        tabView.addTabViewItem(tabItem("menubar", "メニューバー表示", menuBarGrid))
-        tabView.addTabViewItem(tabItem("presentation", "プレゼンツール", presTab))
+        tabView.addTabViewItem(tabItem("history", "履歴", historyTab))
+        tabView.addTabViewItem(tabItem("tiling", "タイル", tilingScroll))
+        tabView.addTabViewItem(tabItem("menubar", "メニュー", menuBarGrid))
+        tabView.addTabViewItem(tabItem("presentation", "プレゼン", presTab))
         tabView.addTabViewItem(tabItem("konpetto", "こんぺっと", konpettoTab))
         tabView.addTabViewItem(tabItem("help", "ヘルプ", helpStack))
 
@@ -439,7 +467,11 @@ class SettingsFormWindow(
         // 制約合成でズレた実測（§14）があるので frame 計算で完全決定する:
         //   stack top16 + tabView 高さ 470 → tabView frame y = 550 - 16 - 470 = 64
         //   stack spacing 14 + statusLabel(16) → status y = 64 - 14 - 16 = 34
-        // 幅 540 は 5 タブが「タブとして読める広さ」（Swift 実機指摘 2026-12-20 の値）。
+        // 幅 540 据え置き: 6 タブ化（M29）の横幅不足は**ラベル短縮**で解消した。
+        // tabPosition=left（縦並び）を試した実測、現 macOS の NSTabView は
+        // **横 segmented control 1 本描画で tabPosition をレイアウトに反映しない**
+        // （selfTest subs= に NSTabViewSegmentedControl 658x24 全幅・content 左寄せ — 
+        // doc/kb-konpetto.md §7）。よって幅は F1 で調整済みの 540 に戻す。
         tabView.frame = CGRectMake(16.0, 64.0, 540.0, 470.0)
         tabView.autoresizingMask = (NSViewWidthSizable.toULong() or NSViewHeightSizable.toULong())
         content.addSubview(tabView)
@@ -473,7 +505,7 @@ class SettingsFormWindow(
     private fun tabContainer(): NSView =
         NSView(frame = CGRectMake(0.0, 0.0, 540.0, 430.0))
 
-    // MARK: タブ 1「クリップボード履歴」
+    // MARK: タブ 1「履歴」
 
     private fun buildHistoryTab(): NSView {
         val countLabel = NSTextField.labelWithString("履歴の件数上限:")
@@ -574,7 +606,7 @@ class SettingsFormWindow(
         return tab
     }
 
-    // MARK: タブ 2「タイルショートカット」
+    // MARK: タブ 2「タイル」
 
     /// 1 行 = 間取りミニ図 + ラベル + 録音 + 「既定/解除」の 4 列表組み（列幅固定で
     /// 録音・ボタンの x を全行そろえる・Swift tilingContent の正）。14 行は
@@ -716,7 +748,7 @@ class SettingsFormWindow(
         scroll.reflectScrolledClipView(clip)
     }
 
-    // MARK: タブ 3「メニューバー表示」
+    // MARK: タブ 3「メニュー」
 
     private fun buildMenuBarTab(): NSView {
         val check = NSButton.checkboxWithTitle(
@@ -783,7 +815,7 @@ class SettingsFormWindow(
         return gridTab(grid)
     }
 
-    // MARK: タブ 4「プレゼンツール」
+    // MARK: タブ 4「プレゼン」
 
     /// すべて**次回起動時に反映**（ポートは稼働中に移設しない・D-18）。保存先パスは
     /// 結線側が core 定数の写しを [SettingsFormTarget.presentationAutosavePath] で渡す。
@@ -888,7 +920,7 @@ class SettingsFormWindow(
         return tab
     }
 
-    // MARK: タブ 5「ヘルプ」
+    // MARK: タブ 6「ヘルプ」
 
     /// ステータスメニュー由来の情報表示（読み取り専用・開くたび更新）+ デバッグログ
     /// スイッチ（M11）。helpLines が空のときだけ aboutText をフォールバック表示する。

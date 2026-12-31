@@ -102,6 +102,19 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     val sv = settingsWindow.isVisible()
     settingsWindow.toggle()
     check("settingsOpenClose", sv && !settingsWindow.isVisible())
+    // M29 タブレイアウト: 6 タブ + 短縮ラベル文言。現 macOS の NSTabView は横
+    // segmented control 等分描画で tabPosition=left も無視（selfTest subs 実測・
+    // doc/kb-konpetto.md §7）なので、横幅不足は短名で解消する運用。長名への逆戻り
+    // （切り詰められる）を防ぐため文言そのものをピン留めする。
+    // 詳細の selfTestReport に tabView subs の実測（segmented control の幅）も出る。
+    settingsWindow.toggle()
+    val expectedLabels = "履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ"
+    check(
+        "settingsTabLayout", settingsWindow.tabCount == 6 && settingsWindow.tabLabels == expectedLabels,
+        "tabs=${settingsWindow.tabCount} labels=${settingsWindow.tabLabels}（期待 $expectedLabels） " +
+            settingsWindow.selfTestReport(),
+    )
+    settingsWindow.toggle()
     // P3-S3 罠回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
     // （本番 ID 起動で起動直 NPE した実測・2026-12-27）。実ストアに自己テストキー
     // 往復 — demo ID 稼働では suite 経路、本番稼働では standard 経路。どちらでも捕まえる

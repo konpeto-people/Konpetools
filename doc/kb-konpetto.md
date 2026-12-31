@@ -61,3 +61,24 @@ ignoresMouseEvents=true bgAlpha=0.0 level=3` — 実窓の仕様値がそのま�
 `settings.konpettoEnabled && konpetto.assetAvailable` と書くと OFF のとき右辺が**評価されず**、
 `assetAvailable` の遅延ロードも走らない（初回 `asset=false` と出て素材検査が黙って素通りした）。
 検査で副作用付き getter を使いたいときは**短絡せず先に val に取る**。
+
+## 7. 現 macOS の NSTabView は横 segmented control 1 本 — tabPosition は飾り（2026-12-31 実測）
+
+こんぺっと tab 追加で 6 タブになりラベルが横幅に収まらなかった（ユーザー実測）。
+「2 列折り返し」は NSTabView に非対応、じゃあ `tabPosition=left`（システム設定風縦並び）と
+思ったのが罠だった:
+
+- `tabView.tabPosition = NSLeftTabsBezelBorder`（K/N klib に `NSTabViewLeftTabPosition` は
+  **未导出**。同じ値の旧 bezel 定数が唯一の export）をセットすると**getter は左を返す**のに、
+  レイアウトは不変。selfTest の subviews プローブ実測:
+  `subs=[NSView:(10,33 660x424); NSTabViewSegmentedControl:(11,4 658x24)]` —
+  **幅イッパイの横 segmented control 1 本**（contentRect の左 inset は 10px だけ。縦リストなら
+  ~140px 食うはず）。現 macOS（Big Sur 以降）の NSTabView はタブを等分セグメント描画に
+  統一されており、tabPosition は見た目に効かない。
+- 等分幅 = tabView 幅 ÷ タブ数なので、**窓を太らせても 10 字ラベルは切り詰められる**。
+  対策は **ラベル短縮**（履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ）が最小。
+  縦サイドバーが欲しいなら NSTabViewController(segmentStyle=sidebar) か自作リストの再構築になる。
+- **教訓**: 「プロパティの read-back が通る」≠「レイアウトに反映された」。AppKit の見た目は
+  **subviews の frame を読むプローブ**で確かめる（`subs=[...]` は selfTestReport に常設済み）。
+  ラベル文言は `settingsTabLayout` gate が `"履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ"`
+  をピン留めし、長名への逆戻り（＝また切られる）を防ぐ。
