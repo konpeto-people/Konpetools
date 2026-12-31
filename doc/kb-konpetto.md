@@ -82,3 +82,21 @@ ignoresMouseEvents=true bgAlpha=0.0 level=3` — 実窓の仕様値がそのま�
   **subviews の frame を読むプローブ**で確かめる（`subs=[...]` は selfTestReport に常設済み）。
   ラベル文言は `settingsTabLayout` gate が `"履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ"`
   をピン留めし、長名への逆戻り（＝また切られる）を防ぐ。
+
+## 8. 常時表示時のメモリ実測（2026-12-31・短時間スモーク + 長期サンプラ常設）
+
+`dist/KonpeTools.app`（0.10.2・本番 ID）にこんぺっと ON のまま 10 秒間隔で RSS を採った
+（47 サンプル ≈ 8 分。うち 60 秒は `CGEvent(mouseMoved)` でカーソルを周回させ、
+追従→setFrame の最悪路を回した）:
+
+- **RSS base=116,400KB / max=116,400KB / end=113,808KB・delta=-2,592KB** —
+  増加なし（末尾でむしろ減少 = K/N GC が返した）。この窓ではリーク兆候なし。
+- 採ったプロセスは常駐本体そのもの（クリップボード記録・バッテリー等込みの数字）。
+  こんぺっと単体の寄与は「96pt 透明窓 1 枚 + NSImage 1 枚 + Timer 1 本」なので、
+  この平坦さは妥当。計測中に ON/OFF 2 往復も同居したが段差は残らなかった。
+- **恒久計測**: `~/Library/Logs/KonpeShell/konpetto-mem-long.csv` に 5 分間隔・48 時間で
+  `UTC時刻,PID,rssKB,threads` を追記するサンプラを常設（nohup・アプリ再起動で PID 列が変わる）。
+  傾向を見る: `awk -F, 'NR==1{b=$3} {print $1,$3} END{}' ...csv` / `tail`。
+  threads が増え続けたら Timer/ウィンドウの Lifecycle 側を疑う指針になる。
+- **教訓**: 常駐 UI のリーク疑いは `ps -o rss=` の時系列で足りる。カーソルを自動周回させて
+  追尾経路（tick ごとに坐标計算・動いた時だけ setFrame）を回してから測るのが効く。
