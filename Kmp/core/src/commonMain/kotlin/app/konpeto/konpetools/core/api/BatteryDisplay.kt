@@ -14,6 +14,12 @@ import kotlin.math.floor
  * common に無いため自前実装（kb-kotlin-native に経緯記載）。
  */
 object BatteryDisplay {
+    /**
+     * 時間推定の常識上限（分・100h）。抜 plug 直後に IORegistry が 1000h 超など
+     * ありえない推定を返す実測があり、上限超は「不明」扱いで時間を出さない（M28・kb-battery-menubar）。
+     */
+    private const val MAX_PLAUSIBLE_MINUTES = 100 * 60
+
     /** メニューバーに出す 1 表示。 */
     data class MenuDisplay(
         /** ボタンに出すテキスト。空ならアイコンのみ（パーセントはアイコン内に表示）。 */
@@ -28,7 +34,8 @@ object BatteryDisplay {
      * メニューバー表示を作る。
      * - [hasBattery] false → null（非表示）
      * - 充電中 → テキスト=充電完了予測 `h:mm`（未推定なら空 text・⚡ 常時）
-     * - バッテリー駆動 → 残り時間 `h:mm`。不明なら percent のみ。percent も不明なら `バッテリー`
+     * - バッテリー駆動 → 残り時間 `h:mm`。不明（100h 超の異常推定含む・M28）なら percent のみ。
+     *   percent も不明なら `バッテリー`
      * - AC 接続・非充電 → percent をアイコンのみ（percent<100 なら ⚡）。不明なら `AC`
      */
     fun menuDisplay(
@@ -40,15 +47,19 @@ object BatteryDisplay {
         minutesToFull: Int? = null,
     ): MenuDisplay? {
         if (!hasBattery) return null
+        // 非常識な時間推定（抜 plug 直後の 1000h 超など）は「不明」に折る（M28）。
+        // 下流の分岐は既存の「推定なし」と同じ着地（アイコン+% は残す）になる。
+        val remaining = remainingMinutes?.takeIf { it <= MAX_PLAUSIBLE_MINUTES }
+        val toFull = minutesToFull?.takeIf { it <= MAX_PLAUSIBLE_MINUTES }
         if (isCharging) {
             // 充電中はテキスト=充電完了予測のみ（`1:20`）。未推定ならテキストなし
             // （⚡ はアイコン側が常に担う — ユーザー指示 2026-12-20）。
-            val text = minutesToFull?.let { duration(it) } ?: ""
+            val text = toFull?.let { duration(it) } ?: ""
             return MenuDisplay(text = text, percent = percent, isCharging = true)
         }
         if (isOnBattery) {
             // バッテリー駆動: 残り時間。不明ならアイコンのパーセントだけで戦う。
-            val minutes = remainingMinutes
+            val minutes = remaining
             if (minutes != null && minutes > 0) {
                 return MenuDisplay(text = duration(minutes), percent = percent)
             }

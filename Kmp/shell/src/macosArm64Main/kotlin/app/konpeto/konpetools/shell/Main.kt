@@ -6,6 +6,7 @@
 package app.konpeto.konpetools.shell
 
 import app.konpeto.konpetools.shell.presentation.PresentationServe
+import app.konpeto.konpetools.shell.system.BatteryModule
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
@@ -68,6 +69,8 @@ private fun stdoutIsPipe(): Boolean = memScoped {
 ///   **`open` 起動必須** — 開発シェルは GUI のペーストボードセッションに繋がらないため）
 /// - `--mem-probe` … M24 メモリ局所化の一時的検査（メニュー再構築/記録/窓/battery の
 ///   経路をプロセス内で駆動し per-回 footprint 増分を印字して終了。実履歴は触らない）
+/// - `--battery-selftest` … バッテリー読み取りの実値検査（bind→core の実 read_ を印字して終了。
+///   M28 実機切り分け用。バッテリー読み取りは権限不要なので端末実行で可）
 /// - 既定 … 常駐（メニューバーに常時表示・NSApp.run() で待つ）
 fun main(args: Array<String>) {
     // `open` 起動（launchd 親）で stdout が/dev/null 行きになるため、tty でないときだけ
@@ -79,6 +82,13 @@ fun main(args: Array<String>) {
 
     if ("--lt-serve" in args) {
         PresentationServe.run(args.toList()) // Nothing を返す（exitProcess で終わる）
+    }
+
+    if ("--battery-selftest" in args) {
+        // IOPS 通知購読はメイン RunLoop 前提（正 BatteryCenter.start と同じ前提）。
+        // sharedApplication 初アクセスだけ済ませてから検査（検査自体は exitProcess で終わる）。
+        NSApplication.sharedApplication
+        BatteryModule.selftestExit()
     }
 
     // 常駐 GUI 経路。sharedApplication 初アクセスで WindowServer とセッション接続が確立する
