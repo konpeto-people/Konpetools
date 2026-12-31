@@ -123,7 +123,7 @@ class BatteryModule : Utility {
             println("shell-system-battery: module id=$ID displayName=$DISPLAY_NAME")
             val state = BatteryModule().currentMenuState()
             val r = state.reading
-            println("shell-system-battery: reading via=${r.via} hasBattery=${r.hasBattery} percent=${r.percent} remaining=${r.remainingMinutes} toFull=${r.minutesToFull}")
+            println("shell-system-battery: reading via=${r.via} hasBattery=${r.hasBattery} onBattery=${r.isOnBattery} charging=${r.isCharging} percent=${r.percent} remaining=${r.remainingMinutes} toFull=${r.minutesToFull}")
             println("shell-system-battery: menu visible=${state.visible} text='${state.buttonText}' percent=${state.percent} charging=${state.isCharging}")
             println("shell-system-battery: info health='${state.healthLine}' power='${state.chargePowerLine}' changeKey='${state.changeKey}'")
             // 検証基準: reader 完走 + Core 純関数が壊れていない（duration 既定を検証）。
