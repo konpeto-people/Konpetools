@@ -168,6 +168,15 @@ class ShellApplication(
                 println("$TAG autostart apply enabled=$value -> $note（label=${KonpeAutostart.currentState().label ?: "-"}）")
                 fflush(null)
             }
+
+        // こんぺっと（M29）: core 保存後にオーバーレイの出し入れをその場反映（再起動不要）。
+        // getter は保存値そのまま（実表示は素材の有無も結線側で必要 → 窓はチェック保存値を出す）。
+        override var konpettoEnabled: Boolean
+            get() = settingsModule.konpettoEnabled
+            set(value) {
+                settingsModule.konpettoEnabled = value
+                konpetto.refresh()
+            }
     }
 
     internal val historyPanel = HistoryPanel(
@@ -175,6 +184,10 @@ class ShellApplication(
         windowTitle = "履歴", // D-14（R3・C）: 正 HistoryPanel.swift:144 のヘッダ「履歴」一字一致（件数注記なし）
         titleSuffix = settingsModule.historyTitleSuffix(),
     )
+
+    // こんぺっと（M29・デスクトップペット）。既定 OFF なので通常起動では何も出ない。
+    // 設定窓のチェック（settingsFormTarget ラッパ）が refresh() を直接叩いて即反映する。
+    internal val konpetto = KonpettoModule(enabled = { settings.konpettoEnabled })
     internal val settingsWindow = SettingsFormWindow(
         target = settingsFormTarget,
         windowTitle = "KonpeTools 設定",
@@ -204,6 +217,7 @@ class ShellApplication(
             startUpdateChecks()
             configureBatteryStatusItem()
             checkPresentationFunnelLeak() // 正 launch 同名（funnel を開いたまま死亡した痕跡の警告）
+            konpetto.refresh() // こんぺっと（M29）・既定 OFF なら無言 no-op。ON なら即追尾開始
         } catch (t: Throwable) {
             launchError = t.message ?: t.toString()
             println("$TAG FAIL: 結線に失敗: $launchError")
@@ -652,9 +666,10 @@ class ShellApplication(
         println("$TAG update checks scheduled（10s 後初回・以後 1 日。dev 版数は fetch 前に no-op）")
     }
 
-    /** 終了 1 経路: 記録停止・ホットキー全解除 → terminate（メニュー項目と同一経路）。 */
+    /** 終了 1 経路: 記録停止・こんぺっと Timer 剥がし・ホットキー全解除 → terminate（メニュー項目と同一経路）。 */
     internal fun quit() {
         clipboard.stop()
+        konpetto.shutdown()
         BindHotKeys.unregisterAll()
         NSApplication.sharedApplication.terminate(null)
     }

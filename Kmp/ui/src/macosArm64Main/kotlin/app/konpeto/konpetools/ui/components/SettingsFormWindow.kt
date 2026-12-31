@@ -83,6 +83,14 @@ interface SettingsFormTarget {
         get() = false
         set(value) {}
 
+    // MARK: - タブ「こんぺっと」（M29・既定実装付きで旧結線はそのまま通る）
+
+    /// こんぺっと（マウス追尾ペット）の表示トグル。即保存。
+    /// ON/OFF の即反映（オーバーレイ窓の出し入れ）は結線側の責務。
+    var konpettoEnabled: Boolean
+        get() = false
+        set(value) {}
+
     // MARK: - タブ「プレゼンツール」（M21・D-18。次回起動反映・結線口は保存のみ）
 
     /// サーバポート。書き込み側は [presentationPortRange] に clamp 済みで受ける。
@@ -117,9 +125,10 @@ interface SettingsFormTarget {
         set(value) {}
 }
 
-/// 設定ウィンドウ部品（Swift 側 `SettingsWindow.swift` の K/N 版・P2-V で 5 タブ化）。
+/// 設定ウィンドウ部品（Swift 側 `SettingsWindow.swift` の K/N 版・P2-V で 5 タブ化 →
+/// M29 で 6 タブ化、「こんぺっと」追記）。
 ///
-/// タブ構成は Swift の正に一致（追加順も同じ）:
+/// タブ構成は Swift の正に一致（追加順も同じ）+ M29 追記:
 /// - 「クリップボード履歴」件数上限（field+stepper）/ 履歴ショートカット録音 /
 ///   ログイン時起動 / 注意ラベル
 /// - 「タイルショートカット」キー表から生成的に組む行（アイコン+ラベル+録音+既定/解除）を
@@ -127,6 +136,7 @@ interface SettingsFormTarget {
 /// - 「メニューバー表示」バッテリー残量チェック + 注記
 /// - 「プレゼンツール」ポート（field+stepper）/ base URL / 保存先注記 / 自動 open /
 ///   次回起動反映注記（**保存のみ・反映はプレゼンツール再起動**）
+/// - 「こんぺっと」表示チェック + 注記（M29・即反映は結線側）
 /// - 「ヘルプ」情報行（helpLines）+ デバッグログスイッチ
 /// 警告・報告はタブ共通の**最下行ラベル**（Swift の stack 最下 statusLabel と同じ）。
 ///
@@ -170,6 +180,7 @@ class SettingsFormWindow(
     private var autostartCheck: NSButton? = null
     private var dragRestoreCheck: NSButton? = null
     private var batteryCheck: NSButton? = null
+    private var konpettoCheck: NSButton? = null
     private var debugLogCheck: NSButton? = null
     private var presPortField: NSTextField? = null
     private var presPortStepper: NSStepper? = null
@@ -271,7 +282,7 @@ class SettingsFormWindow(
 
     /**
      * F1 構造検査（`--gui-selftest`・実機フィードバックラウンド 2）:
-     * - **全 5 タブを select して順に**主コンテンツ（履歴 grid / タイル documentView /
+     * - **全 6 タブを select して順に**主コンテンツ（履歴 grid / タイル documentView /
      *   メニューバー grid / プレゼン grid / ヘルプ ラベル）の右端を窓基準座標で測り、
      *   **tabContent（tile は clipView）の右端以内**かを比較。「枠に収まらない/正より広い」の
      *   機械検査で、実ピクセルの見えは実機目視。
@@ -319,6 +330,7 @@ class SettingsFormWindow(
                         "(stackxw=$f base右=${rightEdge(presBaseField).toInt()})"
                     } ?: ""
                 }
+                4 -> probe = konpettoCheck                  // こんぺっと tab（M29・チェック行）
                 else -> probe = helpLabel                   // 340 固定の折返しラベル
             }
             val r = rightEdge(probe)
@@ -400,17 +412,19 @@ class SettingsFormWindow(
         // --- タブ 2「タイルショートカット」: スクロールペイン + 4 列表組み（行は宣言から生成） ---
         val tilingScroll = buildTilingTab()
 
-        // --- タブ 3「メニューバー表示」/ タブ 4「プレゼンツール」/ タブ 5「ヘルプ」 ---
+        // --- タブ 3「メニューバー表示」/ タブ 4「プレゼンツール」/ タブ 5「こんぺっと」/ タブ 6「ヘルプ」 ---
         val menuBarGrid = buildMenuBarTab()
         val presTab = buildPresentationTab()
+        val konpettoTab = buildKonpettoTab()
         val helpStack = buildHelpTab()
 
-        // --- NSTabView 本体（5 タブ・追加順は Swift build() と同じ） ---
+        // --- NSTabView 本体（6 タブ・追加順は Swift build() と同じ + M29 でこんぺっと追記） ---
         val tabView = NSTabView()
         tabView.addTabViewItem(tabItem("history", "クリップボード履歴", historyTab))
         tabView.addTabViewItem(tabItem("tiling", "タイルショートカット", tilingScroll))
         tabView.addTabViewItem(tabItem("menubar", "メニューバー表示", menuBarGrid))
         tabView.addTabViewItem(tabItem("presentation", "プレゼンツール", presTab))
+        tabView.addTabViewItem(tabItem("konpetto", "こんぺっと", konpettoTab))
         tabView.addTabViewItem(tabItem("help", "ヘルプ", helpStack))
 
         // 警告・報告はタブ共通の最下行ラベル（Swift の stack 最下 statusLabel と同じ。
@@ -735,6 +749,40 @@ class SettingsFormWindow(
         return gridTab(grid)
     }
 
+    // MARK: タブ 5「こんぺっと」（M29）
+
+    /// こんぺっと表示トグル（チェック即保存・即反映は結線側）。構成はメニューバー tab と
+    /// 同じ「チェック+注記」の 4 列 grid（行は全列マージで truncation 防止）。
+    private fun buildKonpettoTab(): NSView {
+        val check = NSButton.checkboxWithTitle(
+            title = "こんぺっとを表示（マウスについてくる）",
+            target = this@SettingsFormWindow,
+            action = installTargetAction(this@SettingsFormWindow, "konpeSettingsKonpettoToggled:") {
+                onKonpettoToggled(it)
+            },
+        )
+        konpettoCheck = check
+        val note = NSTextField.labelWithString(
+            "※ マウスカーソルの付近をマスコットが追尾します。クリックは素通しで操作の邪魔をしません",
+        )
+        note.font = NSFont.systemFontOfSize(10.0)
+        note.textColor = NSColor.secondaryLabelColor
+
+        val grid = NSGridView()
+        grid.addRowWithViews(listOf(check, NSView(), NSView(), NSView()))
+        grid.addRowWithViews(listOf(note, NSView(), NSView(), NSView()))
+        grid.mergeCellsInHorizontalRange(
+            cValue<NSRange> { location = 0uL; length = 4uL },
+            cValue<NSRange> { location = 0uL; length = 1uL },
+        )
+        grid.mergeCellsInHorizontalRange(
+            cValue<NSRange> { location = 0uL; length = 4uL },
+            cValue<NSRange> { location = 1uL; length = 1uL },
+        )
+        grid.rowSpacing = 12.0 // メニューバー tab と同じ余白
+        return gridTab(grid)
+    }
+
     // MARK: タブ 4「プレゼンツール」
 
     /// すべて**次回起動時に反映**（ポートは稼働中に移設しない・D-18）。保存先パスは
@@ -912,6 +960,8 @@ class SettingsFormWindow(
             if (target.debugLogEnabled) NSControlStateValueOn else NSControlStateValueOff
         batteryCheck?.state =
             if (target.batteryMenuBarEnabled) NSControlStateValueOn else NSControlStateValueOff
+        konpettoCheck?.state =
+            if (target.konpettoEnabled) NSControlStateValueOn else NSControlStateValueOff
         presPortField?.stringValue = target.presentationPort.toString() // plain 表示（F1）
         presPortStepper?.integerValue = target.presentationPort
         presBaseField?.stringValue = target.presentationBaseURLOverride ?: ""
@@ -1069,6 +1119,18 @@ class SettingsFormWindow(
             "メニューバーにバッテリー残量を表示します（バッテリーが無い機械では出ません）"
         } else {
             "メニューバーのバッテリー残量を隠しました"
+        }
+    }
+
+    /// こんぺっとチェック（M29）。即保存 → 結線側がここで窓の出し入れを即反映する
+    /// （[SettingsFormTarget.konpettoEnabled] の setter が結線の鉤）。
+    private fun onKonpettoToggled(sender: Any?) {
+        val on = konpettoCheck?.state == NSControlStateValueOn
+        target.konpettoEnabled = on
+        statusLabel?.stringValue = if (on) {
+            "こんぺっとを表示します（バンドルに素材が無い環境では出ません）"
+        } else {
+            "こんぺっとを隠しました"
         }
     }
 
