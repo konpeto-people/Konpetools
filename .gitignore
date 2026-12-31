@@ -8,5 +8,3 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .swiftpm/
-Web/presentation/node_modules/
-Web/presentation/dist/

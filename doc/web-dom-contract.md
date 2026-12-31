@@ -1,6 +1,7 @@
 # DOM 契約（プレゼンフロント・M26 Kotlin/Wasm 移行の凍結台）
 
-出典: 現 React 版（`Web/presentation/src/`）の実測 DOM。`scripts/lt-check/check-browser.ts` が
+出典: React 版（旧 `Web/presentation/src/`・M26 P5 で退役・来歴は git 履歴・タグ `web-wasm-cutover-2026-12-29` 以前）の実測 DOM。
+`scripts/lt-check/check-browser.ts` が
 この契約の**実行可能な本体**（実測値から書いた）。Kotlin/Wasm 版は **P2/P3 でこの契約に合格する**
 ことが出口条件の一つ（CSS は `styles.css` を移植して同一見た目、クラス名は変更禁止）。
 **例外 1 件**: ボタン語彙の `.btn` 系は 2026-12-30 のユーザー承認で konpetolin 正書へ改訂した

@@ -7,7 +7,7 @@
 | `Kmp/ui` | AppKit 部品（K/N interop 経由）。履歴窓・設定窓・メニュー部品 |
 | `Kmp/shell` | 常駐本体（メニュー・結線・プレゼン `--lt-serve`・gui-selftest） |
 | `Resources/Info.plist` | 本番 Info.plist キー構成（`kn-release.sh` が組立。`LSUIElement`） |
-| `Resources/PresentationWeb` | プレゼンフロント成果物。**K/N バンドルに同梱**（check-web-artifact で検証） |
+| `Resources/PresentationWeb` | プレゼンフロント成果物。**K/N バンドルに同梱**（check-web-artifact で検証）。再ビルドは Gradle `:web`（`syncEmbeddedDist`）のみ。React era ソース `Web/presentation` は退役（M26 P5・bun は lt-check のみ） |
 | `KonpeTools.xcodeproj` | **版数アンカー専用**。Release drafter が `MARKETING_VERSION` を bump する。以後 xcodebuild しない |
 | `doc/DESIGN.md` | 設計と選定記録 `D-*`。**判断はここに書く** |
 | `doc/PROGRESS.md` | 進捗のハブ。タスク表と関連ドキュメントのみ（知見の詳細は書かない） |
@@ -99,6 +99,19 @@ Swift 産 zip が最新として残ると、過去の実体が拾ってしまう
   drift 検査**（`(funnel)` ハンドラが出たら DRIFT=即時停止・報告、**自己修復しない**。
   https://*.ts.net URL だけでは DRIFT と判定しない — serve でも出る為誤検出の実測あり）
 - 保存場所・件数上限・ポーリング間隔等は**散在リテラルにせず core の既定値に集める**
+
+# コーディング規約（Kotlin・`kotlin-code-style`）
+
+- Kotlin の新規実装・変更・リファクタリング・レビューは
+  **`kotlin-code-style` スキル（`~/.config/opencode/skills/kotlin-code-style`）に従う**。要旨:
+  - クラス・関数・プロパティに**日本語 KDoc**（実装の言い換えでなく意図と役割。
+    `@param` / `@return` / `@receiver` を欠かさない）
+  - クラスに属さない関数は**拡張関数・拡張プロパティ**にする（引数不要・副作用なしはプロパティ。
+    拡張は対象型ごとに `XxxExtensions.kt`）
+  - `try/catch` を使わず **`runCatching` + `fold` / `orElseGet`**（失敗ブランチを明示し握りつぶさない）
+  - ファイルは**責務ごと分割・400 行を目処**（行数減らしだけの分割はしない）
+- 表記の衝突（コメントスタイル `///` vs `/** */` 等）は**当ファイルの「コメント規則」が正**。
+  スキル側は意図・設計・例外処理・ファイル分割の規則として適用する
 
 # 署名と権限（落とし穴）
 
