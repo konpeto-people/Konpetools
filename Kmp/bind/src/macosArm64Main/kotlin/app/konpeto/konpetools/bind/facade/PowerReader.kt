@@ -69,7 +69,7 @@ data class PowerReading(
     val isCharging: Boolean = false,
     /** 残量 %（0...100、不明 null）。 */
     val percent: Int? = null,
-    /** 残り時間（分・システム推定優先、不明/不定 null）。 */
+    /** 残り時間（分・システム推定優先、不明/不定/sentinel（65535 等・M28 実測）は null）。 */
     val remainingMinutes: Int? = null,
     /** 充電完了予測（分・常識域 1..360 のみ採用、不明 null）。 */
     val minutesToFull: Int? = null,
@@ -146,8 +146,9 @@ object BindPowerReader {
                     val state = cfDictString(desc, "PowerSourceState")
                     val current = cfDictNumber(desc, "CurrentCapacity")
                     val max = cfDictNumber(desc, "MaxCapacity")
-                    val remaining = cfDictNumber(desc, "TimeRemaining")?.takeIf { it > 0 }
-                    val toFull = cfDictNumber(desc, "TimeToFull")?.takeIf { it > 0 }
+                    // sentinel（65535 等）拒否: 分としての常識域（24h）超と 0/負（不明）は null（M28 実測）。
+                    val remaining = cfDictNumber(desc, "TimeRemaining")?.takeIf { it in 1..1440 }
+                    val toFull = cfDictNumber(desc, "TimeToFull")?.takeIf { it in 1..360 }
                     val isCharging = cfDictBool(desc, "IsCharging") ?: false
                     return PowerReading(
                         hasBattery = true,
@@ -204,7 +205,10 @@ object BindPowerReader {
         val charging = cfDictBool(props, "IsCharging") ?: false
         val current = cfDictNumber(props, "CurrentCapacity")
         val max = cfDictNumber(props, "MaxCapacity")
-        val remaining = cfDictNumber(props, "TimeRemaining")?.takeIf { it > 0 }
+        // 実測（M28）: 高残量・抜 plug 直後 `TimeRemaining = 65535`（sentinel=不明）。
+        // 「分」として素通しすると 1092:15 の馬鹿でかい表示になる（ユーザー実測の 1000h 超の正体）。
+        // 分としての常識域（24h）超・0/負は不明扱いで null に折る。
+        val remaining = cfDictNumber(props, "TimeRemaining")?.takeIf { it in 1..1440 }
         val toFull = cfDictNumber(props, "AvgTimeToFull")?.takeIf { it.toInt() in 1..360 }
         return PowerReading(
             hasBattery = true,

@@ -114,13 +114,18 @@
 - 副作用: オプティマイズド充電の「充電していません」保留中も ⚡ が出る（建て方として許容。
   不満が出たら `Amperage < 0` 条件を足す）
 
-## 抜 plug 直後の異常推定（M28・2026-12-31 ユーザー実機報告）
+## 抜 plug 直後の異常推定（M28・2026-12-31 ユーザー実測で確定）
 
-- 充電器を抜いた瞬間、残り時間推定が **1000 時間超**などありえない値になり、メニューバーに
-  馬鹿でかい時間が出た（実測報告）。IOPS 統一推定（`IOPSGetTimeRemainingEstimate`）へ寄せても
-  抜 plug 直後の遷移中は素の `TimeRemaining` フォールバックが化けることがあるため、
-  表示側で最終防御を置く
-- 対処: core `BatteryDisplay.MAX_PLAUSIBLE_MINUTES`（100h・単一ソース）超の
-  `remainingMinutes` / `minutesToFull` を**不明扱いに折る**（時間テキストだけ消え、
-  % アイコンと ⚡ は残る = 既存の「推定なし」と同じ着地）。純関数の入口 1 箇所で
-  全結線口をカバーする（呼び出し元ごとのガード増やしない）
+- 抜 plug 直後の「1000 時間超」表示の正体は **registry `TimeRemaining = 65535`（sentinel=不明）**。
+  実測: 97%・抜きたて `TimeRemaining=65535`（→ `duration` すると `1092:15`）、
+  37%・放電安定時 `TimeRemaining=115`（pmset `2:02` と一致する正常値・**単位は分**）
+- 抜きたては `IOPSGetTimeRemainingEstimate()` も unknown（-1/-2）なので、sentinel だけが残り、
+  これを「分」として素通ししていた `takeIf { it > 0 }` が化け表示を生んでいた
+- 対処（2 層）: **bind 境界で sentinel を不明に折る**（`PowerReader` の `TimeRemaining` を
+  `1..1440` 分、IOPS `TimeToFull` を `1..360` 分の常識域ゲートに。registry `AvgTimeToFull` は
+  従来から 1..360 で 65535 を弾けていた）。その上で core `BatteryDisplay` の 100h 門
+  （`MAX_PLAUSIBLE_MINUTES`）を表示側の最終防御として維持
+- 副産物: システム推定 unknown + registry sentinel の状態は Apple のメニューバーと同じく
+  「% だけ」の表示になる（推定が計算されたら `h:mm` 復活）
+- 検証口: `konpeShell --battery-selftest`（M28 で Main.kt に配線。`reading via=... remaining=...` の
+  実 read_ がそのまま出る。sentinel 拒否後は `remaining=null` が期待値）

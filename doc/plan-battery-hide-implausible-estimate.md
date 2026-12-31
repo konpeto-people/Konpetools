@@ -13,6 +13,9 @@
    `remainingMinutes` / `minutesToFull` を 100 時間（6000 分）上限で「不明扱い」に sanitizer する。
    - 超えたら分岐済み: バッテリー駆動 → percent のみ（既存の「時間不明」と同じ着地）、
      充電中 → text 空・⚡ はそのまま（既存の「推定なし」と同じ着地）
+   - **追記（実測で原因確定）**: 「1000h 超」の正体は registry `TimeRemaining=65535` sentinel
+     （kb-battery-menubar M28）。bind `PowerReader` 側でも常識域ゲート（1..1440 分 / 1..360 分）で
+     sentinel を不明に折る 2 層構えにした
 2. `BatteryDisplayTests` に境界込みの検査を足す（100h ちょうどは出す・100h 超は消す・充電側も）
 3. `:core:macosArm64Test` 緑 + `:shell:linkKonpeShellDebugExecutableMacosArm64` 緑
 
