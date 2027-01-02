@@ -126,7 +126,8 @@ object ManualBrightness {
      * [releaseSubTypes] 以外を down 扱い）。
      *
      * @param keyCode 抽出 keyCode。
-     * @param subType 抽出 subType（位相エンコード想定）。
+     * @param subType 抽出 subType（位相エンコード想定）。**負値は標準 keyCode 経路**で
+     *   -CGEventType（-13=KeyUp、その他負値=KeyDown）。
      * @param releaseSubTypes release と確定した subType 集合（demo 実測で shell 結線が注入）。
      * @return 状態機械へ渡す位相。輝度キーでなければ null（無視）。
      */
@@ -136,6 +137,7 @@ object ManualBrightness {
         releaseSubTypes: Set<Int> = setOf(2),
     ): KeyPhase? {
         if (keyCode !in BRIGHTNESS_KEY_CODES) return null
+        if (subType < 0) return if (subType == -13) KeyPhase.Up else KeyPhase.Down
         return if (subType in releaseSubTypes) KeyPhase.Up else KeyPhase.Down
     }
 }

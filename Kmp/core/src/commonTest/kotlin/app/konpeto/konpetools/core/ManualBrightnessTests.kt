@@ -97,6 +97,9 @@ class ManualBrightnessTests {
         // releaseSubTypes は注入可能（demo 実測で位相エンコードが違っても結線側が寄せる）
         assertEquals(KeyPhase.Up, ManualBrightness.phaseFor(keyCode = 0xA0, subType = 1, releaseSubTypes = setOf(1)))
         assertNull(ManualBrightness.phaseFor(keyCode = 0xB0, subType = 1), "音量キー等は無視")
+        // 負値 subType = 標準 keyCode 経路（-13=KeyUp / -10=KeyDown）
+        assertEquals(KeyPhase.Up, ManualBrightness.phaseFor(keyCode = 0xA0, subType = -13))
+        assertEquals(KeyPhase.Down, ManualBrightness.phaseFor(keyCode = 0xA0, subType = -10))
     }
 
     @Test

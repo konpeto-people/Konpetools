@@ -129,13 +129,13 @@ class ManualBrightnessModule(
      *  それから位相を状態機械へ。 */
     internal fun onKeyEvent(keyCode: Int, subType: Int) {
         if (!settings.manualBrightnessEnabled || stoppedByFailure) return
-        val phase = ManualBrightness.phaseFor(keyCode, subType) ?: return // 輝度キー以外は即無視
+        val phase = ManualBrightness.phaseFor(keyCode, subType)
+        // 全受信件を印字（bind 側で輝度キーに間引済み・実機の位相実値確定と「1 通も着かない=
+        // tap 無音」の切り分けが目的・kb §5）
+        println("$TAG manual-brightness: key keyCode=0x${keyCode.toString(16)} subType=$subType → ${phase ?: "無視"} 輝度=${state.lastBrightness} arm=${state.releasedAtMax}")
+        fflush(null)
+        if (phase == null) return
         readBrightness()?.let { b -> state = ManualBrightness.onBrightness(state, b).first }
-        // arm 動作だけを印字（repeat は Down 連発なので無音・実機デバッグの鍵は Up と arm）
-        if (phase == ManualBrightness.KeyPhase.Up || (phase == ManualBrightness.KeyPhase.Down && state.releasedAtMax)) {
-            println("$TAG manual-brightness: key keyCode=0x${keyCode.toString(16)} subType=$subType → $phase 輝度=${state.lastBrightness} arm=${state.releasedAtMax}")
-            fflush(null)
-        }
         applyStep(ManualBrightness.onKey(state, phase, uptimeSec()))
     }
 

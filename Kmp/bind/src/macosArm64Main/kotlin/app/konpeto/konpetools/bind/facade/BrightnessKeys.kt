@@ -43,6 +43,13 @@ object BindBrightnessKeys {
     /** `kCGEventSystemDefined`（CGEventType 列挙は当 klib に定数なし・ヘッダの実値 14）。 */
     internal const val SYSTEM_DEFINED: UInt = 14u
 
+    /** `kCGEventKeyDown`/`kCGEventKeyUp`（同上・10/13）。内蔵キーの輝度キーはここにも出ることがある。 */
+    internal const val KEY_DOWN: UInt = 10u
+    internal const val KEY_UP: UInt = 13u
+
+    /** `kCGKeyboardEventKeycode` フィールド番号（同上・10）。 */
+    private const val KEYCODE_FIELD: UInt = 10u
+
     private var port: platform.CoreFoundation.CFMachPortRef? = null
     private var source: platform.CoreFoundation.CFRunLoopSourceRef? = null
 
@@ -63,7 +70,10 @@ object BindBrightnessKeys {
             sink = onKey
             return true
         }
-        val mask = 1uL shl SYSTEM_DEFINED.toInt()
+        // systemDefined（NX メディア/輝度キー）+ 標準 keyDown/keyUp の両経路受容（実機で輝度キー
+        // 実押しでもイベント未着のため、切り分けを広げる・kb §5）。標準経路は dispatch で
+        // 輝度 keyCode 以外を間引く（全キー押印はプライバシー上しない）
+        val mask = (1uL shl SYSTEM_DEFINED.toInt()) or (1uL shl KEY_DOWN.toInt()) or (1uL shl KEY_UP.toInt())
         val p = CGEventTapCreate(
             kCGSessionEventTap,
             kCGHeadInsertEventTap,
@@ -108,8 +118,17 @@ object BindBrightnessKeys {
             port?.let { CGEventTapEnable(it, true) }
             return
         }
-        if (type != SYSTEM_DEFINED || event == null) return
+        if (event == null) return
         val s = sink ?: return
+        if (type == KEY_DOWN || type == KEY_UP) {
+            // 標準 keyCode 経路: 輝度キー（0xA0/0xA1）だけ通す。位相は type そのものなので
+            // subType に -type を載せて運ぶ（core `phaseFor` が負値として解釈）
+            val kc = CGEventGetIntegerValueField(event, KEYCODE_FIELD)
+            if (kc.toInt() != 0xA0 && kc.toInt() != 0xA1) return
+            s(BrightnessKeyEvent(keyCode = kc.toInt(), subType = -type.toInt(), deviceFlags = 0, raw = kc))
+            return
+        }
+        if (type != SYSTEM_DEFINED) return
         val raw = CGEventGetIntegerValueField(event, kCGEventSourceUserData)
         val data1 = (raw.toULong() shr 32)
         s(
@@ -124,7 +143,8 @@ object BindBrightnessKeys {
 }
 
 /// 1 回の systemDefined キーイベントの生実測（subType/deviceFlags の press/repeat/release 値は
-/// demo 実測で確定する・M2 plan。raw はデバッグ印字用）。
+/// demo 実測で確定する・M2 plan。raw はデバッグ印字用）。**subType が負値のとき = 標準 keyCode
+/// 経路**で、-CGEventType（-10=KeyDown / -13=KeyUp）を載せている（systemDefined の data1 位相と区別）。
 data class BrightnessKeyEvent(
     val keyCode: Int,
     val subType: Int,
