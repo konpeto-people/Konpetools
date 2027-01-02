@@ -60,13 +60,19 @@
 - **DisplayServicesGetBrightness は dlopen で読める**: 非公開 framework を绝对路径 dlopen +
   1 シンボル解決で内蔵ディスプレイ（`CGGetActiveDisplayList`→`CGDisplayIsBuiltin`）の
   実輝度 0..1 が読めた（実測 0.539）。`DisplayServicesSetBrightness` も在るが**読み取り専用**運用（D-34）
-- **listen-only CGEventTap の TCC 実態（初実測・gui-selftest 33 項目）**: dev shell の kexe も
-  **KonpeShell.app（demo バンドル）も tap 作成成功**（実輝度 0.487 での `manual-brightness: 開始` 行が
-  実証）。この機械では追加許可なしに張れた＝既に効いている許可（Input Monitoring/Accesibility の
-  どれ）で通るかは**他機では未確認**。張れなければ安全側で ON でも inactive（不変条件検査が両機形）
-  - 【誤読の罠・自分の実測ミス】`manualBrightnessWiring` の細部 `tap=false` は **teardown 後**の
-    `selfTestReport()` を読んでいた値で、「拒否」ではなかった（ON 実値は `inputsOn=` として
-    取るよう修正）。restore 後レポートを gate 細部に混ぜるな
+- **listen-only CGEventTap と入力監視 TCC（最終実測 2027-01-03・2 時間かけ確定）**:
+  **未許可でも tap の作成は成功するが、イベントは 1 本も流れない**（silent drop）。実押し（実キー）と
+  合成 `CGEventPost`（keyUp/systemDefined）を **常駐 .app と dev shell demo の両 tap** に交差検証して
+  全 0 本＝経路・keyCode の問題ではなく配信側の許可ゲート。イベント tap は **入力監視**
+  （Input Monitoring・`kIOHIDServiceListenEvent`）が正で、アクセシビリティとは別枠
+  - `IOHIDCheckAccess/IOHIDRequestAccess` は klib の型导出が不安定（IOHIDRequestType が列挙のまま
+    渡せない）なので **dlopen/dlsym で呼ぶ**（IOKit.framework・C enum=int ABI）
+  - `start` は「許可済みでなければ request → 応答なし/拒否なら false」ゲートを実装。ただし
+    **LSUIElement + ad-hoc 署名のバンドルではダイアログが出せず request は即 false**
+    （`tccutil reset ListenEvent` 後も同じ）。→ **運用は手動許可が必須**:
+    「システム設定 > プライバシーとセキュリティ > 入力監視」で `KonpeShell.app` を + して ON → 再起動
+  - 合成 `CGEventPost` 自体も無許可プロセスからは tap に届かない可能性（本検証では区別できず）——
+    切り分けは「実キー実押し + 全受信件ログ印字」でやること
 - **輝度キーの press/repeat/release 実値は未確定**: 状態機械は UP キー（keyCode 0xA0/0xA1 両受容）の
   KeyDown/KeyUp のみ使う設計で、subType の位相エンコード（既定 release=2）は
   `Kmp/bind/scripts/demo-brightness.sh` の実押し実測で確定する想定。違う値でも
