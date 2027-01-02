@@ -41,12 +41,18 @@ internal val PRESENTATION_EXTRA_PATH_DIRS = listOf("/usr/local/bin", "/opt/homeb
  * 親 env の PATH をそのまま見るので検査の偽バイナリ差し替えが効く。**例外: 既定最小 PATH か
  * PATH 空のときだけ** [PRESENTATION_EXTRA_PATH_DIRS] を足す（Swift と同じ実測対策）。
  * [isExecutable] 注入式（common では fs を触れないため。macOS actual は access(X_OK)+通常ファイル判定）。
+ *
+ * @param name コマンド名。**絶対パス（`/` 始まり）は PATH 走査せずそのまま検証する**
+ *  （M30 実測バグ: `/usr/bin/osascript` を PATH ディレクトリに結合して幽霊パスを作り
+ *  実在コマンドが ENOENT になっていた。osascript はシステム絶対パスで渡す運用が続く）。
+ * @return 実行可能な絶対パス。見つからなければ null。
  */
 internal fun presentationWhich(
     name: String,
     pathEnv: String,
     isExecutable: (String) -> Boolean,
 ): String? {
+    if (name.startsWith("/")) return if (isExecutable(name)) name else null
     var dirs = pathEnv.split(":").filter { it.isNotEmpty() }
     if (pathEnv == PRESENTATION_SYSTEM_MINIMAL_PATH || dirs.isEmpty()) dirs += PRESENTATION_EXTRA_PATH_DIRS
     for (dir in dirs) {

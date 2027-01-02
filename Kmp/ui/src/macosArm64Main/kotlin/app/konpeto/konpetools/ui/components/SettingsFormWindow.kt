@@ -2,6 +2,7 @@
 
 package app.konpeto.konpetools.ui.components
 
+import app.konpeto.konpetools.core.api.AutoAppearance
 import app.konpeto.konpetools.core.api.Tile
 import kotlinx.cinterop.cValue
 import kotlinx.cinterop.useContents
@@ -10,6 +11,7 @@ import platform.CoreGraphics.CGRectMake
 import platform.darwin.NSObject
 import platform.Foundation.NSNotification
 import platform.Foundation.NSRange
+import platform.Foundation.NSTimer
 
 /// 設定窓のタイルショートカット行の宣言（1 行 = 間取りミニ図 + ラベル + 録音 + 既定/解除）。
 /// `TilingShortcuts.bindings`（Swift）/ shell のキー表（K/N）から結線側が組み立てる。
@@ -91,6 +93,29 @@ interface SettingsFormTarget {
         get() = false
         set(value) {}
 
+    // MARK: - タブ「外観」（M30b・既定実装付きで旧結線はそのまま通る）
+
+    /// 周囲光による Light/Dark 自動切替の ON/OFF。即保存。
+    /// ON/OFF の即反映（ポーリング結線の張り剥がし）は結線側の責務。
+    var autoAppearanceEnabled: Boolean
+        get() = false
+        set(value) {}
+
+    /// Dark 候補 lux 閾値（上限）。窓はスライダー位置から core 対数写像で変換した実 lux を渡す。
+    /// 保存域 clamp・暗い/明るい帯の政策は core `AppSettings`/`AutoAppearance`。
+    var autoAppearanceDarkLux: Double
+        get() = 0.0
+        set(value) {}
+
+    /// Light 候補 lux 閾値（下限）。即保存。
+    var autoAppearanceLightLux: Double
+        get() = 0.0
+        set(value) {}
+
+    /// 現在 lux のライブ行文言（窓可視中に 1s で呼ばれる。**結線側はセンサー直読み**で
+    /// OFF 中でも実値を返すこと・較正用途）。結線なしは null → 窓は「—」を出す。
+    fun autoAppearanceStatusLine(): String? = null
+
     // MARK: - タブ「プレゼンツール」（M21・D-18。次回起動反映・結線口は保存のみ）
 
     /// サーバポート。書き込み側は [presentationPortRange] に clamp 済みで受ける。
@@ -126,7 +151,7 @@ interface SettingsFormTarget {
 }
 
 /// 設定ウィンドウ部品（Swift 側 `SettingsWindow.swift` の K/N 版・P2-V で 5 タブ化 →
-/// M29 で 6 タブ化、「こんぺっと」追記）。
+/// M29 で 6 タブ化 → M30b で 7 タブ化、「こんぺっと」「外観」追記）。
 ///
 /// タブ構成は Swift の正に一致（追加順も同じ）+ M29 追記:
 /// - 「クリップボード履歴」件数上限（field+stepper）/ 履歴ショートカット録音 /
@@ -137,6 +162,8 @@ interface SettingsFormTarget {
 /// - 「プレゼンツール」ポート（field+stepper）/ base URL / 保存先注記 / 自動 open /
 ///   次回起動反映注記（**保存のみ・反映はプレゼンツール再起動**）
 /// - 「こんぺっと」表示チェック + 注記（M29・即反映は結線側）
+/// - 「外観」自動外観チェック + lux 閾値スライダー（対数写像は core `AutoAppearance`）+
+///   現在 lux ライブ行（窓可視中 1s・直読みは結線側注入・M30b）
 /// - 「ヘルプ」情報行（helpLines）+ デバッグログスイッチ
 /// 警告・報告はタブ共通の**最下行ラベル**（Swift の stack 最下 statusLabel と同じ）。
 ///
@@ -183,6 +210,15 @@ class SettingsFormWindow(
     private var dragRestoreCheck: NSButton? = null
     private var batteryCheck: NSButton? = null
     private var konpettoCheck: NSButton? = null
+    // 外観タブ（M30b）: チェック + 対数 lux スライダー 2 本（値ラベル付き）+ 現在 lux ライブ行
+    private var appearanceCheck: NSButton? = null
+    private var darkLuxSlider: NSSlider? = null
+    private var lightLuxSlider: NSSlider? = null
+    private var darkLuxLabel: NSTextField? = null
+    private var lightLuxLabel: NSTextField? = null
+    private var appearanceLiveLabel: NSTextField? = null
+    /** 窓可視中の 1s ライブ更新 Timer（非可視化・クローズで自己消滅）。 */
+    private var luxTimer: NSTimer? = null
     private var debugLogCheck: NSButton? = null
     private var presPortField: NSTextField? = null
     private var presPortStepper: NSStepper? = null
@@ -202,7 +238,7 @@ class SettingsFormWindow(
     private var menuBarGrid: NSGridView? = null
     private var presStack: NSStackView? = null // F1 再構築: grid→stack（正と同型）
     private var recButton: NSButton? = null
-    /// タブ数（検証ログ用・6 固定のはずの実測値を出す。M29 でこんぺっと tab 追加）。
+    /// タブ数（検証ログ用・7 固定のはずの実測値を出す。M29 こんぺっと/M30b 外観で追加）。
     val tabCount: Int get() = tabView?.numberOfTabViewItems?.toInt() ?: -1
     /// タブラベルの実値「a/b/c…」ラベルは横幅不足で短縮運用（M29・kb-konpetto §7）。
     /// 長名への逆戻り（segmented control で切り詰められる）を shell gate で防ぐため出す。
@@ -305,7 +341,7 @@ class SettingsFormWindow(
 
     /**
      * F1 構造検査（`--gui-selftest`・実機フィードバックラウンド 2）:
-     * - **全 6 タブを select して順に**主コンテンツ（履歴 grid / タイル documentView /
+     * - **全 7 タブを select して順に**主コンテンツ（履歴 grid / タイル documentView /
      *   メニューバー grid / プレゼン grid / ヘルプ ラベル）の右端を窓基準座標で測り、
      *   **tabContent（tile は clipView）の右端以内**かを比較。「枠に収まらない/正より広い」の
      *   機械検査で、実ピクセルの見えは実機目視。
@@ -354,6 +390,7 @@ class SettingsFormWindow(
                     } ?: ""
                 }
                 4 -> probe = konpettoCheck                  // こんぺっと tab（M29・チェック行）
+                5 -> probe = appearanceLiveLabel            // 外観 tab（M30b・ライブ行は全列マージで枠内）
                 else -> probe = helpLabel                   // 340 固定の折返しラベル
             }
             val r = rightEdge(probe)
@@ -389,10 +426,27 @@ class SettingsFormWindow(
     }
 
     /// 赤ボタンで閉じるときも録音中なら中止する（張りっぱなし monitor の取り残し防止・
-    /// Swift 側 windowShouldClose と同じ理由）。
+    /// Swift 側 windowShouldClose と同じ理由）。外観ライブ Timer もここで確実に剥がす。
     override fun windowShouldClose(sender: NSWindow): Boolean {
         cancelActiveRecording()
+        luxTimer?.invalidate()
+        luxTimer = null
         return true
+    }
+
+    /// 窓がキーになったとき外観ライブ行の 1s Timer を張る（M30b・まだら張り防止に多重生成なし。
+    /// 非可視化を検知した tick で自己消滅するため、メニュー操作で key を失っても走り続けて
+    /// 閉じ忘れタイマーにならない）。
+    override fun windowDidBecomeKey(notification: NSNotification) {
+        if (luxTimer != null) return
+        luxTimer = NSTimer.scheduledTimerWithTimeInterval(1.0, repeats = true, block = { _ ->
+            if (this.window?.isVisible() != true) {
+                luxTimer?.invalidate()
+                luxTimer = null
+            } else {
+                appearanceLiveLabel?.stringValue = target.autoAppearanceStatusLine() ?: "現在の明るさ: —"
+            }
+        })
     }
 
     /// 録音中の部品があれば中止（履歴 tab とタイル tab を通した単一スロット・
@@ -435,13 +489,14 @@ class SettingsFormWindow(
         // --- タブ 2「タイル」: スクロールペイン + 4 列表組み（行は宣言から生成） ---
         val tilingScroll = buildTilingTab()
 
-        // --- タブ 3「メニュー」/ タブ 4「プレゼン」/ タブ 5「こんぺっと」/ タブ 6「ヘルプ」 ---
+        // --- タブ 3「メニュー」/ タブ 4「プレゼン」/ タブ 5「こんぺっと」/ タブ 6「外観」/ タブ 7「ヘルプ」 ---
         val menuBarGrid = buildMenuBarTab()
         val presTab = buildPresentationTab()
         val konpettoTab = buildKonpettoTab()
+        val appearanceTab = buildAppearanceTab()
         val helpStack = buildHelpTab()
 
-        // --- NSTabView 本体（6 タブ・追加順は Swift build() と同じ + M29 でこんぺっと追記）。
+        // --- NSTabView 本体（7 タブ・追加順は Swift build() と同じ + M29/M30b 追記）。
         // **ラベル短縮**（履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ): 現 macOS の
         // NSTabView はタブを横 segmented control 等分描画し、6 本で長名（タイルショートカット
         // ≈10 字）は切り詰められる（ユーザー実測）。縦並び tabPosition=left を試みたが
@@ -453,6 +508,7 @@ class SettingsFormWindow(
         tabView.addTabViewItem(tabItem("menubar", "メニュー", menuBarGrid))
         tabView.addTabViewItem(tabItem("presentation", "プレゼン", presTab))
         tabView.addTabViewItem(tabItem("konpetto", "こんぺっと", konpettoTab))
+        tabView.addTabViewItem(tabItem("appearance", "外観", appearanceTab))
         tabView.addTabViewItem(tabItem("help", "ヘルプ", helpStack))
 
         // 警告・報告はタブ共通の最下行ラベル（Swift の stack 最下 statusLabel と同じ。
@@ -815,6 +871,85 @@ class SettingsFormWindow(
         return gridTab(grid)
     }
 
+    // MARK: タブ 6「外観」（M30b）
+
+    /**
+     * 自動外観タブ: ON/OFF チェック + Dark/Light 閾値 lux の対数スライダー（実値ラベル付き）+
+     * 現在 lux ライブ行 + 注記。スライダー↔lux の写像は core [AutoAppearance] の純関数
+     * （単一政策源・ui→core 直行は D-9 境界で可）。ライブ行の読み取りは結線側注入
+     * （[SettingsFormTarget.autoAppearanceStatusLine]・OFF でも効く=較正用途）。
+     */
+    private fun buildAppearanceTab(): NSView {
+        val check = NSButton.checkboxWithTitle(
+            title = "周囲光で Light/Dark を自動切替",
+            target = this@SettingsFormWindow,
+            action = installTargetAction(this@SettingsFormWindow, "konpeSettingsAutoAppearanceToggled:") {
+                onAutoAppearanceToggled(it)
+            },
+        )
+        appearanceCheck = check
+        val darkSlider = NSSlider().apply {
+            minValue = 0.0
+            maxValue = AutoAppearance.SLIDER_MAX_POS
+            // 連続発火 off: ドラッグ終了時に 1 回だけ保存する（plist を引中に殴らない・値ラベルも確定表示）
+            continuous = false
+            target = this@SettingsFormWindow
+            action = installTargetAction(this@SettingsFormWindow, "konpeSettingsDarkLuxSlider:") {
+                onAutoDarkLuxSlider(it)
+            }
+            translatesAutoresizingMaskIntoConstraints = false
+            widthAnchor.constraintEqualToConstant(280.0).active = true
+        }
+        darkLuxSlider = darkSlider
+        val lightSlider = NSSlider().apply {
+            minValue = 0.0
+            maxValue = AutoAppearance.SLIDER_MAX_POS
+            continuous = false
+            target = this@SettingsFormWindow
+            action = installTargetAction(this@SettingsFormWindow, "konpeSettingsLightLuxSlider:") {
+                onAutoLightLuxSlider(it)
+            }
+            translatesAutoresizingMaskIntoConstraints = false
+            widthAnchor.constraintEqualToConstant(280.0).active = true
+        }
+        lightLuxSlider = lightSlider
+        // 値ラベルは幅固定: lux の桁数変化（44→19953）で列が揺れないようにする（grid 列ぞろえの約束）
+        val darkValue = NSTextField.labelWithString("-")
+        darkValue.widthAnchor.constraintEqualToConstant(64.0).active = true
+        darkLuxLabel = darkValue
+        val lightValue = NSTextField.labelWithString("-")
+        lightValue.widthAnchor.constraintEqualToConstant(64.0).active = true
+        lightLuxLabel = lightValue
+        val live = NSTextField.labelWithString("現在の明るさ: —")
+        live.font = NSFont.systemFontOfSize(11.0)
+        live.textColor = NSColor.secondaryLabelColor
+        appearanceLiveLabel = live
+        val note = NSTextField.labelWithString(
+            "※ 設定 lux を連続 3 サンプル（約 15 秒）超えで切り替わり、切替後 30 秒は待ちます。" +
+                "切替失敗が 3 回続くと停止し、ライブ行に「停止中」と出ます",
+        )
+        note.font = NSFont.systemFontOfSize(10.0)
+        note.textColor = NSColor.secondaryLabelColor
+
+        // 4 列固定の grid（行ぞろえの約束はクラスコメントどおり。チェック/ライブ/注記は全列マージ）
+        val grid = NSGridView()
+        grid.addRowWithViews(listOf(check, NSView(), NSView(), NSView()))
+        grid.addRowWithViews(listOf(NSTextField.labelWithString("暗い: ≤"), darkSlider, darkValue, NSView()))
+        grid.addRowWithViews(listOf(NSTextField.labelWithString("明るい: ≥"), lightSlider, lightValue, NSView()))
+        grid.addRowWithViews(listOf(live, NSView(), NSView(), NSView()))
+        grid.addRowWithViews(listOf(note, NSView(), NSView(), NSView()))
+        for (row in listOf(0uL, 3uL, 4uL)) {
+            grid.mergeCellsInHorizontalRange(
+                cValue<NSRange> { location = 0uL; length = 4uL },
+                cValue<NSRange> { location = row; length = 1uL },
+            )
+        }
+        grid.rowSpacing = 12.0
+        grid.columnSpacing = 8.0
+        grid.columnAtIndex(0L).width = 56.0
+        return gridTab(grid)
+    }
+
     // MARK: タブ 4「プレゼン」
 
     /// すべて**次回起動時に反映**（ポートは稼働中に移設しない・D-18）。保存先パスは
@@ -994,6 +1129,14 @@ class SettingsFormWindow(
             if (target.batteryMenuBarEnabled) NSControlStateValueOn else NSControlStateValueOff
         konpettoCheck?.state =
             if (target.konpettoEnabled) NSControlStateValueOn else NSControlStateValueOff
+        // 外観タブ（M30b）: スライダー位置は core 対数写像で置く。数値ラベルは plain 文字列（F1 続投）
+        appearanceCheck?.state =
+            if (target.autoAppearanceEnabled) NSControlStateValueOn else NSControlStateValueOff
+        darkLuxSlider?.doubleValue = AutoAppearance.luxToSlider(target.autoAppearanceDarkLux)
+        darkLuxLabel?.stringValue = "${target.autoAppearanceDarkLux.toLong()} lux"
+        lightLuxSlider?.doubleValue = AutoAppearance.luxToSlider(target.autoAppearanceLightLux)
+        lightLuxLabel?.stringValue = "${target.autoAppearanceLightLux.toLong()} lux"
+        appearanceLiveLabel?.stringValue = target.autoAppearanceStatusLine() ?: "現在の明るさ: —"
         presPortField?.stringValue = target.presentationPort.toString() // plain 表示（F1）
         presPortStepper?.integerValue = target.presentationPort
         presBaseField?.stringValue = target.presentationBaseURLOverride ?: ""
@@ -1105,6 +1248,27 @@ class SettingsFormWindow(
         return recorder?.isRecording == true
     }
 
+    /**
+     * `--gui-selftest` 検査（M30b）: 既知 lux（60）を設定 → 対数スライダー位置 → 表示文言の
+     * **窓内往復**が ±1 lux に収まるか（写像が core↔窓でずれていないことの機械門）。
+     * 実設定を一時的に書き換えてから元へ戻す（autoAppearanceWiring と同じ戻し運用）。
+     *
+     * @return 検査報告（`pass=` を含む 1 行。呼び出し側は `pass=true` を部分一致で門にする）。
+     */
+    fun selfTestAppearanceReport(): String {
+        val slider = darkLuxSlider ?: return "appearance slider 未構築 pass=false"
+        val before = target.autoAppearanceDarkLux
+        target.autoAppearanceDarkLux = 60.0
+        refreshFromTarget()
+        val pos = slider.doubleValue
+        val backLux = AutoAppearance.sliderToLux(pos)
+        val label = darkLuxLabel?.stringValue
+        target.autoAppearanceDarkLux = before
+        refreshFromTarget()
+        val ok = kotlin.math.abs(backLux - 60.0) <= 1.0 && label == "60 lux"
+        return "appearance 60lux→pos=${pos.toInt()}→$backLux label='$label' pass=$ok"
+    }
+
     /// 件数フィールド Enter / フォーカスアウト（clamp 結果をフィールドと stepper へ戻す）。
     private fun onCountFieldChanged(sender: Any?) {
         val raw = countField?.integerValue ?: return
@@ -1200,6 +1364,34 @@ class SettingsFormWindow(
     /// 司会画面の自動 open（保存のみ・ステータス行なし・Swift と同じ）。
     private fun onPresAutoOpenToggled(sender: Any?) {
         target.presentationAutoOpenHost = presAutoOpenCheck?.state == NSControlStateValueOn
+    }
+
+    /// 自動外観チェック（M30b）。即保存 → ラッパ結線が `AutoAppearanceModule.refresh()` を
+    /// 叩いて Timer を即張り剥がしする（[SettingsFormTarget.autoAppearanceEnabled] の setter が鉤）。
+    private fun onAutoAppearanceToggled(sender: Any?) {
+        val on = appearanceCheck?.state == NSControlStateValueOn
+        target.autoAppearanceEnabled = on
+        statusLabel?.stringValue = if (on) "自動外観を開始します（センサーが無い機械では動きません）" else "自動外観を止めました"
+    }
+
+    /// Dark 閾値スライダー確定（ドラッグ終了・continuous off）。位置→lux は core 対数写像。
+    private fun onAutoDarkLuxSlider(sender: Any?) {
+        val pos = darkLuxSlider?.doubleValue ?: return
+        val lux = AutoAppearance.sliderToLux(pos)
+        target.autoAppearanceDarkLux = lux
+        refreshFromTarget() // clamp 結果を実値ラベルへ反映（F1 の plain 戻しと同方針）
+        val warn = if (lux >= target.autoAppearanceLightLux) "（注意: 明るい閾値以上です）" else ""
+        statusLabel?.stringValue = "暗い閾値: ≤ ${lux.toLong()} lux $warn"
+    }
+
+    /// Light 閾値スライダー確定。
+    private fun onAutoLightLuxSlider(sender: Any?) {
+        val pos = lightLuxSlider?.doubleValue ?: return
+        val lux = AutoAppearance.sliderToLux(pos)
+        target.autoAppearanceLightLux = lux
+        refreshFromTarget()
+        val warn = if (lux <= target.autoAppearanceDarkLux) "（注意: 暗い閾値以下です）" else ""
+        statusLabel?.stringValue = "明るい閾値: ≥ ${lux.toLong()} lux $warn"
     }
 
     /// ログイン時起動チェック。selector: `konpeSettingsAutostartToggled…`

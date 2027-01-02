@@ -13,7 +13,6 @@ import app.konpeto.konpetools.bind.facade.BindAccessibility
 import app.konpeto.konpetools.bind.facade.BindHotKeys
 import app.konpeto.konpetools.bind.facade.HotKeyRegisterResult
 import app.konpeto.konpetools.core.api.AppSettings
-import app.konpeto.konpetools.core.api.AutoAppearance
 import app.konpeto.konpetools.core.api.HistoryStore
 import app.konpeto.konpetools.core.api.Tile
 import app.konpeto.konpetools.shell.presentation.PresentationMenuSpec
@@ -179,6 +178,18 @@ class ShellApplication(
                 settingsModule.konpettoEnabled = value
                 konpetto.refresh()
             }
+
+        // 自動外観（M30b）: core 保存後 `refresh()` で Timer を即張り剥がし（konpetto と同じ鉤）。
+        // ライブ行は module の直読み版へ差し替える — 基盤 SettingsModule はセンサー持たず null
+        //（D-7 境界・窓は「—」表示）。閾値 lux の getter/setter は `by settingsModule` の core 直行のまま。
+        override var autoAppearanceEnabled: Boolean
+            get() = settingsModule.autoAppearanceEnabled
+            set(value) {
+                settingsModule.autoAppearanceEnabled = value
+                autoAppearance.refresh()
+            }
+
+        override fun autoAppearanceStatusLine(): String? = autoAppearance.statusLine()
     }
 
     internal val historyPanel = HistoryPanel(
@@ -386,27 +397,7 @@ class ShellApplication(
             add(MenuEntry("アップデートを確認…", "update.check") { runManualUpdateCheck() })
             // プレゼンツール… submenu（正: 開く直前に実態で組み替え=上の onMenuNeedsUpdate フック）
             add(MenuSubmenu(title = "プレゼンツール…", items = presentationMenuNodes()))
-            // 自動外観… submenu（M30）。トグルとステータスはライブ行（開くたび再評価で ✓ と lux を反映、
-            // gate 対象外）。プリセット 2 段は静的行なので menuSignature() 不変でよい（可変要素は
-            // ライブ行のみ=契約の「menuNodes() の可変要素増＝署名更新」に該当しない）。
-            add(
-                MenuSubmenu(
-                    title = "自動外観…",
-                    items = listOf(
-                        MenuLiveEntry("autoAppearance.toggle", onClick = { autoAppearance.toggle() }) {
-                            autoAppearance.toggleTitle()
-                        },
-                        MenuLiveEntry("autoAppearance.status") { autoAppearance.statusLine() },
-                        MenuDivider,
-                        MenuEntry("閾値: 暗い部屋（40/80 lux）", "autoAppearance.dim") {
-                            autoAppearance.setPreset(AutoAppearance.Preset.DIM_ROOM)
-                        },
-                        MenuEntry("閾値: 明るい部屋（140/260 lux）", "autoAppearance.bright") {
-                            autoAppearance.setPreset(AutoAppearance.Preset.BRIGHT_ROOM)
-                        },
-                    ),
-                ),
-            )
+            // 自動外観（M30b）: メニュー項目は**出さない**（ユーザー要望）。出入りは設定窓「外観」タブのみ。
             add(MenuDivider)
             add(
                 MenuEntry("終了", "quit", { quit() },

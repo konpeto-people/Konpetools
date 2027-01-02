@@ -176,6 +176,33 @@ class SettingsModule(
             settings.konpettoEnabled = value
         }
 
+    // MARK: - タブ「外観」（M30b・core 直行。ON/OFF の即反映は ShellApplication ラッパの鉤）
+
+    /// 自動外観 ON/OFF（保存のみ。Timer の即張り剥がしはラッパが `refresh()` で行う）。
+    override var autoAppearanceEnabled: Boolean
+        get() = settings.autoAppearanceEnabled
+        set(value) {
+            settings.autoAppearanceEnabled = value
+        }
+
+    /// Dark 候補 lux 閾値（窓は core 対数写像変換済みの実 lux を渡す。clamp は core setter）。
+    override var autoAppearanceDarkLux: Double
+        get() = settings.autoAppearanceDarkLux
+        set(value) {
+            settings.autoAppearanceDarkLux = value
+        }
+
+    /// Light 候補 lux 閾値。
+    override var autoAppearanceLightLux: Double
+        get() = settings.autoAppearanceLightLux
+        set(value) {
+            settings.autoAppearanceLightLux = value
+        }
+
+    /// 現在 lux ライブ行の基盤実装は null（センサー読みは結線側の領域・D-7 境界）。
+    /// 本番結線では ShellApplication のラッパが `AutoAppearanceModule.statusLine()`（直読み）へ差し替える。
+    override fun autoAppearanceStatusLine(): String? = null
+
     override var presentationPort: Long
         get() = settings.presentationPort.toLong()
         set(value) {
@@ -395,6 +422,20 @@ fun settingsModuleSelfTest(): Boolean {
     check("金庫ピン konpettoEnabled（型付き→生キー実書き込み）", store.boolean(forKey = "konpettoEnabled") == true)
     mod5.konpettoEnabled = false
     check("こんぺっと OFF 再読込", !SettingsModule(AppSettings(store)).konpettoEnabled)
+
+    // 8) M30b 外観: 3 キー往復 + 金庫ピン（型付き→生キー一字一致の実書き込み・
+    //    konpettoEnabled と同じ作法）。lux は core setter の clamp 域内なら素通し
+    mod5.autoAppearanceEnabled = true
+    mod5.autoAppearanceDarkLux = 40.0
+    mod5.autoAppearanceLightLux = 80.0
+    val aaReload = SettingsModule(AppSettings(store))
+    check(
+        "自動外観 3キー往復",
+        aaReload.autoAppearanceEnabled && aaReload.autoAppearanceDarkLux == 40.0 && aaReload.autoAppearanceLightLux == 80.0,
+    )
+    check("金庫ピン autoAppearanceEnabled（型付き→生キー実書き込み）", store.boolean(forKey = "autoAppearanceEnabled") == true)
+    check("金庫ピン autoAppearanceDarkLux（生キー実書き込み）", store.double(forKey = "autoAppearanceDarkLux") == 40.0)
+    mod5.autoAppearanceEnabled = false
 
     println("uimods-selftest: ${if (ok) "PASS" else "FAIL"}")
     return ok

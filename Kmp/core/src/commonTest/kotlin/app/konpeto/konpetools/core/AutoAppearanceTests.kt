@@ -115,12 +115,21 @@ class AutoAppearanceTests {
     }
 
     @Test
-    fun testPresetLuxValues() {
-        // プリセットは元リポ DimRoom/BrightRoom 実測値（一字ピン・dark < light 不変）
-        assertEquals(40.0 to 80.0, AutoAppearance.Preset.DIM_ROOM.let { it.darkLux to it.lightLux })
-        assertEquals(140.0 to 260.0, AutoAppearance.Preset.BRIGHT_ROOM.let { it.darkLux to it.lightLux })
-        for (p in AutoAppearance.Preset.entries) {
-            assertTrue(p.darkLux < p.lightLux, "${p.title} は dark < light（ヒステリシシ帯の崩壊防止）")
+    fun testSliderLogMappingRoundTrip() {
+        // M30b 対数スライダー: 較正実用域（机上前 ≈44・プリセット域 40..420）で
+        // lux→位置→lux の往復が ±1 lux に収まること。境界は clamp 域に寄せる
+        assertEquals(1.0, AutoAppearance.sliderToLux(0.0))
+        assertEquals(100.0, AutoAppearance.sliderToLux(500.0), "1 桁=250 位置の地基")
+        assertEquals(AutoAppearance.SLIDER_MAX_POS, AutoAppearance.luxToSlider(20000.0))
+        assertEquals(0.0, AutoAppearance.luxToSlider(0.0), "<1 lux は位置 0")
+        for (lux in listOf(1.0, 10.0, 40.0, 44.0, 80.0, 180.0, 260.0, 420.0, 1000.0, 8000.0)) {
+            val back = AutoAppearance.sliderToLux(AutoAppearance.luxToSlider(lux))
+            // 対数スケールの本質: 1 位置 ≈ lux·ln10/250（0.46%）。丸め誤差は半位置分までなので
+            // 門は比例許容（低 lux 側は ±1 lux 下限で実質絶対値）
+            assertTrue(
+                kotlin.math.abs(back - lux) <= maxOf(1.0, lux * 0.006),
+                "$lux の往復が $back（許容 ${maxOf(1.0, lux * 0.006)} 超）",
+            )
         }
     }
 

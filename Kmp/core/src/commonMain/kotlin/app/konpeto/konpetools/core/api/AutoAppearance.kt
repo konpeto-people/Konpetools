@@ -1,5 +1,9 @@
 package app.konpeto.konpetools.core.api
 
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.roundToLong
+
 /// 自動外観（M30・周囲光→Light/Dark）の純ロジック。
 ///
 /// 判定だけを持つ状態機械で、センサー読み取り（bind `AmbientLightReader`）や
@@ -40,12 +44,6 @@ object AutoAppearance {
         val pendingCount: Int = 0,
         val lastSwitchSec: Double? = null,
     )
-
-    /** メニューから選べる閾値プリセット（lux 値は元リポ DimRoom/BrightRoom 実測値）。 */
-    enum class Preset(val title: String, val darkLux: Double, val lightLux: Double) {
-        DIM_ROOM("暗い部屋", 40.0, 80.0),
-        BRIGHT_ROOM("明るい部屋", 140.0, 260.0),
-    }
 
     /** lux から候補外観を出す（中間帯は null=保持）。境界値は候補側（`<=` / `>=`）。 */
     fun candidateFor(lux: Double, config: Config): Appearance? = when {
@@ -94,4 +92,34 @@ object AutoAppearance {
 
     /** 外観 read/set の osascript 1 回待ち上限（ms）。System Events 起動込みの実用値。 */
     const val SCRIPT_TIMEOUT_MS: Long = 5_000L
+
+    /**
+     * 設定窓スライダー位置 → lux（M30b・対数写像 `10^(pos/250)`）。
+     *
+     * lux 域 1..20000 を線形スライダーにすると低 lux 側（机上前 44 lux・プリセット域
+     * 40..420）が数 px に潰れて較正不能になるため、1 桁（log10）を [LOG_SLIDER_STEP_POS]
+     * 位置で刻む。閾値 policy（域・既定値）は [AppSettings]、写像だけここに置く。
+     *
+     * @param sliderPos スライダー位置 0..[SLIDER_MAX_POS]（負値は 0 扱い）。
+     * @return 四捨五入した lux（1 以上・[SLIDER_MAX_POS] で ≈20000）。
+     */
+    fun sliderToLux(sliderPos: Double): Double =
+        10.0.pow(sliderPos.coerceAtLeast(0.0) / LOG_SLIDER_STEP_POS)
+            .roundToLong().toDouble()
+
+    /**
+     * lux → 設定窓スライダー位置（[sliderToLux] の逆写像・スライダー初期値置き用）。
+     *
+     * @param lux 保存域の lux（< 1 は位置 0 に寄せる）。
+     * @return 四捨五入した整数位置。上端は [SLIDER_MAX_POS] に clamp。
+     */
+    fun luxToSlider(lux: Double): Double =
+        (if (lux < 1.0) 0.0 else log10(lux) * LOG_SLIDER_STEP_POS)
+            .roundToLong().toDouble().coerceAtMost(SLIDER_MAX_POS)
+
+    /** 対数スライダーの傾き: lux 1 桁（log10）あたりのスライダー位置数。 */
+    const val LOG_SLIDER_STEP_POS: Double = 250.0
+
+    /** スライダー最大位置 = ≈19953 lux（AppSettings clamp 域上限 20000 対応・端数は切捨許容）。 */
+    const val SLIDER_MAX_POS: Double = 1075.0
 }

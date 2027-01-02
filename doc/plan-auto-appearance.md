@@ -54,6 +54,28 @@
   センサーを暗く/明るくして実際に外観が切り替わる / 既定 OFF・再起動後も OFF / トグル即反映
 - 知見（実 lux 実測値・較正・TCC 挙動）は `doc/kb-auto-appearance.md` へ
 
+## 実機確認手順（MacBook・M1 クローズ用・2027-01-03）
+
+1. **本機（Mac Studio）で成果物**: `cd Kmp && ./gradlew :shell:linkKonpeShellDebugExecutableMacosArm64 --no-daemon`
+   → `bash scripts/kn-bundle-shell.sh` → `Kmp/shell/build/bundle/KonpeShell.app`（demo ID・ad-hoc・LSUIElement）。
+   zip にして **AirDrop/scp** で MacBook へ（未公証なので quarantine の付かない経路・kb-signing-tcc）
+2. **MacBook で起動**: `open KonpeShell.app` → メニューバーにこんぺ。ログは `~/Library/Logs/KonpeShell/konpeShell.log`
+3. **既定 OFF 確認**: メニュー「自動外観…」が「自動切替: OFF」
+4. **ON**: 「自動切替」押下 → **Automation ダイアログ**（KonpeShell が System Events を制御）→「許可」。
+   拒否した場合は连续 3 失敗で停止する安全側 → 系统设置 > プライバシーとセキュリティ > オートメーションで許可后 ON/OFF し直し
+5. **lux 実測**: submenu を開き直す → ライブ行 `sensor NN lux・外観 Dark/Light`（MacBook の ALS 実在確認。
+   机上前・ライト下・夜の各実 lux を**コピーして kb-auto-appearance へ記録**）
+6. **実切替（既定閾値 180/420）**:
+   - 画面トップベゼルのセンサーを掌で覆う → 約 15s（連続 3 サンプル×5s）で **Dark** へ
+   - 覆いを取りって明るくする → クールダウン 30s 経過後に **Light** へ
+   - プリセット「暗い部屋 40/80」「明るい部屋 140/260」→ 次回 tick から即効く
+7. **OFF 即停止**: OFF にして submenu のライブ行が消える（Timer 剥がれ）／以後 外観も切り替わらない
+8. **永続**: メニューから終了→再度 open → 保存された ON/OFF が維持（再起動でも同じ）
+9. **機械検証（任意）**: `open KonpeShell.app --args --gui-selftest` → ログで `autoAppearanceWiring` が
+   MacBook では `sensor=true polling=true` で PASS（本機の安全側とは逆の実態になること眼见）
+10. **報告**: `grep auto-appearance ~/Library/Logs/KonpeShell/konpeShell.log` の出力と、
+    各ステップの可否（特に 4: ダイアログの実文言 / 6: 実切替の体感 15s）を司会へ
+
 ## リスク
 
 - **この機械に ALS が無い可能性**（バッテリー無し=デスクトップ疑い）→ 手順 0 でゲート

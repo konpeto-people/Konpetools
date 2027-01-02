@@ -21,7 +21,8 @@ import platform.Foundation.NSTimer
 import platform.darwin.NSObject
 import platform.posix.fflush
 
-/// 自動外観切替の結線モジュール（メニュー出稿・Timer・外観実行の担当）。
+/// 自動外観切替の結線モジュール（Timer・外観実行の担当。出稿は設定窓「外観」タブ・M30b、
+/// メニュー項目は出さない）。
 ///
 /// 稼働条件は `autoAppearanceEnabled`（設定）かつセンサー利用可能。センサー無し機では
 /// ON でもポーリングを張らない（安全側・バッテリー無し機のバッテリー行と同じ思想）。
@@ -46,7 +47,6 @@ class AutoAppearanceModule(
     private var state = AutoAppearance.State()
     private var applyFailures = 0
     private var stoppedByFailure = false
-    private var lastLux: Double? = null
 
     /** ポーリング中か（Timer 実在）。 */
     val isPolling: Boolean get() = pollTimer != null
@@ -83,31 +83,20 @@ class AutoAppearanceModule(
         stopTimer()
     }
 
-    /** メニュー項目のトグル（保存 → 即反映。title 再評価はライブ行側）。 */
-    fun toggle() {
-        val next = !settings.autoAppearanceEnabled
-        settings.autoAppearanceEnabled = next
-        println("$TAG auto-appearance: メニューから ${if (next) "ON" else "OFF"}")
-        refresh()
-    }
-
-    /** メニュー項目の表示文言（ON は ✓ をタイトルに焼く — NSMenuItem.state でなく文字侧・ライブ行）。 */
-    fun toggleTitle(): String =
-        if (settings.autoAppearanceEnabled) "自動切替: ON ✓" else "自動切替: OFF"
-
-    /** ステータスライブ行（OFF は null=行ごと隠し）。lux と外観状態の実値を出す。 */
-    fun statusLine(): String? {
-        if (!settings.autoAppearanceEnabled) return null
+    /**
+     * 設定窓「外観」タブのライブ行（M30b・**結線 Timer とは無関係に呼ばれたたび直読み**）。
+     * OFF 中でも効く — 閾値スライダーの較正には「今の明るさ」が OFF 状態でも必要だから。
+     *
+     * 停止中（[stoppedByFailure]）は lux を出さない — tick が止まった後の凍結値を
+     * 「センサー故障」と誤読した実測あり（M1 実機ラウンド・kb-auto-appearance §4）。
+     *
+     * @return 表示文言。センサー不可・停止中は理由の文言、正常時は `現在の明るさ N lux・外観 …`。
+     */
+    fun statusLine(): String {
         if (!sensorReady) return "センサー利用不可（この機械は ALS 非搭載?）"
-        return "sensor ${lastLux?.toLong()?.toString() ?: "-"} lux・外観 ${state.appearance?.name ?: "未確定"}"
-    }
-
-    /** 閾値プリセットの保存（次回 tick から効く。OFF 中は保存だけで次回 ON 時に効く）。 */
-    fun setPreset(preset: AutoAppearance.Preset) {
-        settings.autoAppearanceDarkLux = preset.darkLux
-        settings.autoAppearanceLightLux = preset.lightLux
-        println("$TAG auto-appearance: 閾値プリセット「${preset.title}」${preset.darkLux}/${preset.lightLux} lux")
-        fflush(null)
+        if (stoppedByFailure) return "停止中: 切替失敗 $applyFailures 連続（System Events 許可を確認して ON/OFF し直し）"
+        val lux = readLux() ?: return "lux 読み取り中…"
+        return "現在の明るさ ${lux.toLong()} lux・外観 ${state.appearance?.name ?: "未確定"}"
     }
 
     /** 自己検証・診断向けの実値レポート。 */
@@ -119,7 +108,6 @@ class AutoAppearanceModule(
     internal fun tick() {
         if (!settings.autoAppearanceEnabled || stoppedByFailure) return
         val lux = readLux() ?: return // 一時的な読み落としは無言（結線不能は refresh で既に案内済み）
-        lastLux = lux
         val config = AutoAppearance.Config(
             darkLux = settings.autoAppearanceDarkLux,
             lightLux = settings.autoAppearanceLightLux,

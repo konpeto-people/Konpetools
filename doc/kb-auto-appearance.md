@@ -38,3 +38,19 @@
 - gui-selftest の偽注入（センサー有偽+偽 osascript）で「センサー有り世界」の結線を
   本機（センサー無し）でも決定的に通せる。`polling == (enabled && sensor)` を
   両機で成り立つ不変条件として検査している（autoAppearanceWiring/autoAppearanceFake）
+
+## 4. M1 実機確認結果と「ENOENT 幽霊パス」の落とし穴（2027-01-03・MacBook Pro 13" 2021=Mac14,2）
+
+- **ALS 実在・実切替 OK**: Automation TCC ダイアログ（System Events 制御）は ON 時
+  （seed の `get dark mode`）に初回出現→許可後、暗くして Dark / 明るくして Light を実測。
+  机上前（室内灯・画面発光込み）の実 lux ≈ **44**（既定 180/420 に対し暗い部屋寄り。
+  Light 側 420 は室内灯では届きにくい=スライダー較正の動機）
+- **`presentationRun` は絶対パスを通していなかった**（実バグ）: `presentationWhich` が
+  PATH dir と `"$dir/$name"` 結合するだけで、`/usr/bin/osascript` が
+  `/usr/bin//usr/bin/osascript` という**幽霊候補**にしかならず全呼び ENOENT。
+  実在コマンドなのに「無い」扱いになるため TCC 以前で全滅した。修正= `/` 始まりは
+  PATH 走査せず直接検証（PresentationR3Tests に pure+実 fork の回帰 2 本）
+- **停止後の凍結ライブ行は誤読の元**: 切替失敗 3 連続で `stoppedByFailure` にすると
+  tick が止まり `lastLux` が最終値（44）で凍結。「sensor 44 lux から変わらない」=
+  センサー故障と誤認した（実際は polling 停止+ENOENT）。**停止中ポラーの最終値行を
+  出し続けない** — 停止状態を文言で出す（M30b では窓のライブ行を「直読み」にして構造的に回避）
