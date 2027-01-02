@@ -86,8 +86,19 @@ PLIST
 plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# --- 3) ad-hoc 署名（hardened runtime 込み・開発シェルで通る）---
-codesign --force --sign - --options runtime "$APP"
+# --- 3) 署名（hardened runtime・**正署名優先**: Apple Development identity が使えれば
+#     TeamIdentifier 付きで署名する。ad-hoc だと TCC（入力監視など）が cdhash 照合になり
+#     再ビルドのたび許可が剥がれる（kb-auto-appearance §5 の教訓）。identity 不在環境だけ
+#     ad-hoc にフォールバック ---
+SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null |
+  grep 'Apple Development' | grep -v 'REVOKED' | head -1 | awk '{print $2}')"
+if [ -n "$SIGN_IDENTITY" ]; then
+	codesign --force --sign "$SIGN_IDENTITY" --options runtime "$APP" &&
+		echo "-- codesign: Apple Development ${SIGN_IDENTITY:0:12}…（identity 照合・再ビルドで TCC 不変）"
+else
+	codesign --force --sign - --options runtime "$APP" &&
+		echo "-- codesign: ad-hoc フォールバック（再ビルドのたび入力監視の入れ直しが必要）"
+fi
 codesign --verify --strict "$APP" && echo "-- codesign --verify: OK"
 codesign -dv "$APP" 2>&1 | grep -E "Identifier|flags" | sed 's/^/   /'
 
