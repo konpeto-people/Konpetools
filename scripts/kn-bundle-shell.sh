@@ -23,6 +23,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 KMP_DIR="$REPO/Kmp"
+source "$SCRIPT_DIR/kn-app-identity.sh"   # 表示名・アイコンの単一ソース読み出し（M31）
 CONFIG="${CONFIG:-Debug}"
 KEXE="$KMP_DIR/shell/build/bin/macosArm64/konpeShell${CONFIG}Executable/konpeShell.kexe"
 
@@ -53,6 +54,8 @@ chmod +x "$APP/Contents/MacOS/$APP_NAME"
 [ -d "$REPO/Resources/Konpetto" ] && ditto "$REPO/Resources/Konpetto" "$APP/Contents/Resources/Konpetto"
 
 # --- 2) Info.plist（LSUIElement 常駐型。キー構成は本番 Resources/Info.plist 踏襲）---
+# 表示名・アイコンは gradle.properties 出し（M31・AppIcon.icns はここで組む）
+kn_bundle_identity "$APP"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -80,6 +83,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+${PLIST_IDENTITY_KEYS}
 </dict>
 </plist>
 PLIST
@@ -91,7 +95,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 #     再ビルドのたび許可が剥がれる（kb-auto-appearance §5 の教訓）。identity 不在環境だけ
 #     ad-hoc にフォールバック ---
 SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null |
-  grep 'Apple Development' | grep -v 'REVOKED' | head -1 | awk '{print $2}')"
+  grep 'Apple Development' | grep -v 'REVOKED' | head -1 | awk '{print $2}' || true)"  # 0 件は grep 非検出→|| true で ad-hoc Fallback へ（pipefail との合わせ技・M31 実測）
 if [ -n "$SIGN_IDENTITY" ]; then
 	codesign --force --sign "$SIGN_IDENTITY" --options runtime "$APP" &&
 		echo "-- codesign: Apple Development ${SIGN_IDENTITY:0:12}…（identity 照合・再ビルドで TCC 不変）"
