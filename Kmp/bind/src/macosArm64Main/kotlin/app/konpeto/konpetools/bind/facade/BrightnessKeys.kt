@@ -25,6 +25,7 @@ import kotlinx.cinterop.CPointed
 import kotlinx.cinterop.invoke
 import kotlinx.cinterop.reinterpret
 import platform.posix.RTLD_LAZY
+import platform.posix.fflush
 import platform.posix.dlopen
 import platform.posix.dlsym
 
@@ -91,15 +92,21 @@ object BindBrightnessKeys {
             sink = onKey
             return true
         }
-        // **入力監視ゲート（実測 2027-01-03・本機）**: 未許可でも tap は作れるがイベントが
-        // 無音で 1 本も流れない（demo/常駐・実押し/合成を全交差で確認）。先に IOHIDRequestAccess
-        // で明示要求する — 初回はシステムが許可ダイアログを出す（Accessory アプリでも tccd 系 UI
-        // なので出る想定）。拒否/未決定のままなら false を返す=呼び出し側は機能 OFF（安全側）。
-        // IOKit の関数は klib 型导出が不安定なため dlopen/dlsym で呼ぶ（AmbientLight と同じ手法）
-        when (inputMonitoringStatus) {
-            IO_ACCESS_GRANTED -> Unit // 許可済み
-            null -> Unit // API 解決不能=従来動作（張ってみる・無音なら下の print で切り分け可）
-            else -> if (requestListenAccess() != true) return false
+        // **入力監視ゲート（実測 2027-01-03・本機確定）**: 未許可でも tap は作れるがイベントが
+        // 無音で 1 本も流れない。`IOHIDRequestAccess` は本機では**ダイアログを出さず即 false**
+        // （常駐・単独 kexe とも実測。LSUIElement/ad-hoc 由来の帰属不能が原因と推定）。よって
+        // 許可の入れ口は「システム設定 > 入力監視」への手動追加のみ。状態を実値でログに出し、
+        // 拒否だけ張らずに OFF（安全側）、未決定は guidance 付きで張る（kb §5）
+        val status = inputMonitoringStatus
+        if (status != null && status != IO_ACCESS_GRANTED) {
+            println("bind-brightness: 入力監視 status=$status（0=許可 1=拒否 2=未決定・許可無ければ無音で key 0 本）")
+            if (status == IO_ACCESS_DENIED) {
+                fflush(null)
+                return false // 明示拒否: 張っても無意味なので機能 OFF
+            }
+            println("bind-brightness: 未決定→張る。効かなければ「システム設定>プライバシーとセキュリティ>入力監視」に本 app を + して常駐再起動")
+            fflush(null)
+            requestListenAccess() // ダメ元（本機では無ダイアログ・将来の機では出る可能性）
         }
         // systemDefined（NX メディア/輝度キー）+ 標準 keyDown/keyUp の両経路受容（実機で輝度キー
         // 実押しでもイベント未着のため切り分けを広げた・kb §5）。標準経路は dispatch で
@@ -179,6 +186,9 @@ object BindBrightnessKeys {
 
     /** `kIOHIDAccessTypeGranted`（列挙実値 0・Denied=1 / Unknown=2）。 */
     private const val IO_ACCESS_GRANTED: UInt = 0u
+
+    /** `kIOHIDAccessTypeDenied`（列挙実値 1・明示拒否は張っても無音なので機能 OFF に倒す）。 */
+    private const val IO_ACCESS_DENIED: UInt = 1u
 
     /// 入力監視（listen event）許可の状態: 0=許可 / 1=拒否 / 2=未決定 / null=IOKit 解決不能。
     val inputMonitoringStatus: UInt?
