@@ -23,6 +23,8 @@ import kotlin.test.assertEquals
  *   P3-S4 で実態基準へ寄せる検討対象）
  * - `presentationFunnelAttempted`（funnel 証跡・shell PresentationSupport。
  *   正 `PresentationRuntime.swift:193` と同キーをソース grep で突合済）
+ * - `konpettoEnabled`（こんぺっと表示トグル・M29。正に無い新機能なので衝突しない。
+ *   金庫ピンは `settingsModuleSelfTest` §7 が生キー一字一致を検証）
  */
 class SettingsKeyGoldenTests {
 

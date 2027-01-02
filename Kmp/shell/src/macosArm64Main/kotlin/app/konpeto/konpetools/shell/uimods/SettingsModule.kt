@@ -168,6 +168,14 @@ class SettingsModule(
             settings.batteryMenuBarEnabled = value
         }
 
+    /// こんぺっと表示トグル（M29・core直行）。窓の出し入れの即反映は結線側
+    /// （ShellApplication の target ラッパが setter 経由で `KonpettoModule.refresh()` を叩く）。
+    override var konpettoEnabled: Boolean
+        get() = settings.konpettoEnabled
+        set(value) {
+            settings.konpettoEnabled = value
+        }
+
     override var presentationPort: Long
         get() = settings.presentationPort.toLong()
         set(value) {
@@ -207,6 +215,7 @@ class SettingsModule(
         "タイル: ドラッグ復元=${if (settings.tilingDragRestoreEnabled) "ON" else "OFF"}" +
             "（ユーザー設定キー ${tilingRows.count { settings.userShortcut(it.id) != null }} 件）",
         "メニューバー: バッテリー残量=${if (settings.batteryMenuBarEnabled) "表示" else "非表示"}",
+        "こんぺっと=${if (settings.konpettoEnabled) "表示" else "非表示"}",
         "プレゼン: ポート ${settings.presentationPort}" +
             " / base URL=${settings.presentationBaseURLOverride ?: "自動（LAN IP）"}" +
             " / 自動open=${if (settings.presentationAutoOpenHost) "ON" else "OFF"}",
@@ -376,6 +385,14 @@ fun settingsModuleSelfTest(): Boolean {
     check("battery/debugLog/dragRestore 往復", !flagsReload.batteryMenuBarEnabled && flagsReload.debugLogEnabled && !flagsReload.tilingDragRestoreEnabled)
     check("autosave パス注記（core 定数写し）", mod5.presentationAutosavePath.isNotEmpty())
     check("helpLines 行数>0", mod5.helpLines().isNotEmpty())
+
+    // 7) M29 こんぺっと: フラグ往復 + 金庫ピン（K/N 専用キー `konpettoEnabled` を
+    //    型付きプロパティ経由で生キー一字一致へ実書き込み — loginLaunchEnabled と同じ作法）
+    mod5.konpettoEnabled = true
+    check("こんぺっと ON 再読込", SettingsModule(AppSettings(store)).konpettoEnabled)
+    check("金庫ピン konpettoEnabled（型付き→生キー実書き込み）", store.boolean(forKey = "konpettoEnabled") == true)
+    mod5.konpettoEnabled = false
+    check("こんぺっと OFF 再読込", !SettingsModule(AppSettings(store)).konpettoEnabled)
 
     println("uimods-selftest: ${if (ok) "PASS" else "FAIL"}")
     return ok

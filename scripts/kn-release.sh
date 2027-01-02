@@ -93,6 +93,8 @@ cp "$KEXE" "$APP/Contents/MacOS/$APP_NAME"
 chmod +x "$APP/Contents/MacOS/$APP_NAME"
 # プレゼン前端（無いと --lt-serve の /p /m /d /h が 501 になる・署名前にコピー）
 [ -d "$REPO/Resources/PresentationWeb" ] && ditto "$REPO/Resources/PresentationWeb" "$APP/Contents/Resources/PresentationWeb"
+# こんぺっと素材（M29・無いとこんぺっとだけ黙って OFF・demo バンドルと同じ作法）
+[ -d "$REPO/Resources/Konpetto" ] && ditto "$REPO/Resources/Konpetto" "$APP/Contents/Resources/Konpetto"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

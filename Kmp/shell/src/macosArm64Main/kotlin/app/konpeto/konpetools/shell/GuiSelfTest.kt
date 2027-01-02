@@ -6,6 +6,7 @@
 package app.konpeto.konpetools.shell
 
 import app.konpeto.konpetools.bind.facade.BindHotKeys
+import app.konpeto.konpetools.core.api.Konpetto
 import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
 import app.konpeto.konpetools.shell.system.MainQueueDispatcher
 import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import platform.AppKit.NSMenu
 import platform.AppKit.NSMenuItem
 import platform.AppKit.NSPasteboard
+import platform.Foundation.NSBundle
 import platform.darwin.dispatch_after
 import platform.darwin.dispatch_get_main_queue
 import platform.darwin.dispatch_time
@@ -100,6 +102,19 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     val sv = settingsWindow.isVisible()
     settingsWindow.toggle()
     check("settingsOpenClose", sv && !settingsWindow.isVisible())
+    // M29 タブレイアウト: 6 タブ + 短縮ラベル文言。現 macOS の NSTabView は横
+    // segmented control 等分描画で tabPosition=left も無視（selfTest subs 実測・
+    // doc/kb-konpetto.md §7）なので、横幅不足は短名で解消する運用。長名への逆戻り
+    // （切り詰められる）を防ぐため文言そのものをピン留めする。
+    // 詳細の selfTestReport に tabView subs の実測（segmented control の幅）も出る。
+    settingsWindow.toggle()
+    val expectedLabels = "履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ"
+    check(
+        "settingsTabLayout", settingsWindow.tabCount == 6 && settingsWindow.tabLabels == expectedLabels,
+        "tabs=${settingsWindow.tabCount} labels=${settingsWindow.tabLabels}（期待 $expectedLabels） " +
+            settingsWindow.selfTestReport(),
+    )
+    settingsWindow.toggle()
     // P3-S3 罠回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
     // （本番 ID 起動で起動直 NPE した実測・2026-12-27）。実ストアに自己テストキー
     // 往復 — demo ID 稼働では suite 経路、本番稼働では standard 経路。どちらでも捕まえる
@@ -226,6 +241,41 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
             auto.label.startsWith("app.konpeto.konpetools."),
         "label=${auto.label ?: "-"} installed=${auto.installed} ${auto.note}",
     )
+    // こんぺっと（M29）①純ロジック決定的検査: 偽マウス注入で収束→スナップ静止→端クランプ。
+    // 実際の「追尾の見え」は実機目視（headless では窓の描画もマウス移動も確認できない）
+    run {
+        val mouse = Konpetto.Point(400.0, 300.0)
+        var p = Konpetto.Point(0.0, 0.0)
+        repeat(120) { p = Konpetto.followStep(p, mouse) }
+        val residual = run {
+            val t = Konpetto.targetPoint(mouse)
+            kotlin.math.sqrt((p.x - t.x) * (p.x - t.x) + (p.y - t.y) * (p.y - t.y))
+        }
+        val converged = residual <= Konpetto.SNAP_DIST_PT
+        val stillIdle = Konpetto.followStep(p, mouse) == p // 追いついた後は返り値==現在位置
+        val edge = Konpetto.clampOrigin(
+            Konpetto.Point(9999.0, -9999.0),
+            Konpetto.Rect(0.0, 0.0, 800.0, 600.0),
+        )
+        val clampedOk = edge.x == 800.0 - Konpetto.WINDOW_PT && edge.y == 0.0
+        check(
+            "konpettoFollow", converged && stillIdle && clampedOk,
+            "残=${(residual * 100).toLong() / 100.0} 静止=$stillIdle クランプ=(${edge.x.toInt()},${edge.y.toInt()})",
+        )
+    }
+    // こんぺっと②結線整合: 実表示 == (設定 && 素材)。既定 OFF 環境では「非表示・Timer なし」が正。
+    // asset は **短絡せず先に読む**（demo バンドルは Konpetto/ 同梱済みなので true のはず。
+    // kexe 直実行のみ false 許容）。false && で後続を踏まない書き方は検査として不十分だった
+    run {
+        val asset = konpetto.assetAvailable
+        val expected = settings.konpettoEnabled && asset
+        check(
+            "konpettoState", konpetto.isShowing() == expected &&
+                (konpetto.isShowing() || konpetto.followTimer == null) &&
+                (asset || NSBundle.mainBundle.bundleIdentifier == null),
+            "showing=${konpetto.isShowing()} enabled=${settings.konpettoEnabled} ${konpetto.selfTestReport()}",
+        )
+    }
     // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
     // coroutine を launch し、**別の** main queue コールバック（400ms 後の dispatch_after）
     // で判定する。

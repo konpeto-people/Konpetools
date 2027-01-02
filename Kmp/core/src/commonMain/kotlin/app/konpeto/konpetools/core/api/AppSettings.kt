@@ -79,6 +79,16 @@ class AppSettings(private val store: KeyValueStore) {
         get() = store.boolean(forKey = KEY_BATTERY_MENU_BAR) ?: DEFAULT_BATTERY_MENU_BAR_ENABLED
         set(value) = store.setBoolean(forKey = KEY_BATTERY_MENU_BAR, value = value)
 
+    // MARK: - こんぺっと（デスクトップペット・M29）
+
+    /**
+     * こんぺっと（マウス追尾オーバーレイ）を表示するか。既定 false（既定 OFF 裁定 2026-12-31）。
+     * ON/OFF の即反映（窓の出し入れ）は結線側の責務で、ここでは保存だけ行う。
+     */
+    var konpettoEnabled: Boolean
+        get() = store.boolean(forKey = KEY_KONPETTO_ENABLED) ?: DEFAULT_KONPETTO_ENABLED
+        set(value) = store.setBoolean(forKey = KEY_KONPETTO_ENABLED, value = value)
+
     // MARK: - ログイン時起動（意図フラグ・実態の正は LaunchAgent 実体/P3-S4）
 
     /**
@@ -189,6 +199,7 @@ class AppSettings(private val store: KeyValueStore) {
         internal const val KEY_TILING_DRAG_RESTORE = "tilingDragRestoreEnabled"
         internal const val KEY_DEBUG_LOG_ENABLED = "debugLogEnabled"
         internal const val KEY_BATTERY_MENU_BAR = "batteryMenuBarEnabled"
+        internal const val KEY_KONPETTO_ENABLED = "konpettoEnabled"
         internal const val KEY_PRESENTATION_PORT = "presentationPort"
         internal const val KEY_PRESENTATION_BASE_URL = "presentationBaseURL"
         internal const val KEY_PRESENTATION_AUTO_OPEN_HOST = "presentationAutoOpenHost"
@@ -217,6 +228,9 @@ class AppSettings(private val store: KeyValueStore) {
 
         /** バッテリー稼働時間メニューバー表示の既定値。おまけとして既定 ON。 */
         const val DEFAULT_BATTERY_MENU_BAR_ENABLED: Boolean = true
+
+        /** こんぺっと（デスクトップペット）表示の既定値。既定 OFF（M29・2026-12-31 裁定）。 */
+        const val DEFAULT_KONPETTO_ENABLED: Boolean = false
 
         /** ログイン時起動「意図」フラグの既定値（状態源は LaunchAgent 実体・S4）。 */
         const val DEFAULT_LOGIN_LAUNCH_ENABLED: Boolean = false

@@ -48,6 +48,10 @@ chmod +x "$APP/Contents/MacOS/$APP_NAME"
 # 無いと --lt-serve で /p /m /d /h が 501（missingBuild）になる。署名前にコピーすること（A R2 引き継ぎ）
 [ -d "$REPO/Resources/PresentationWeb" ] && ditto "$REPO/Resources/PresentationWeb" "$APP/Contents/Resources/PresentationWeb"
 
+# --- 1c) こんぺっと素材（M29・Resources/Konpetto/konpetto.png 差し替えだけで差し替わる）---
+# 無いとこんぺっと機能だけ黙って OFF（KonpettoModule がログを出す）。PresentationWeb と同じ作法
+[ -d "$REPO/Resources/Konpetto" ] && ditto "$REPO/Resources/Konpetto" "$APP/Contents/Resources/Konpetto"
+
 # --- 2) Info.plist（LSUIElement 常駐型。キー構成は本番 Resources/Info.plist 踏襲）---
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
