@@ -3,6 +3,9 @@
 pluginManagement {
     // konpetolin convention plugin `app.konpetolin.embed`（内蔵成果物・P8・konpetolin plan-p8）
     includeBuild("../../konpetolin/embed-gradle")
+    // アイコン・アプリ名焼き込み（M31・`konpetolin.icon` / `konpetolin.pwa.name`・0.8.0）
+    includeBuild("../../konpetolin/icon-gradle")
+    includeBuild("../../konpetolin/pwa-gradle")
     repositories {
         mavenCentral()
         gradlePluginPortal()

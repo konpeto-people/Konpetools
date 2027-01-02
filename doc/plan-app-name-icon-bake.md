@@ -27,7 +27,9 @@
 1. `icon.JPG` を `Resources/icon.JPG` へ移動し追跡コミット（web と .icns の単一ソース）
 2. `Kmp/settings.gradle.kts` pluginManagement に includeBuild 2 本:
    `../../konpetolin/icon-gradle`、`../../konpetolin/pwa-gradle`
-3. `Kmp/web/gradle.properties`（新規）— 名前の単一ソースはここ。パスは `:web`（適用プロジェクト dir）基準:
+3. `Kmp/gradle.properties`（root）に追記 — 名前の単一ソースはここ。**宣言は root でなければならない**
+   （Gradle は subproject の gradle.properties を読まない実測・bake タスクが無音登録される）。
+   パスの解決先はプラグイン規約どおり適用プロジェクト（`:web`=Kmp/web）基準の相対:
    ```properties
    konpetolin.icon=../../Resources/icon.JPG
    konpetolin.icon.dist=build/dist/wasmJs/productionExecutable
@@ -45,7 +47,7 @@
 
 ## 2. 第2段: `KonpeTools.app` 本体（bash 側・同じ 2 プロパティを出所に読む）
 
-1. 両バンドルスクリプト共通処理: `Kmp/web/gradle.properties` から `konpetolin.icon`（`Kmp/web`
+1. 両バンドルスクリプト共通処理: `Kmp/gradle.properties` から `konpetolin.icon`（`Kmp/web`
    基準で解決）と `konpetolin.pwa.name` を読み、`sips` + `iconutil` で `AppIcon.icns` を
    組立時に生成（16/32/128/256/512 の 1x/2x・iconset 経由）→ `Contents/Resources/` へ
 2. Info.plist（`Resources/Info.plist`・demo・release の 3 箇所）に
@@ -64,7 +66,7 @@
 3. demo バンドル（`kn-bundle-shell.sh`）を Finder で確認: アイコン表示・表示名「こんぺツール」・
    `plutil -lint` 緑。権限設定画面で既存のアクセシビリティ許可が**残ったまま**表示名だけ変わった実測
 4. 本番 `kn-release.sh`（GUI セッション・ユーザー実行）で同じ差替が効くこと
-5. 名前・画像の出し所が `Kmp/web/gradle.properties` 1 箇所であること（散在リテラルを作らない）
+5. 名前・画像の出し所が `Kmp/gradle.properties` 1 箇所であること（散在リテラルを作らない）
 
 ## 4. リスク・注記
 

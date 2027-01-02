@@ -11,6 +11,9 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform)
     // konpetolin 内蔵配り方（P8・syncEmbeddedDist / checkEmbeddedDist・konpetolin doc/kb-embed-mode.md）
     id("app.konpetolin.embed")
+    // アイコン・アプリ名焼き込み（M31・プロパティの正は Kmp/gradle.properties）
+    id("app.konpetolin.icon")
+    id("app.konpetolin.pwa")
 }
 
 kotlin {
@@ -47,7 +50,9 @@ val copyKonpetolinCss by tasks.registering(Copy::class) {
 }
 
 tasks.matching { it.name == "syncEmbeddedDist" || it.name == "checkEmbeddedDist" }.configureEach {
-    dependsOn(copyKonpetolinCss)
+    // アイコン・名前の焼き込みは dist タスクの finalizer だが、finalizer だけで置くと
+    // **sync より後に走った実測**（icons が成果物に入らない）。sync/check は explicit に待つ
+    dependsOn(copyKonpetolinCss, "installKonpetolinIcons", "bakeKonpetolinNames")
 }
 
 konpetolinEmbed {
