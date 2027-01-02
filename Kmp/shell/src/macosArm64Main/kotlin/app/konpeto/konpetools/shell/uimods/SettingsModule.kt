@@ -216,6 +216,8 @@ class SettingsModule(
             "（ユーザー設定キー ${tilingRows.count { settings.userShortcut(it.id) != null }} 件）",
         "メニューバー: バッテリー残量=${if (settings.batteryMenuBarEnabled) "表示" else "非表示"}",
         "こんぺっと=${if (settings.konpettoEnabled) "表示" else "非表示"}",
+        "自動外観=${if (settings.autoAppearanceEnabled) "ON" else "OFF"}" +
+            "（閾値 ${settings.autoAppearanceDarkLux.toLong()}/${settings.autoAppearanceLightLux.toLong()} lux）",
         "プレゼン: ポート ${settings.presentationPort}" +
             " / base URL=${settings.presentationBaseURLOverride ?: "自動（LAN IP）"}" +
             " / 自動open=${if (settings.presentationAutoOpenHost) "ON" else "OFF"}",

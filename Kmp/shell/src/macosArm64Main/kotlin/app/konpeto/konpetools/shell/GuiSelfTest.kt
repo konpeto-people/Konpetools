@@ -6,9 +6,13 @@
 package app.konpeto.konpetools.shell
 
 import app.konpeto.konpetools.bind.facade.BindHotKeys
+import app.konpeto.konpetools.core.api.AppSettings
+import app.konpeto.konpetools.core.api.AutoAppearance
 import app.konpeto.konpetools.core.api.Konpetto
 import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
+import app.konpeto.konpetools.core.api.PresentationCmdResult
 import app.konpeto.konpetools.shell.system.MainQueueDispatcher
+import app.konpeto.konpetools.shell.uimods.MemoryKeyValueStore
 import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
 import app.konpeto.konpetools.shell.uimods.settingsModuleSelfTest
 import app.konpeto.konpetools.ui.components.KeyRecorder
@@ -275,6 +279,53 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
                 (asset || NSBundle.mainBundle.bundleIdentifier == null),
             "showing=${konpetto.isShowing()} enabled=${settings.konpettoEnabled} ${konpetto.selfTestReport()}",
         )
+    }
+    // 自動外観（M30）①結線整合（実モジュール・実設定キーを一時的に書き戻しで確認）:
+    // `polling == (enabled && sensor)` が不変条件。センサー無し機（Mac Studio）は ON でも
+    // polling 不上がり、センサー有り機（MacBook）は ON で polling 上がる — 両機で成り立つ
+    // 同一 assertion にしている。OFF 復元後に Timer が剥がれるところまで見る
+    run {
+        val before = settings.autoAppearanceEnabled
+        val idleOk = autoAppearance.isPolling == (before && autoAppearance.sensorReady)
+        settings.autoAppearanceEnabled = true
+        autoAppearance.refresh()
+        val onOk = autoAppearance.isPolling == autoAppearance.sensorReady
+        settings.autoAppearanceEnabled = before
+        autoAppearance.refresh()
+        val restoredOk = autoAppearance.isPolling == (before && autoAppearance.sensorReady)
+        check(
+            "autoAppearanceWiring", idleOk && onOk && restoredOk,
+            "idle=$idleOk on=$onOk restore=$restoredOk sensor=${autoAppearance.sensorReady} ${autoAppearance.selfTestReport()}",
+        )
+    }
+    // 自動外観②偽センサー/偽 osascript 注入の決定的駆動（センサーの有無と逆に「センサー有・
+    // 外観 Dark・明るい lux」の世界を作る）: 連続 3 サンプルで `set dark mode to false` が
+    // ちょうど 1 回発火 = 判定→実行の結線が通っていること。実機の外観は触らない
+    run {
+        val fakeSettings = AppSettings(MemoryKeyValueStore())
+        fakeSettings.autoAppearanceEnabled = true
+        val calls = mutableListOf<List<String>>()
+        val fake = AutoAppearanceModule(
+            settings = fakeSettings,
+            sensorAvailable = { true },
+            readLux = { 500.0 }, // 既定閾値 180/420 に対し Light 候補
+            runCmd = { cmd, _ ->
+                calls += cmd
+                // 偽 System Events: get は「現在 Dark」、set は無言成功
+                PresentationCmdResult(
+                    code = 0,
+                    out = if (cmd.last().contains("get dark mode")) "true" else "",
+                )
+            },
+        )
+        fake.refresh() // 種読み（get 1 回）+ Timer 張り
+        val seeded = fake.isPolling && calls.size == 1 && calls[0].last().contains("get dark mode")
+        repeat(AutoAppearance.REQUIRED_SAMPLES) { fake.tick() }
+        val fired = fake.selfTestReport().contains("外観=Light") &&
+            calls.count { it.last().contains("set dark mode to false") } == 1
+        fake.shutdown()
+        val cleanStop = !fake.isPolling
+        check("autoAppearanceFake", seeded && fired && cleanStop, "seed=$seeded 切替発火=$fired 停止=$cleanStop calls=${calls.size}")
     }
     // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
     // coroutine を launch し、**別の** main queue コールバック（400ms 後の dispatch_after）

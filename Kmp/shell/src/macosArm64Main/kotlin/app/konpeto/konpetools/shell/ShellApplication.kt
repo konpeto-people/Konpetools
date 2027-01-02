@@ -8,10 +8,12 @@
 // 登録は applicationDidFinishLaunching 以降（本番 Swift と同じタイミング）。
 package app.konpeto.konpetools.shell
 
+import app.konpeto.konpetools.bind.facade.AmbientLightReader
 import app.konpeto.konpetools.bind.facade.BindAccessibility
 import app.konpeto.konpetools.bind.facade.BindHotKeys
 import app.konpeto.konpetools.bind.facade.HotKeyRegisterResult
 import app.konpeto.konpetools.core.api.AppSettings
+import app.konpeto.konpetools.core.api.AutoAppearance
 import app.konpeto.konpetools.core.api.HistoryStore
 import app.konpeto.konpetools.core.api.Tile
 import app.konpeto.konpetools.shell.presentation.PresentationMenuSpec
@@ -188,6 +190,15 @@ class ShellApplication(
     // こんぺっと（M29・デスクトップペット）。既定 OFF なので通常起動では何も出ない。
     // 設定窓のチェック（settingsFormTarget ラッパ）が refresh() を直接叩いて即反映する。
     internal val konpetto = KonpettoModule(enabled = { settings.konpettoEnabled })
+
+    // 自動外観（M30・周囲光→Light/Dark）。センサー読みは bind facade（BezelServices dlopen）、
+    // 判定は core 純ロジック、実行は osascript をこのモジュールが結線。既定 OFF。
+    private val ambient = AmbientLightReader()
+    internal val autoAppearance = AutoAppearanceModule(
+        settings = settings,
+        sensorAvailable = { ambient.isAvailable },
+        readLux = { ambient.currentLux() },
+    )
     internal val settingsWindow = SettingsFormWindow(
         target = settingsFormTarget,
         windowTitle = "KonpeTools 設定",
@@ -218,6 +229,7 @@ class ShellApplication(
             configureBatteryStatusItem()
             checkPresentationFunnelLeak() // 正 launch 同名（funnel を開いたまま死亡した痕跡の警告）
             konpetto.refresh() // こんぺっと（M29）・既定 OFF なら無言 no-op。ON なら即追尾開始
+            autoAppearance.refresh() // 自動外観（M30）・既定 OFF なら no-op。ON でもセンサー無し機は polling 不上がり
         } catch (t: Throwable) {
             launchError = t.message ?: t.toString()
             println("$TAG FAIL: 結線に失敗: $launchError")
@@ -374,6 +386,27 @@ class ShellApplication(
             add(MenuEntry("アップデートを確認…", "update.check") { runManualUpdateCheck() })
             // プレゼンツール… submenu（正: 開く直前に実態で組み替え=上の onMenuNeedsUpdate フック）
             add(MenuSubmenu(title = "プレゼンツール…", items = presentationMenuNodes()))
+            // 自動外観… submenu（M30）。トグルとステータスはライブ行（開くたび再評価で ✓ と lux を反映、
+            // gate 対象外）。プリセット 2 段は静的行なので menuSignature() 不変でよい（可変要素は
+            // ライブ行のみ=契約の「menuNodes() の可変要素増＝署名更新」に該当しない）。
+            add(
+                MenuSubmenu(
+                    title = "自動外観…",
+                    items = listOf(
+                        MenuLiveEntry("autoAppearance.toggle", onClick = { autoAppearance.toggle() }) {
+                            autoAppearance.toggleTitle()
+                        },
+                        MenuLiveEntry("autoAppearance.status") { autoAppearance.statusLine() },
+                        MenuDivider,
+                        MenuEntry("閾値: 暗い部屋（40/80 lux）", "autoAppearance.dim") {
+                            autoAppearance.setPreset(AutoAppearance.Preset.DIM_ROOM)
+                        },
+                        MenuEntry("閾値: 明るい部屋（140/260 lux）", "autoAppearance.bright") {
+                            autoAppearance.setPreset(AutoAppearance.Preset.BRIGHT_ROOM)
+                        },
+                    ),
+                ),
+            )
             add(MenuDivider)
             add(
                 MenuEntry("終了", "quit", { quit() },
@@ -670,6 +703,7 @@ class ShellApplication(
     internal fun quit() {
         clipboard.stop()
         konpetto.shutdown()
+        autoAppearance.shutdown()
         BindHotKeys.unregisterAll()
         NSApplication.sharedApplication.terminate(null)
     }
