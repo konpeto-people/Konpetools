@@ -38,6 +38,22 @@
   （selector 名 `konpeSettingsDarkLuxSlider:` 等は installTargetAction の再利用名なので一字不変）
 - **偽 System Events（gui-selftest）** → ファイル末 `fakeSystemEvents(calls)` ファクトリ
 
+## 第 3 ラウンド（2027-01-05・「第 2 ラウンド以降の追加ソース」限定・#1/#2 解消）
+
+- **#1 wiring 検査ブロック対** → `wiringRoundTrip(...)`（GuiSelfTest ファイル末）に集約。
+  auto/manual の 2 ブロックは plan-selftest-exclusive-restore で同型化した結果「両キー保存 →
+  不変条件 ×3 時点 → 主キー先・相手後の復元 → 両 refresh」の契約が完全一致になり、**そもそも
+  片手実装の漂移が構造的に起きない**形にした（実バグ化の実証済みリスク）。印字文言は従来どおり
+  （`sensor=`/`inputsOn=` は detail lambda 側で維持）。復元 refresh 順だけ auto→manual に統一
+  （終態は同一）
+- **#2 偽 Light 長押し手順** → run 内 `driveLightHold(t0, afterArm)`（arm 直後の計測口つき）。
+  回帰ステップで 2 度必要になった手順の 6 行コピーを一点化
+- **#3 bind `ensureLoaded()` 骨格は据え置き**（ユーザー承認）: シンボル数 3 vs 1・型付き
+  CPointer フィールドをやめると Map 検索+キャストでコンパイル時担保を失う。DlLibrary/OneTimeWarn
+  で共有部は既に集約済みで、残りは意味のある近似
+- jscpd（60 tok・対象 9 ファイル）は KDoc 2 行一致 1 件（`selfTest*Report` の `@return` 文）のみ。
+  本文は別物で実害なしとして切り捨て
+
 ## 同時に見つかったバグ（→ `doc/plan-selftest-exclusive-restore.md` で同日修正）
 
 - **gui-selftest `autoAppearanceWiring` の片手復元が実金庫を壊す**（初見時 uimodsSelfTest と誤帰属、

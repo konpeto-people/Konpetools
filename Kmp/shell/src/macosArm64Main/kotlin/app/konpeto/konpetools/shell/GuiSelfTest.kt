@@ -295,30 +295,19 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     // 自動外観（M30）①結線整合（実モジュール・実設定キーを一時的に書き戻しで確認）:
     // `polling == (enabled && sensor)` が不変条件。センサー無し機（Mac Studio）は ON でも
     // polling 不上がり、センサー有り機（MacBook）は ON で polling 上がる — 両機で成り立つ
-    // 同一 assertion にしている。OFF 復元後に Timer が剥がれるところまで見る。
-    // 【罠修正 2027-01-04・plan-selftest-exclusive-restore】auto を ON にすると core 排他 setter が
-    // **実ストアの manual を消す**ため、manual キーも保存して戻し、両モジュール refresh する
-    // （片手復元だと金庫が 1→0 で壊れ、manual モジュールの Timer だけが残り次検査が idle=false になる。
-    // manualBrightnessWiring ブロックと同じ対称型）
-    run {
-        val manualBefore = settings.manualBrightnessEnabled
-        val before = settings.autoAppearanceEnabled
-        val idleOk = autoAppearance.isPolling == (before && autoAppearance.sensorReady)
-        settings.autoAppearanceEnabled = true
-        autoAppearance.refresh()
-        manualBrightness.refresh() // 排他で消された相手側も実結線（窓ラッパ）と同じ順で同期
-        val onOk = autoAppearance.isPolling == autoAppearance.sensorReady
-        settings.autoAppearanceEnabled = before
-        settings.manualBrightnessEnabled = manualBefore
-        autoAppearance.refresh()
-        manualBrightness.refresh()
-        val restoredOk = autoAppearance.isPolling == (before && autoAppearance.sensorReady) &&
-            settings.autoAppearanceEnabled == before && settings.manualBrightnessEnabled == manualBefore
-        check(
-            "autoAppearanceWiring", idleOk && onOk && restoredOk,
-            "idle=$idleOk on=$onOk restore=$restoredOk sensor=${autoAppearance.sensorReady} ${autoAppearance.selfTestReport()}",
-        )
-    }
+    // 同一 assertion にしている。契約（両キー保存・両 refresh・復元順）は wiringRoundTrip 側
+    // （#1 集約・2027-01-05。片手実装の漂移が実バグになった経緯は plan-selftest-exclusive-restore）
+    wiringRoundTrip(
+        label = "autoAppearanceWiring",
+        settingsNow = { settings.autoAppearanceEnabled to settings.manualBrightnessEnabled },
+        writePrimary = { settings.autoAppearanceEnabled = it },
+        writeOpposite = { settings.manualBrightnessEnabled = it },
+        inputs = { autoAppearance.sensorReady },
+        polling = { autoAppearance.isPolling },
+        refreshBoth = { autoAppearance.refresh(); manualBrightness.refresh() },
+        detail = { "sensor=${autoAppearance.sensorReady} ${autoAppearance.selfTestReport()}" },
+        check = ::check,
+    )
     // 自動外観②偽センサー/偽 osascript 注入の決定的駆動（センサーの有無と逆に「センサー有・
     // 外観 Dark・明るい lux」の世界を作る）: 連続 3 サンプルで `set dark mode to false` が
     // ちょうど 1 回発火 = 判定→実行の結線が通っていること。実機の外観は触らない
@@ -343,29 +332,18 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     }
     // 手動外観（M2）①結線整合（実モジュール・実設定キーを一時的に書き戻しで確認）:
     // `polling == (enabled && reader && tap)` が不変条件。tap 未許可機は ON でも polling 不上がり。
-    // 復元は設定の**順序**に注意（core setter が排他で相手を消す・元の整合状態へ戻す）
-    run {
-        val autoBefore = settings.autoAppearanceEnabled
-        val before = settings.manualBrightnessEnabled
-        val idleOk = manualBrightness.isPolling == (before && manualBrightness.inputsReady)
-        settings.manualBrightnessEnabled = true
-        autoAppearance.refresh() // 実結線（窓ラッパ）と同じ順で相手側も同期
-        manualBrightness.refresh()
-        // ON 実態の inputs/polling を**その場で**取る（teardown 後の selfTestReport を細部に出すと
-        // 「tap=false」を拒否と誤読する・実測の罠 kb §5）
-        val inputsOn = manualBrightness.inputsReady
-        val onOk = manualBrightness.isPolling == inputsOn
-        settings.manualBrightnessEnabled = before
-        settings.autoAppearanceEnabled = autoBefore
-        manualBrightness.refresh()
-        autoAppearance.refresh()
-        val restoredOk = manualBrightness.isPolling == (before && manualBrightness.inputsReady) &&
-            settings.autoAppearanceEnabled == autoBefore && settings.manualBrightnessEnabled == before
-        check(
-            "manualBrightnessWiring", idleOk && onOk && restoredOk,
-            "idle=$idleOk on=$onOk restore=$restoredOk inputsOn=$inputsOn ${manualBrightness.selfTestReport()}",
-        )
-    }
+    // ON 実態の inputs/polling をその場で取る等の細部は wiringRoundTrip 側（#1 集約・2027-01-05）
+    wiringRoundTrip(
+        label = "manualBrightnessWiring",
+        settingsNow = { settings.manualBrightnessEnabled to settings.autoAppearanceEnabled },
+        writePrimary = { settings.manualBrightnessEnabled = it },
+        writeOpposite = { settings.autoAppearanceEnabled = it },
+        inputs = { manualBrightness.inputsReady },
+        polling = { manualBrightness.isPolling },
+        refreshBoth = { autoAppearance.refresh(); manualBrightness.refresh() },
+        detail = { "inputsOn=$it ${manualBrightness.selfTestReport()}" },
+        check = ::check,
+    )
     // 手動外観②偽 tap/偽輝度/偽 osascript/仮想時刻の決定的駆動（M2 状態機械の結線through）:
     // 「最大のまま離す→再長押し 0.4s（仮想）→ set false 1 回」「輝度低下→ set true 1 回」
     run {
@@ -386,12 +364,19 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         )
         fake.refresh() // 種読み（get 1 回）+ 即 poll（輝度 1.0=最大付近・指示なし）+ tap 張り
         val seeded = fake.isPolling && keySink != null && calls.size == 1 && calls[0].last().contains("get dark mode")
-        keySink?.invoke(2, 0x0B) // 最大のまま離す（up=0x0B）→ arm
-        val armed = fake.selfTestReport().contains("armed=true")
-        now = 1.0
-        keySink?.invoke(2, 0x0A) // 再長押し開始（down=0x0A）→ hold
-        now = 1.4 // 仮想 0.4s > HOLD_SEC
-        fake.holdTick() // 満了 → Light 指示 → set false
+        // Light 発火手順（最大のまま離す→arm→再長押し >HOLD_SEC→満了確認・重複調査 #2・2027-01-05
+        // 回帰ステップで 2 度必要なためローカル関数化）。t0=仮想開始秒、afterArm=arm 直後の計測口
+        fun driveLightHold(t0: Double, afterArm: () -> Unit = {}) {
+            keySink?.invoke(2, 0x0B) // 最大のまま離す（up=0x0B）→ arm
+            afterArm()
+            now = t0
+            keySink?.invoke(2, 0x0A) // 再長押し開始（down=0x0A）→ hold
+            now = t0 + 0.4 // 仮想 0.4s > HOLD_SEC
+            fake.holdTick() // 満了 → Light 指示 → set false
+        }
+        var armedReport = ""
+        driveLightHold(1.0, afterArm = { armedReport = fake.selfTestReport() })
+        val armed = armedReport.contains("armed=true")
         val firedLight = calls.count { it.last().contains("set dark mode to false") } == 1 &&
             fake.selfTestReport().contains("holding=false")
         brightness = 0.5
@@ -402,11 +387,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         // 増えず、状態だけ Dark になって以降ずっと黙る（実機で「Light にはなるが戻らない」の再現）
         brightness = 1.0
         fake.pollTick() // lastBrightness を最大へ更新（appearance=Dark・指示なし）
-        keySink?.invoke(2, 0x0B) // 最大で離す → arm
-        now = 2.0
-        keySink?.invoke(2, 0x0A) // 再長押し → hold
-        now = 2.4
-        fake.holdTick() // 満了 → Light 再発火（set false 2 回目・状態は Light に戻る）
+        driveLightHold(2.0) // 再発火（set false 2 回目・状態は Light に戻る）
         val reFiredLight = calls.count { it.last().contains("set dark mode to false") } == 2
         brightness = 0.25
         keySink?.invoke(3, 0x0A) // 輝度下げキー Down → onKeyEvent 内再読が Dark 指示 → set true 2 回目
@@ -467,4 +448,49 @@ private fun fakeSystemEvents(calls: MutableList<List<String>>): PresentationCmdR
         code = 0,
         out = if (cmd.last().contains("get dark mode")) "true" else "",
     )
+}
+
+/**
+ * 結線整合ラウンドトリップの共通検査テンプレート（重複調査 #1・2027-01-05）。
+ * 自動外観/手動外観の 2 ブロックが同一不変条件 `polling == (enabled && inputs)` の片手実装のまま
+ * 漂移して実バグになった（plan-selftest-exclusive-restore）ため、**契約を 1 箇所に**する:
+ * - idle → ON → 復元の 3 時点で不変条件を確認（OFF 復元後に Timer が剥がれるところまで見る）
+ * - ON 時: core 排他 setter が**実ストアの相手キーを消す**ため、復元は主キー先・相手後
+ *   （整合設定で true は高々 1 つ → 後の書き込みが先の true を消えない順序）
+ * - 設定変更のたびに**両モジュール refresh**（片方だけ同期すると相手の Timer が実設定と乖離する）
+ *
+ * @param label 検査ラベル（`check` へそのまま渡す）。
+ * @param settingsNow 実ストアの (主, 相) 現在値読み（検査前は両キー保存を兼ねる）。
+ * @param writePrimary 主キー書き込み（true=ON 要求。core setter が相手を消す）。
+ * @param writeOpposite 相手キー書き込み（復元のみで使う）。
+ * @param inputs 両輪述語（自動=センサー可否・手動=reader+tap）。ON 実測はこの値で取る。
+ * @param polling 主モジュールの Timer 実在。
+ * @param refreshBoth 両モジュール refresh（実結線=窓ラッパと同じ auto→manual 順）。
+ * @param detail 詳細文言（`idle/on/restore` の後方。ON 時の inputs 実測値を受ける）。
+ * @param check 呼び出し側の検査記録口。
+ */
+private fun wiringRoundTrip(
+    label: String,
+    settingsNow: () -> Pair<Boolean, Boolean>,
+    writePrimary: (Boolean) -> Unit,
+    writeOpposite: (Boolean) -> Unit,
+    inputs: () -> Boolean,
+    polling: () -> Boolean,
+    refreshBoth: () -> Unit,
+    detail: (inputsOn: Boolean) -> String,
+    check: (String, Boolean, String) -> Unit,
+) {
+    val (enabledBefore, oppositeBefore) = settingsNow()
+    val idleOk = polling() == (enabledBefore && inputs())
+    writePrimary(true)
+    refreshBoth() // 排他で消された相手側も実結線と同じ順で同期
+    val inputsOn = inputs() // ON 実態を**その場で**取る（teardown 後の報告は誤読を招く・kb §5 の罠）
+    val onOk = polling() == inputsOn
+    writePrimary(enabledBefore)
+    writeOpposite(oppositeBefore)
+    refreshBoth()
+    val (primaryNow, oppositeNow) = settingsNow()
+    val restoredOk = polling() == (enabledBefore && inputs()) &&
+        primaryNow == enabledBefore && oppositeNow == oppositeBefore
+    check(label, idleOk && onOk && restoredOk, "idle=$idleOk on=$onOk restore=$restoredOk ${detail(inputsOn)}")
 }
