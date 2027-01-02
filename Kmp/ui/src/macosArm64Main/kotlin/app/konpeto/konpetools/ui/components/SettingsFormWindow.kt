@@ -925,7 +925,7 @@ class SettingsFormWindow(
         live.textColor = NSColor.secondaryLabelColor
         appearanceLiveLabel = live
         val note = NSTextField.labelWithString(
-            "※ 設定 lux を連続 3 サンプル（約 15 秒）超えで切り替わり、切替後 30 秒は待ちます。" +
+            "※ 設定 lux を連続 3 サンプル（約 9 秒）超えで切り替わり、切替後 30 秒は待ちます。" +
                 "切替失敗が 3 回続くと停止し、ライブ行に「停止中」と出ます",
         )
         note.font = NSFont.systemFontOfSize(10.0)

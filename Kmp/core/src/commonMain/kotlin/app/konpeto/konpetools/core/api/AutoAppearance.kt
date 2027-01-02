@@ -87,8 +87,9 @@ object AutoAppearance {
     /** 切替後のクールダウン秒（System Events 連発抑制。設定化しない）。 */
     const val COOLDOWN_SEC: Double = 30.0
 
-    /** ポーリング間隔（秒）。sensor 読みは軽いので 5s（電池より反応重視・実機で見たら見直す）。 */
-    const val POLL_SEC: Double = 5.0
+    /** ポーリング間隔（秒）。sensor 読みは軽いので 3s（ユーザー実機要望で 5s→3s・2027-01-03。
+     *  切替体感=連続 3 サンプルで約 9 秒）。 */
+    const val POLL_SEC: Double = 3.0
 
     /** 外観 read/set の osascript 1 回待ち上限（ms）。System Events 起動込みの実用値。 */
     const val SCRIPT_TIMEOUT_MS: Long = 5_000L
