@@ -54,3 +54,21 @@
   tick が止まり `lastLux` が最終値（44）で凍結。「sensor 44 lux から変わらない」=
   センサー故障と誤認した（実際は polling 停止+ENOENT）。**停止中ポラーの最終値行を
   出し続けない** — 停止状態を文言で出す（M30b では窓のライブ行を「直読み」にして構造的に回避）
+
+## 5. M2 輝度＝スイッチの実測（2027-01-03・MacBook Pro 13" 2021）
+
+- **DisplayServicesGetBrightness は dlopen で読める**: 非公開 framework を绝对路径 dlopen +
+  1 シンボル解決で内蔵ディスプレイ（`CGGetActiveDisplayList`→`CGDisplayIsBuiltin`）の
+  実輝度 0..1 が読めた（実測 0.539）。`DisplayServicesSetBrightness` も在るが**読み取り専用**運用（D-34）
+- **listen-only CGEventTap の TCC 実態（初実測・gui-selftest 33 項目）**: dev shell の kexe は
+  **作成成功**（`tap ok=true`・責任プロセス=Terminal の許可が効く）。一方 **KonpeShell.app
+  （demo バンドル）からは作成失敗**（`manualBrightnessWiring inputs=false tap=false`・
+  reader=true でも polling 不上がりの安全側が設計どおり働く）。実機で輝度モードを動かすには
+  「システム設定 > プライバシーとセキュリティ > **入力監視**」にバンドルを追加する必要がある
+  （アクセシビリティ許可があっても tap は別枠の可能性大・実機確認待ち）
+- **輝度キーの press/repeat/release 実値は未確定**: 状態機械は UP キー（keyCode 0xA0/0xA1 両受容）の
+  KeyDown/KeyUp のみ使う設計で、subType の位相エンコード（既定 release=2）は
+  `Kmp/bind/scripts/demo-brightness.sh` の実押し実測で確定する想定。違う値でも
+  `ManualBrightness.phaseFor(releaseSubTypes=…)` 注入で寄せられる（結線 1 箇所の修正で済む形）
+- **システムの「明るさを自動調整」が干渉する**: 本機は実測 ON（Yes）。自動補正が輝度を動かすと
+  「輝度=外観」の対応が崩れるため、外観タブの注記で OFF を案内（アプリ側では制御しない）

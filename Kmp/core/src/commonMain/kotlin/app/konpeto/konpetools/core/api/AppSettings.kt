@@ -94,10 +94,14 @@ class AppSettings(private val store: KeyValueStore) {
     /**
      * 周囲光による自動外観切替を有効にするか。既定 false（M30・既定 OFF 裁定）。
      * ON 反映（Timer 張り・センサー確認）は結線側の責務。センサー無し機では ON でも inactive。
+     * **ON にすると [manualBrightnessEnabled] を OFF にする**（2 つの自動切替の喧嘩防止・D-34 排他）。
      */
     var autoAppearanceEnabled: Boolean
         get() = store.boolean(forKey = KEY_AUTO_APPEARANCE_ENABLED) ?: DEFAULT_AUTO_APPEARANCE_ENABLED
-        set(value) = store.setBoolean(forKey = KEY_AUTO_APPEARANCE_ENABLED, value = value)
+        set(value) {
+            store.setBoolean(forKey = KEY_AUTO_APPEARANCE_ENABLED, value = value)
+            if (value) store.setBoolean(forKey = KEY_MANUAL_BRIGHTNESS_ENABLED, value = false)
+        }
 
     /** Dark 候補lux 閾値（[AutoAppearance.Config.darkLux]）。既定 180。clamp 域 [AUTO_APPEARANCE_LUX_RANGE]。 */
     var autoAppearanceDarkLux: Double
@@ -114,6 +118,18 @@ class AppSettings(private val store: KeyValueStore) {
             return clamp(raw ?: DEFAULT_AUTO_APPEARANCE_LIGHT_LUX, AUTO_APPEARANCE_LUX_RANGE)
         }
         set(value) = store.setDouble(forKey = KEY_AUTO_APPEARANCE_LIGHT_LUX, value = clamp(value, AUTO_APPEARANCE_LUX_RANGE))
+
+    /**
+     * 明るさキー長押し（輝度＝スイッチ）の手動外観切替を有効にするか（M30-M2・既定 OFF）。
+     * ON 反映（tap 張り・輝度ポーリング）は結線側の責務。tap/builtin 欠如機では ON でも inactive。
+     * **ON にすると [autoAppearanceEnabled] を OFF にする**（D-34 排他・両 setter で相互に強制）。
+     */
+    var manualBrightnessEnabled: Boolean
+        get() = store.boolean(forKey = KEY_MANUAL_BRIGHTNESS_ENABLED) ?: DEFAULT_MANUAL_BRIGHTNESS_ENABLED
+        set(value) {
+            store.setBoolean(forKey = KEY_MANUAL_BRIGHTNESS_ENABLED, value = value)
+            if (value) store.setBoolean(forKey = KEY_AUTO_APPEARANCE_ENABLED, value = false)
+        }
 
     // MARK: - ログイン時起動（意図フラグ・実態の正は LaunchAgent 実体/P3-S4）
 
@@ -229,6 +245,7 @@ class AppSettings(private val store: KeyValueStore) {
         internal const val KEY_AUTO_APPEARANCE_ENABLED = "autoAppearanceEnabled"
         internal const val KEY_AUTO_APPEARANCE_DARK_LUX = "autoAppearanceDarkLux"
         internal const val KEY_AUTO_APPEARANCE_LIGHT_LUX = "autoAppearanceLightLux"
+        internal const val KEY_MANUAL_BRIGHTNESS_ENABLED = "manualBrightnessEnabled"
         internal const val KEY_PRESENTATION_PORT = "presentationPort"
         internal const val KEY_PRESENTATION_BASE_URL = "presentationBaseURL"
         internal const val KEY_PRESENTATION_AUTO_OPEN_HOST = "presentationAutoOpenHost"
@@ -270,8 +287,12 @@ class AppSettings(private val store: KeyValueStore) {
         /** Light 候補lux 閾値の既定値（同上）。 */
         const val DEFAULT_AUTO_APPEARANCE_LIGHT_LUX: Double = 420.0
 
-        /** lux 閾値の設定可能域（プリセット 40〜420 を含み、直射日光オーダーまで見る）。 */
+        /** lux 閾値の設定可能域（プリセット 40〜420 を含み、直射日光オーダーまで見る・
+         *  スライダー対数写像の両端と一致させる・M30b）。 */
         val AUTO_APPEARANCE_LUX_RANGE: ClosedFloatingPointRange<Double> = 1.0..20000.0
+
+        /** 手動外観（輝度＝スイッチ）の既定。既定 OFF（M30-M2）。 */
+        const val DEFAULT_MANUAL_BRIGHTNESS_ENABLED: Boolean = false
 
         /** ログイン時起動「意図」フラグの既定値（状態源は LaunchAgent 実体・S4）。 */
         const val DEFAULT_LOGIN_LAUNCH_ENABLED: Boolean = false

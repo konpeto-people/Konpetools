@@ -199,6 +199,14 @@ class SettingsModule(
             settings.autoAppearanceLightLux = value
         }
 
+    /// 画面輝度モード ON/OFF（M2・保存のみ。core setter が autoAppearanceEnabled を排他 OFF。
+    /// tap/ポーリングの即反映は ShellApplication ラッパの鉤）。
+    override var manualBrightnessEnabled: Boolean
+        get() = settings.manualBrightnessEnabled
+        set(value) {
+            settings.manualBrightnessEnabled = value
+        }
+
     /// 現在 lux ライブ行の基盤実装は null（センサー読みは結線側の領域・D-7 境界）。
     /// 本番結線では ShellApplication のラッパが `AutoAppearanceModule.statusLine()`（直読み）へ差し替える。
     override fun autoAppearanceStatusLine(): String? = null
@@ -436,6 +444,17 @@ fun settingsModuleSelfTest(): Boolean {
     check("金庫ピン autoAppearanceEnabled（型付き→生キー実書き込み）", store.boolean(forKey = "autoAppearanceEnabled") == true)
     check("金庫ピン autoAppearanceDarkLux（生キー実書き込み）", store.double(forKey = "autoAppearanceDarkLux") == 40.0)
     mod5.autoAppearanceEnabled = false
+
+    // 9) M2 輝度モード: 往復 + 金庫ピン + 排他（core setter 側は ManualBrightnessTests でピン済み。
+    //    ここでは「窓結線経由でも壊れない」を見る）
+    mod5.manualBrightnessEnabled = true
+    check("輝度モード ON で周囲光が排他 OFF", !SettingsModule(AppSettings(store)).autoAppearanceEnabled)
+    check("金庫ピン manualBrightnessEnabled（型付き→生キー実書き込み）", store.boolean(forKey = "manualBrightnessEnabled") == true)
+    mod5.autoAppearanceEnabled = true
+    check("周囲光 ON で輝度モードが排他 OFF", !SettingsModule(AppSettings(store)).manualBrightnessEnabled)
+    mod5.autoAppearanceEnabled = false
+    mod5.manualBrightnessEnabled = false
+    check("両 OFF 復元", !SettingsModule(AppSettings(store)).manualBrightnessEnabled)
 
     println("uimods-selftest: ${if (ok) "PASS" else "FAIL"}")
     return ok

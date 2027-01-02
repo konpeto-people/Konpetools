@@ -124,6 +124,10 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     // 下の autoAppearanceWiring/偽注入が結線として担保）
     val appearanceReport = settingsWindow.selfTestAppearanceReport()
     check("settingsAppearance", appearanceReport.contains("pass=true"), appearanceReport)
+    // M2 外観モード radio（オフ/周囲光/画面輝度）: 窓→target の排他書き込みと復元。
+    // 実設定を一時的に回す（autoAppearanceWiring と同じ戻し運用。結線 refresh も実経路）
+    val modeRadioReport = settingsWindow.selfTestModeRadioReport()
+    check("settingsModeRadio", modeRadioReport.contains("pass=true"), modeRadioReport)
     // P3-S3 罠回帰: `NSUserDefaults(suiteName:)` は**自分の bundle ID を渡すと nil**
     // （本番 ID 起動で起動直 NPE した実測・2026-12-27）。実ストアに自己テストキー
     // 往復 — demo ID 稼働では suite 経路、本番稼働では standard 経路。どちらでも捕まえる
@@ -331,6 +335,73 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         fake.shutdown()
         val cleanStop = !fake.isPolling
         check("autoAppearanceFake", seeded && fired && cleanStop, "seed=$seeded 切替発火=$fired 停止=$cleanStop calls=${calls.size}")
+    }
+    // 手動外観（M2）①結線整合（実モジュール・実設定キーを一時的に書き戻しで確認）:
+    // `polling == (enabled && reader && tap)` が不変条件。tap 未許可機は ON でも polling 不上がり。
+    // 復元は設定の**順序**に注意（core setter が排他で相手を消す・元の整合状態へ戻す）
+    run {
+        val autoBefore = settings.autoAppearanceEnabled
+        val before = settings.manualBrightnessEnabled
+        val idleOk = manualBrightness.isPolling == (before && manualBrightness.inputsReady)
+        settings.manualBrightnessEnabled = true
+        autoAppearance.refresh() // 実結線（窓ラッパ）と同じ順で相手側も同期
+        manualBrightness.refresh()
+        val onOk = manualBrightness.isPolling == manualBrightness.inputsReady
+        settings.manualBrightnessEnabled = before
+        settings.autoAppearanceEnabled = autoBefore
+        manualBrightness.refresh()
+        autoAppearance.refresh()
+        val restoredOk = manualBrightness.isPolling == (before && manualBrightness.inputsReady) &&
+            settings.autoAppearanceEnabled == autoBefore && settings.manualBrightnessEnabled == before
+        check(
+            "manualBrightnessWiring", idleOk && onOk && restoredOk,
+            "idle=$idleOk on=$onOk restore=$restoredOk inputs=${manualBrightness.inputsReady} ${manualBrightness.selfTestReport()}",
+        )
+    }
+    // 手動外観②偽 tap/偽輝度/偽 osascript/仮想時刻の決定的駆動（M2 状態機械の結線through）:
+    // 「最大のまま離す→再長押し 0.4s（仮想）→ set false 1 回」「輝度低下→ set true 1 回」
+    run {
+        val fakeSettings = AppSettings(MemoryKeyValueStore())
+        fakeSettings.manualBrightnessEnabled = true
+        val calls = mutableListOf<List<String>>()
+        var brightness = 1.0
+        var now = 0.0
+        var keySink: ((Int, Int) -> Unit)? = null
+        val fake = ManualBrightnessModule(
+            settings = fakeSettings,
+            brightnessAvailable = { true },
+            readBrightness = { brightness },
+            startTap = { sink -> keySink = sink; true },
+            stopTap = { keySink = null },
+            runCmd = { cmd, _ ->
+                calls += cmd
+                // 偽 System Events: get は「現在 Dark」、set は無言成功
+                PresentationCmdResult(
+                    code = 0,
+                    out = if (cmd.last().contains("get dark mode")) "true" else "",
+                )
+            },
+            nowSec = { now },
+        )
+        fake.refresh() // 種読み（get 1 回）+ 即 poll（輝度 1.0=最大付近・指示なし）+ tap 張り
+        val seeded = fake.isPolling && keySink != null && calls.size == 1 && calls[0].last().contains("get dark mode")
+        keySink?.invoke(0xA0, 2) // 最大のまま離す（Up）→ arm
+        val armed = fake.selfTestReport().contains("armed=true")
+        now = 1.0
+        keySink?.invoke(0xA0, 1) // 再長押し開始（Down）→ hold
+        now = 1.4 // 仮想 0.4s > HOLD_SEC
+        fake.holdTick() // 満了 → Light 指示 → set false
+        val firedLight = calls.count { it.last().contains("set dark mode to false") } == 1 &&
+            fake.selfTestReport().contains("holding=false")
+        brightness = 0.5
+        fake.pollTick() // 最大未満 → Dark 指示 → set true
+        val firedDark = calls.count { it.last().contains("set dark mode to true") } == 1
+        fake.shutdown()
+        val cleanStop = !fake.isPolling && keySink == null && fake.holdTimer == null
+        check(
+            "manualBrightnessFake", seeded && armed && firedLight && firedDark && cleanStop,
+            "seed=$seeded arm=$armed Light発火=$firedLight Dark発火=$firedDark 停止=$cleanStop calls=${calls.size}",
+        )
     }
     // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
     // coroutine を launch し、**別の** main queue コールバック（400ms 後の dispatch_after）

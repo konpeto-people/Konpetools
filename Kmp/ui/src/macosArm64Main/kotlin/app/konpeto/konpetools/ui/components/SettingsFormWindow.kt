@@ -112,6 +112,15 @@ interface SettingsFormTarget {
         get() = 0.0
         set(value) {}
 
+    /**
+     * 画面輝度による手動外観切替（輝度＝スイッチ・M30-M2）の ON/OFF。即保存。
+     * **[autoAppearanceEnabled] と排他**（core `AppSettings` setter が相互に OFF を強制・D-34）。
+     * ON/OFF の即反映（tap 張り剥がし・輝度ポーリング）は結線側の責務。
+     */
+    var manualBrightnessEnabled: Boolean
+        get() = false
+        set(value) {}
+
     /// 現在 lux のライブ行文言（窓可視中に 1s で呼ばれる。**結線側はセンサー直読み**で
     /// OFF 中でも実値を返すこと・較正用途）。結線なしは null → 窓は「—」を出す。
     fun autoAppearanceStatusLine(): String? = null
@@ -162,8 +171,9 @@ interface SettingsFormTarget {
 /// - 「プレゼンツール」ポート（field+stepper）/ base URL / 保存先注記 / 自動 open /
 ///   次回起動反映注記（**保存のみ・反映はプレゼンツール再起動**）
 /// - 「こんぺっと」表示チェック + 注記（M29・即反映は結線側）
-/// - 「外観」自動外観チェック + lux 閾値スライダー（対数写像は core `AutoAppearance`）+
-///   現在 lux ライブ行（窓可視中 1s・直読みは結線側注入・M30b）
+/// - 「外観」モード radio 3 態（オフ/周囲光センサー/画面輝度・M2 排他）+ lux 閾値スライダー
+///   （対数写像は core `AutoAppearance`）+ 現在明るさライブ行（窓可視中 1s・直読みは結線側注入・
+///   文言はモードに応じて結線側が選択・M30b）
 /// - 「ヘルプ」情報行（helpLines）+ デバッグログスイッチ
 /// 警告・報告はタブ共通の**最下行ラベル**（Swift の stack 最下 statusLabel と同じ）。
 ///
@@ -210,8 +220,10 @@ class SettingsFormWindow(
     private var dragRestoreCheck: NSButton? = null
     private var batteryCheck: NSButton? = null
     private var konpettoCheck: NSButton? = null
-    // 外観タブ（M30b）: チェック + 対数 lux スライダー 2 本（値ラベル付き）+ 現在 lux ライブ行
-    private var appearanceCheck: NSButton? = null
+    // 外観タブ（M30b・radio 3 態は M2）: モード radio + 対数 lux スライダー 2 本（値ラベル付き）+ ライブ行
+    private var modeOffRadio: NSButton? = null
+    private var modeSensorRadio: NSButton? = null
+    private var modeBrightRadio: NSButton? = null
     private var darkLuxSlider: NSSlider? = null
     private var lightLuxSlider: NSSlider? = null
     private var darkLuxLabel: NSTextField? = null
@@ -871,23 +883,50 @@ class SettingsFormWindow(
         return gridTab(grid)
     }
 
-    // MARK: タブ 6「外観」（M30b）
+    // MARK: タブ 6「外観」（M30b・M2 で radio 3 態）
 
     /**
-     * 自動外観タブ: ON/OFF チェック + Dark/Light 閾値 lux の対数スライダー（実値ラベル付き）+
-     * 現在 lux ライブ行 + 注記。スライダー↔lux の写像は core [AutoAppearance] の純関数
-     * （単一政策源・ui→core 直行は D-9 境界で可）。ライブ行の読み取りは結線側注入
-     * （[SettingsFormTarget.autoAppearanceStatusLine]・OFF でも効く=較正用途）。
+     * 自動外観タブ: モード radio 3 態（オフ/周囲光センサー/画面輝度・M2 で排他裁定）+
+     * Dark/Light 閾値 lux の対数スライダー（実値ラベル付き）+ ライブ行 + 注記。
+     * スライダー↔lux の写像は core [AutoAppearance] の純関数（単一政策源・ui→core 直行は
+     * D-9 境界で可）。ライブ行の読み取りは結線側注入（[SettingsFormTarget.autoAppearanceStatusLine]・
+     * **モードに応じた文言を結線側が選ぶ**・OFF でも効く=較正用途）。
      */
     private fun buildAppearanceTab(): NSView {
-        val check = NSButton.checkboxWithTitle(
-            title = "周囲光で Light/Dark を自動切替",
-            target = this@SettingsFormWindow,
-            action = installTargetAction(this@SettingsFormWindow, "konpeSettingsAutoAppearanceToggled:") {
-                onAutoAppearanceToggled(it)
-            },
-        )
-        appearanceCheck = check
+        // 3 態 radio: 同一 selector を共有 → AppKit が同親の radio グループとして相互排他。
+        // ハンドラは sender 看去（押された radio がどれかでモードを決定）
+        val modeAction = installTargetAction(this@SettingsFormWindow, "konpeSettingsAppearanceMode:") {
+            onAppearanceModeSelected(it)
+        }
+        val radioOff = NSButton().apply {
+            setButtonType(NSRadioButton)
+            title = "オフ"
+            target = this@SettingsFormWindow
+            action = modeAction
+        }
+        val radioSensor = NSButton().apply {
+            setButtonType(NSRadioButton)
+            title = "周囲光センサー"
+            target = this@SettingsFormWindow
+            action = modeAction
+        }
+        val radioBright = NSButton().apply {
+            setButtonType(NSRadioButton)
+            title = "画面輝度"
+            target = this@SettingsFormWindow
+            action = modeAction
+        }
+        modeOffRadio = radioOff
+        modeSensorRadio = radioSensor
+        modeBrightRadio = radioBright
+        // K/N 導出形（本ファイル probe 実測の系譜）: `NSStackView()` + setOrientation/setSpacing 関数形
+        val modeRow = NSStackView().apply {
+            setOrientation(NSUserInterfaceLayoutOrientationHorizontal)
+            setSpacing(14.0)
+            addArrangedSubview(radioOff)
+            addArrangedSubview(radioSensor)
+            addArrangedSubview(radioBright)
+        }
         val darkSlider = NSSlider().apply {
             minValue = 0.0
             maxValue = AutoAppearance.SLIDER_MAX_POS
@@ -925,15 +964,17 @@ class SettingsFormWindow(
         live.textColor = NSColor.secondaryLabelColor
         appearanceLiveLabel = live
         val note = NSTextField.labelWithString(
-            "※ 設定 lux を連続 3 サンプル（約 9 秒）超えで切り替わり、切替後 30 秒は待ちます。" +
-                "切替失敗が 3 回続くと停止し、ライブ行に「停止中」と出ます",
+            "※ センサー: 設定 lux を連続 3 サンプル（約 9 秒）超えで切り替わり、切替後 30 秒は待ちます。" +
+                "輝度: 下げれば Dark、最大のまま一度離して再長押し（0.35 秒以上）で Light。" +
+                "どちらのモードも切替失敗 3 回で停止しライブ行に「停止中」と出ます。" +
+                "輝度モードはシステム設定「明るさを自動調整」を OFF にしておくと予測どおり動きます",
         )
         note.font = NSFont.systemFontOfSize(10.0)
         note.textColor = NSColor.secondaryLabelColor
 
-        // 4 列固定の grid（行ぞろえの約束はクラスコメントどおり。チェック/ライブ/注記は全列マージ）
+        // 4 列固定の grid（行ぞろえの約束はクラスコメントどおり。radio 行/ライブ/注記は全列マージ）
         val grid = NSGridView()
-        grid.addRowWithViews(listOf(check, NSView(), NSView(), NSView()))
+        grid.addRowWithViews(listOf(modeRow, NSView(), NSView(), NSView()))
         grid.addRowWithViews(listOf(NSTextField.labelWithString("暗い: ≤"), darkSlider, darkValue, NSView()))
         grid.addRowWithViews(listOf(NSTextField.labelWithString("明るい: ≥"), lightSlider, lightValue, NSView()))
         grid.addRowWithViews(listOf(live, NSView(), NSView(), NSView()))
@@ -1130,8 +1171,17 @@ class SettingsFormWindow(
         konpettoCheck?.state =
             if (target.konpettoEnabled) NSControlStateValueOn else NSControlStateValueOff
         // 外観タブ（M30b）: スライダー位置は core 対数写像で置く。数値ラベルは plain 文字列（F1 続投）
-        appearanceCheck?.state =
+        // 外観タブ（M30b・M2 radio 化）: 3 態は target の 2 真偽値から決定的に復元
+        //（manual 優先 → sensor → off。core setter の排他で不整合状態は作れない）
+        modeOffRadio?.state = if (!target.autoAppearanceEnabled && !target.manualBrightnessEnabled) {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        }
+        modeSensorRadio?.state =
             if (target.autoAppearanceEnabled) NSControlStateValueOn else NSControlStateValueOff
+        modeBrightRadio?.state =
+            if (target.manualBrightnessEnabled) NSControlStateValueOn else NSControlStateValueOff
         darkLuxSlider?.doubleValue = AutoAppearance.luxToSlider(target.autoAppearanceDarkLux)
         darkLuxLabel?.stringValue = "${target.autoAppearanceDarkLux.toLong()} lux"
         lightLuxSlider?.doubleValue = AutoAppearance.luxToSlider(target.autoAppearanceLightLux)
@@ -1269,6 +1319,35 @@ class SettingsFormWindow(
         return "appearance 60lux→pos=${pos.toInt()}→$backLux label='$label' pass=$ok"
     }
 
+    /**
+     * `--gui-selftest` 検査（M2）: 外観モード radio 3 態の**窓→target 往復**。
+     * 画面輝度→`manualBrightnessEnabled` 単一 ON、周囲光→`autoAppearanceEnabled` 単一 ON、
+     * オフ→両 OFF が実設定に届くこと（排他は core setter が強制しているが、窓の書き込み順でも
+     * 壊れないことを実経路で見る）。実設定は最後に元へ復元する。
+     *
+     * @return 検査報告（`pass=` を含む 1 行。呼び出し側は `pass=true` を部分一致で門にする）。
+     */
+    fun selfTestModeRadioReport(): String {
+        val off = modeOffRadio ?: return "mode radios 未構築 pass=false"
+        val sensor = modeSensorRadio ?: return "mode radios 未構築 pass=false"
+        val bright = modeBrightRadio ?: return "mode radios 未構築 pass=false"
+        val autoBefore = target.autoAppearanceEnabled
+        val manualBefore = target.manualBrightnessEnabled
+        onAppearanceModeSelected(bright)
+        val okBright = target.manualBrightnessEnabled && !target.autoAppearanceEnabled
+        onAppearanceModeSelected(sensor)
+        val okSensor = target.autoAppearanceEnabled && !target.manualBrightnessEnabled
+        onAppearanceModeSelected(off)
+        val okOff = !target.autoAppearanceEnabled && !target.manualBrightnessEnabled
+        // 復元（radio 状態も refreshFromTarget でぞろえ直す）
+        target.autoAppearanceEnabled = autoBefore
+        target.manualBrightnessEnabled = manualBefore
+        refreshFromTarget()
+        val okRestore = target.autoAppearanceEnabled == autoBefore && target.manualBrightnessEnabled == manualBefore
+        val pass = okBright && okSensor && okOff && okRestore
+        return "modeRadio bright=$okBright sensor=$okSensor off=$okOff restore=$okRestore pass=$pass"
+    }
+
     /// 件数フィールド Enter / フォーカスアウト（clamp 結果をフィールドと stepper へ戻す）。
     private fun onCountFieldChanged(sender: Any?) {
         val raw = countField?.integerValue ?: return
@@ -1366,12 +1445,27 @@ class SettingsFormWindow(
         target.presentationAutoOpenHost = presAutoOpenCheck?.state == NSControlStateValueOn
     }
 
-    /// 自動外観チェック（M30b）。即保存 → ラッパ結線が `AutoAppearanceModule.refresh()` を
-    /// 叩いて Timer を即張り剥がしする（[SettingsFormTarget.autoAppearanceEnabled] の setter が鉤）。
-    private fun onAutoAppearanceToggled(sender: Any?) {
-        val on = appearanceCheck?.state == NSControlStateValueOn
-        target.autoAppearanceEnabled = on
-        statusLabel?.stringValue = if (on) "自動外観を開始します（センサーが無い機械では動きません）" else "自動外観を止めました"
+    /// 外観モード radio（M2・3 態）。sender がどれだったかで書き込む保存値を決める
+    ///（AppKit の radio 排他＋core setter の相互排他で「両 ON」は作れない）。
+    /// 即保存 → ラッパ結線が両モジュールの `refresh()` を叩いて Timer/tap を即張り剥がしする。
+    private fun onAppearanceModeSelected(sender: Any?) {
+        val manual = sender === modeBrightRadio
+        val sensor = sender === modeSensorRadio
+        if (sensor) {
+            target.autoAppearanceEnabled = true
+            target.manualBrightnessEnabled = false // setter 排他と同じ結果だが意図を明示
+        } else if (manual) {
+            target.manualBrightnessEnabled = true
+            target.autoAppearanceEnabled = false
+        } else {
+            target.autoAppearanceEnabled = false
+            target.manualBrightnessEnabled = false
+        }
+        statusLabel?.stringValue = when {
+            sensor -> "周囲光センサーモード（センサー無い機械では動きません）"
+            manual -> "画面輝度モード（下げて Dark・最大のまま離して再長押しで Light）"
+            else -> "自動外観を止めました"
+        }
     }
 
     /// Dark 閾値スライダー確定（ドラッグ終了・continuous off）。位置→lux は core 対数写像。

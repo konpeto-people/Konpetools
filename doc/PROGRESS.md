@@ -53,7 +53,8 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 - `doc/plan-konpetto-desktop-pet.md` — **M29 こんぺっと（デスクトップペット）計画**: マウス付近を追尾する透明・素通しオーバーレイ。PNG 同梱・既定 OFF・設定窓トグル（D-32）
 - `doc/kb-konpetto.md` — こんぺっとの落とし穴（**styleMask borderless=0 は AND 判定不能**・PNG 加工の bytesPerRow/反転・素材の置き分け・gui-selftest ON 経路手順）
 - `doc/plan-auto-appearance.md` — **M30 自動外観 M1 計画（D-33・2027-01-02・✅ 実機 OK）**: 周囲光センサー→Light/Dark 自動切替。MacAutoDarkMode からは明るさ取得（BezelServices dlopen）のみ流用。明るさキー長押しは元リポが模擬実装と判明し M2 として本物新規実装へ切り出し
-- `doc/plan-auto-appearance-settings-tab.md` — **M30b 自動外観 UI 移設計画（2027-01-03）**: メニュー項目ゼロ化、設定窓「外観」タブ化（ON/OFF・lux 閾値スライダー=対数写像を core 集約・現在 lux ライブ行=窓可視中 1s 直読み）、プリセット廃止
+- `doc/plan-auto-appearance-settings-tab.md` — **M30b 自動外観 UI 移設計画（2027-01-03・✅ 実機 OK）**: メニュー項目ゼロ化、設定窓「外観」タブ化（ON/OFF・lux 閾値スライダー=対数写像を core 集約・現在 lux ライブ行=窓可視中 1s 直読み）、プリセット廃止
+- `doc/plan-manual-brightness-appearance.md` — **M30-M2 明るさキー長押し計画（D-34・2027-01-03）**: 輝度＝スイッチ（元リポ Manual 踏襲・ユーザー裁定）。CGEventTap listen-only（bind）+ DisplayServices 実輝度（プレフライト済 0.539 実読）+ core 純状態機械 + 外観タブ radio 3 態で M1 と排他
 - `doc/kb-auto-appearance.md` — 自動外観の落とし穴（**本機 Mac Studio に ALS 無し**・「シンボル生存・クライアント取れず」=センサー無しの signature・BezelServices の CF 参照契約・Automation TCC・NSObject companion フィールド禁止）
 - `doc/feasibility-self-update.md` — GitHub Release zip 感知の自己アップデート調査（**可能・障害は repo private のみ**。PAT か public 化が分岐）
 - `doc/kb-presentation.md` — プレゼンツール（LT-System 移植）で Swift 実装に効く知見の集約（認可/SSE/funnel/終了/env）
@@ -117,6 +118,7 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 | M29 こんぺっと（デスクトップペット・マウス追尾オーバーレイ） | `doc/plan-konpetto-desktop-pet.md` / D-32 / kb-konpetto | ✅ 2026-12-31（**ユーザー実機確認 OK**: 追従/静止/素通し/タブラベル短縮。追尾=core 純ロジック lerp+スナップ+画面クランプ（`NSEvent.mouseLocation` 1/30s `.common` ポーリング・権限なし）、窓=borderless `ignoresMouseEvents` floating（履歴窓の実証構成続投）、素材=元絵 `Resources/KonpettoSrc` → `scripts/make-konpetto-png.swift` で 512 角 `Resources/Konpetto/konpetto.png`（バンドルは加工後のみ同梱）。入口=設定窓タブ 5「こんぺっと」チェック・既定 OFF・切替即反映（M29 ラベル短縮ラウンド: 6 タブで現 macOS の横 segmented control 等分幅に長名が収まらず、履歴/タイル/メニュー/プレゼン/こんぺっと/ヘルプ に短縮。tabPosition=left は現 macOS でレイアウト無視と実測・kb-konpetto §7）。検証緑: core 260/0（`KonpettoTests` 込）・ui 23/0・`:shell:link`・gui-selftest **27 項目**（`konpettoFollow`/`konpettoState` 追記。defaults トグルでの ON 経路実測 `showing=true asset=true borderless=true ignoresMouseEvents=true`）・syscalls 監査 OK。**実機確認 OK**: 設定窓 ON→Flying こんぺっとがカーソル右下を遅れて追尾／止まると隣で静止／OFF で消える／ON でもクリックは素通し。常時表示メモリ 8 分実測 RSS 平坦（kb-konpetto §8）） |
 | M30 自動外観 M1（周囲光センサー→Light/Dark 自動切替・MacAutoDarkMode の reader のみ流用） | `doc/plan-auto-appearance.md` / D-33 / `doc/kb-auto-appearance.md` | ✅ 2027-01-03（**ユーザー実機確認 OK「自動切り替えOK」**・MacBook Pro 13" 2021 で Automation TCC 許可→ON→実切替確認。実機ラウンドで `presentationRun` の絶対パス ENOENT 幽霊バグを検出・修正（知見 kb-auto-appearance §4）。gui-selftest 29・テスト全緑） |
 | M30b 自動外観の UI 移設（メニュー項目ゼロ化→設定窓「外観」タブ・ON/OFF+lux 閾値スライダー+現在 lux ライブ行） | `doc/plan-auto-appearance-settings-tab.md` / `doc/kb-auto-appearance.md` | ✅ 2027-01-03（**ユーザー実機確認 OK**。対数スライダー=core 純写像・ライブ行=窓可視中 1s 直読み・7 タブ見切れ無し。同日要望で**ポーリング 5s→3s**（core POLL_SEC・切替体感約 9 秒）。gui-selftest 30 項目・テスト全緑） |
+| M30-M2 明るさキー長押しで手動外観（輝度＝スイッチ・D-34・M1 と排他） | `doc/plan-manual-brightness-appearance.md` / `doc/kb-auto-appearance.md` | 🚧 2027-01-03（実装完了・自動ゲート全緑: gui-selftest **33 項目**（radio 排他・偽 tap で 0.35s→Light/輝度低下→Dark の決定的検証）。**残=実機**: ①demo で輝度キー実押し実測（subType 位相確定）②入力監視 TCC（.app からの tap は現状拒否・安全側 inactive は実証済・kb §5）） |
 
 > ✅ への更新はユーザーの実機確認 OK を受けてから行う（progress-flow / agents.md 実装フロー）。
 > 新しいフェーズは着手前に `doc/plan-*.md` を作り、この表の「詳細」列に plan を張る

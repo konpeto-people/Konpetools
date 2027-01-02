@@ -27,6 +27,8 @@ import kotlin.test.assertEquals
  *   金庫ピンは `settingsModuleSelfTest` §7 が生キー一字一致を検証）
  * - `autoAppearanceEnabled` / `autoAppearanceDarkLux` / `autoAppearanceLightLux`
  *   （自動外観・M30。正に無い新機能。金庫ピンは `AutoAppearanceTests` の生キー一字一致）
+ * - `manualBrightnessEnabled`（明るさキー長押し手動外観・M30-M2。正に無い新機能。
+ *   金庫ピンと排他両 setter は `ManualBrightnessTests`）
  */
 class SettingsKeyGoldenTests {
 

@@ -9,6 +9,8 @@
 package app.konpeto.konpetools.shell
 
 import app.konpeto.konpetools.bind.facade.AmbientLightReader
+import app.konpeto.konpetools.bind.facade.BindBrightnessKeys
+import app.konpeto.konpetools.bind.facade.DisplayBrightnessReader
 import app.konpeto.konpetools.bind.facade.BindAccessibility
 import app.konpeto.konpetools.bind.facade.BindHotKeys
 import app.konpeto.konpetools.bind.facade.HotKeyRegisterResult
@@ -179,17 +181,29 @@ class ShellApplication(
                 konpetto.refresh()
             }
 
-        // 自動外観（M30b）: core 保存後 `refresh()` で Timer を即張り剥がし（konpetto と同じ鉤）。
-        // ライブ行は module の直読み版へ差し替える — 基盤 SettingsModule はセンサー持たず null
-        //（D-7 境界・窓は「—」表示）。閾値 lux の getter/setter は `by settingsModule` の core 直行のまま。
+        // 自動外観（M30b・M2 で radio 2 種）: core 保存後 **両モジュール**の `refresh()` を叩く
+        //（排他で相手の Timer/tap も即剥がす・konpetto と同じ鉤）。ライブ行は module の直読み版へ
+        // 差し替える — 基盤 SettingsModule はセンサー持たず null（D-7 境界・窓は「—」表示）。
+        // 閾値 lux の getter/setter は `by settingsModule` の core 直行のまま。
         override var autoAppearanceEnabled: Boolean
             get() = settingsModule.autoAppearanceEnabled
             set(value) {
                 settingsModule.autoAppearanceEnabled = value
                 autoAppearance.refresh()
+                manualBrightness.refresh() // 排他 OFF 相手側の後始末（OFF なら teardown のみ）
             }
 
-        override fun autoAppearanceStatusLine(): String? = autoAppearance.statusLine()
+        // 画面輝度モード（M2）: 上と同じ鉤の対。live 行はモード見てどちらかを選ぶ。
+        override var manualBrightnessEnabled: Boolean
+            get() = settingsModule.manualBrightnessEnabled
+            set(value) {
+                settingsModule.manualBrightnessEnabled = value
+                manualBrightness.refresh()
+                autoAppearance.refresh()
+            }
+
+        override fun autoAppearanceStatusLine(): String? =
+            if (settingsModule.manualBrightnessEnabled) manualBrightness.statusLine() else autoAppearance.statusLine()
     }
 
     internal val historyPanel = HistoryPanel(
@@ -209,6 +223,18 @@ class ShellApplication(
         settings = settings,
         sensorAvailable = { ambient.isAvailable },
         readLux = { ambient.currentLux() },
+    )
+
+    // 手動外観（M2・輝度＝スイッチ）。輝度読み= bind DisplayBrightnessReader（読み取り専用）、
+    // キー監視= bind BindBrightnessKeys（listen-only tap・ON のときだけ張る）、実行は osascript。
+    // 既定 OFF・周囲光モードと排他（core setter）。tap 未許可機では ON でも稼働しない。
+    private val displayBrightness = DisplayBrightnessReader()
+    internal val manualBrightness = ManualBrightnessModule(
+        settings = settings,
+        brightnessAvailable = { displayBrightness.isAvailable },
+        readBrightness = { displayBrightness.currentBrightness() },
+        startTap = { onEvent -> BindBrightnessKeys.start { e -> onEvent(e.keyCode, e.subType) } },
+        stopTap = { BindBrightnessKeys.stop() },
     )
     internal val settingsWindow = SettingsFormWindow(
         target = settingsFormTarget,
@@ -241,6 +267,7 @@ class ShellApplication(
             checkPresentationFunnelLeak() // 正 launch 同名（funnel を開いたまま死亡した痕跡の警告）
             konpetto.refresh() // こんぺっと（M29）・既定 OFF なら無言 no-op。ON なら即追尾開始
             autoAppearance.refresh() // 自動外観（M30）・既定 OFF なら no-op。ON でもセンサー無し機は polling 不上がり
+            manualBrightness.refresh() // 手動外観（M2）・既定 OFF なら no-op。ON でも tap 未許可機は稼働なし
         } catch (t: Throwable) {
             launchError = t.message ?: t.toString()
             println("$TAG FAIL: 結線に失敗: $launchError")
@@ -695,6 +722,7 @@ class ShellApplication(
         clipboard.stop()
         konpetto.shutdown()
         autoAppearance.shutdown()
+        manualBrightness.shutdown()
         BindHotKeys.unregisterAll()
         NSApplication.sharedApplication.terminate(null)
     }

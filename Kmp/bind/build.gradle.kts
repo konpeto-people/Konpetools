@@ -83,6 +83,11 @@ kotlin {
                 compilation = demoComp
                 entryPoint = "app.konpeto.konpetools.bind.ambientdemo.main"
             }
+            // M2 輝度 reader + 明るさキー tap（listen-only）。実機実測台（demo-brightness.sh・M2 plan 手順 1）
+            executable("bindBrightnessDemo") {
+                compilation = demoComp
+                entryPoint = "app.konpeto.konpetools.bind.brightnessdemo.main"
+            }
         }
     }
 }
