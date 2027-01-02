@@ -19,6 +19,14 @@ import platform.CoreGraphics.kCGEventSourceUserData
 import platform.CoreGraphics.kCGEventTapOptionListenOnly
 import platform.CoreGraphics.kCGHeadInsertEventTap
 import platform.CoreGraphics.kCGSessionEventTap
+import kotlinx.cinterop.CFunction
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.CPointed
+import kotlinx.cinterop.invoke
+import kotlinx.cinterop.reinterpret
+import platform.posix.RTLD_LAZY
+import platform.posix.dlopen
+import platform.posix.dlsym
 
 /// 明るさキー（NX systemDefined）監視 facade（M2・CGEventTap **listen-only**）。
 ///
@@ -70,8 +78,18 @@ object BindBrightnessKeys {
             sink = onKey
             return true
         }
+        // **入力監視ゲート（実測 2027-01-03・本機）**: 未許可でも tap は作れるがイベントが
+        // 無音で 1 本も流れない（demo/常駐・実押し/合成を全交差で確認）。先に IOHIDRequestAccess
+        // で明示要求する — 初回はシステムが許可ダイアログを出す（Accessory アプリでも tccd 系 UI
+        // なので出る想定）。拒否/未決定のままなら false を返す=呼び出し側は機能 OFF（安全側）。
+        // IOKit の関数は klib 型导出が不安定なため dlopen/dlsym で呼ぶ（AmbientLight と同じ手法）
+        when (inputMonitoringStatus) {
+            IO_ACCESS_GRANTED -> Unit // 許可済み
+            null -> Unit // API 解決不能=従来動作（張ってみる・無音なら下の print で切り分け可）
+            else -> if (requestListenAccess() != true) return false
+        }
         // systemDefined（NX メディア/輝度キー）+ 標準 keyDown/keyUp の両経路受容（実機で輝度キー
-        // 実押しでもイベント未着のため、切り分けを広げる・kb §5）。標準経路は dispatch で
+        // 実押しでもイベント未着のため切り分けを広げた・kb §5）。標準経路は dispatch で
         // 輝度 keyCode 以外を間引く（全キー押印はプライバシー上しない）
         val mask = (1uL shl SYSTEM_DEFINED.toInt()) or (1uL shl KEY_DOWN.toInt()) or (1uL shl KEY_UP.toInt())
         val p = CGEventTapCreate(
@@ -140,6 +158,49 @@ object BindBrightnessKeys {
             ),
         )
     }
+
+    /** `kIOHIDRequestTypeListenEvent`（IOKit.hid の列挙実値 1）。 */
+    private const val IO_LISTEN_EVENT_REQUEST: UInt = 1u
+
+    /** `kIOHIDAccessTypeGranted`（列挙実値 0・Denied=1 / Unknown=2）。 */
+    private const val IO_ACCESS_GRANTED: UInt = 0u
+
+    /// 入力監視（listen event）許可の状態: 0=許可 / 1=拒否 / 2=未決定 / null=IOKit 解決不能。
+    val inputMonitoringStatus: UInt?
+        get() {
+            if (!ensureIokit()) return null
+            return checkAccessFn?.invoke(IO_LISTEN_EVENT_REQUEST)?.toUInt()
+        }
+
+    /** 入力監視が許可済みか（`start` は未許可時にシステムダイアログを出す）。 */
+    val inputMonitoringGranted: Boolean
+        get() = inputMonitoringStatus == IO_ACCESS_GRANTED
+
+    /** システムダイアログで入力監視を要求（ユーザー応答までブロッキング）。null=API 解決不能。 */
+    private fun requestListenAccess(): Boolean? {
+        if (!ensureIokit()) return null
+        return requestAccessFn?.invoke(IO_LISTEN_EVENT_REQUEST)?.let { it.toInt() != 0 }
+    }
+}
+
+// ---- IOKit 入力監視アクセス（dlopen・klib の型导出不安定を回避する確定経路） ----
+
+private typealias CheckAccessFn = CFunction<(UInt) -> Int>
+private typealias RequestAccessFn = CFunction<(UInt) -> UByte>
+
+private var iokitHandle: CPointer<out CPointed>? = null
+private var checkAccessFn: CPointer<CheckAccessFn>? = null
+private var requestAccessFn: CPointer<RequestAccessFn>? = null
+
+/** IOKit を遅延開いて 2 シンボル解決（C enum は int ABI なので UInt 引数で呼ぶ）。 */
+private fun ensureIokit(): Boolean {
+    if (checkAccessFn != null && requestAccessFn != null) return true
+    if (iokitHandle == null) {
+        iokitHandle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY) ?: return false
+    }
+    checkAccessFn = dlsym(iokitHandle, "IOHIDCheckAccess")?.reinterpret<CheckAccessFn>()
+    requestAccessFn = dlsym(iokitHandle, "IOHIDRequestAccess")?.reinterpret<RequestAccessFn>()
+    return checkAccessFn != null && requestAccessFn != null
 }
 
 /// 1 回の systemDefined キーイベントの生実測（subType/deviceFlags の press/repeat/release 値は
