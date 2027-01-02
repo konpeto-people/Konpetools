@@ -5,12 +5,15 @@
 
 package app.konpeto.konpetools.shell
 
+import app.konpeto.konpetools.bind.facade.BindBrightnessKeys
 import app.konpeto.konpetools.bind.facade.BindHotKeys
 import app.konpeto.konpetools.core.api.AppSettings
 import app.konpeto.konpetools.core.api.AutoAppearance
 import app.konpeto.konpetools.core.api.Konpetto
+import app.konpeto.konpetools.core.api.ManualBrightness
 import app.konpeto.konpetools.core.api.PASTEBOARD_PLAIN_TEXT_UTI
 import app.konpeto.konpetools.core.api.PresentationCmdResult
+import app.konpeto.konpetools.core.api.PresentationCmdRun
 import app.konpeto.konpetools.shell.system.MainQueueDispatcher
 import app.konpeto.konpetools.shell.uimods.MemoryKeyValueStore
 import app.konpeto.konpetools.shell.uimods.PreferencesKeyValueStore
@@ -318,14 +321,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
             settings = fakeSettings,
             sensorAvailable = { true },
             readLux = { 500.0 }, // 既定閾値 180/420 に対し Light 候補
-            runCmd = { cmd, _ ->
-                calls += cmd
-                // 偽 System Events: get は「現在 Dark」、set は無言成功
-                PresentationCmdResult(
-                    code = 0,
-                    out = if (cmd.last().contains("get dark mode")) "true" else "",
-                )
-            },
+            runCmd = fakeSystemEvents(calls),
         )
         fake.refresh() // 種読み（get 1 回）+ Timer 張り
         val seeded = fake.isPolling && calls.size == 1 && calls[0].last().contains("get dark mode")
@@ -376,14 +372,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
             readBrightness = { brightness },
             startTap = { sink -> keySink = sink; true },
             stopTap = { keySink = null },
-            runCmd = { cmd, _ ->
-                calls += cmd
-                // 偽 System Events: get は「現在 Dark」、set は無言成功
-                PresentationCmdResult(
-                    code = 0,
-                    out = if (cmd.last().contains("get dark mode")) "true" else "",
-                )
-            },
+            runCmd = fakeSystemEvents(calls),
             nowSec = { now },
         )
         fake.refresh() // 種読み（get 1 回）+ 即 poll（輝度 1.0=最大付近・指示なし）+ tap 張り
@@ -404,6 +393,15 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         check(
             "manualBrightnessFake", seeded && armed && firedLight && firedDark && cleanStop,
             "seed=$seeded arm=$armed Light発火=$firedLight Dark発火=$firedDark 停止=$cleanStop calls=${calls.size}",
+        )
+    }
+    // 輝度キー表の一致ピン（重複調査 #3①）: 値の正は bind（経路別集合）、core の集合は受け入れ側。
+    // 片方だけ変わったらここで赤くなる — bind が広げれば D/E 誤発火、core が狭めればイベント握りつぶし
+    run {
+        val bindUnion = BindBrightnessKeys.NX_BRIGHTNESS_KEY_CODES + BindBrightnessKeys.RAW_BRIGHTNESS_KEY_CODES
+        check(
+            "brightnessKeyTable", bindUnion == ManualBrightness.BRIGHTNESS_KEY_CODES,
+            "bind=${bindUnion.sorted()} core=${ManualBrightness.BRIGHTNESS_KEY_CODES.sorted()}",
         )
     }
     // K23-1 スモーク（D-22 初導入・二段構成）: MainQueueDispatcher 上で delay する
@@ -433,4 +431,15 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         fflush(null)
         quit() // 判定は独立コールバックの中完結（run() に戻らない terminate 経路）
     }
+}
+
+/// 偽 System Events osascript（重複調査 #5・自動外観/手動外観の偽注入テスト共有）:
+/// 全呼び出しを [calls] に記録し、`get dark mode` には「現在 Dark」(true) と答え、
+/// set は無言成功。偽の挙動を 1 箇所に保つのが目的（片方だけ直して検査の強さがズレるのを防ぐ）。
+private fun fakeSystemEvents(calls: MutableList<List<String>>): PresentationCmdRun = { cmd, _ ->
+    calls += cmd
+    PresentationCmdResult(
+        code = 0,
+        out = if (cmd.last().contains("get dark mode")) "true" else "",
+    )
 }

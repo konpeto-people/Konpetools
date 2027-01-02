@@ -59,13 +59,15 @@ object BindBrightnessKeys {
     /** `NX_SUBTYPE_AUX_CONTROL_BUTTONS`（NSEvent subtype・メディア/輝度キーの載る束）。 */
     private const val SUBTYPE_AUX_CONTROL_BUTTONS = 8
 
-    /** `NX_KEYTYPE_CONTRAST_UP/DOWN`（ev_keymap.h の輝度キー実値 2/3。0xA0 説は別表で誤り）。 */
-    private const val NX_KEY_BRIGHTNESS_UP = 2
-    private const val NX_KEY_BRIGHTNESS_DOWN = 3
+    /** `NX_KEYTYPE_CONTRAST_UP/DOWN`（ev_keymap.h の輝度キー実値 2/3。0xA0 説は別表で誤り）。
+     *  **公開**する理由: 重複調査 #3①の方針 — 値の正を bind（プロトコルを触る層）に置き、
+     *  core `ManualBrightness.BRIGHTNESS_KEY_CODES` との一致を gui-selftest でピン止めする。
+     *  合算集合を両経路に使い回すと raw 経路の 2/3（=D/E キー）が誤発火するので**経路別維持**。 */
+    val NX_BRIGHTNESS_KEY_CODES: Set<Int> = setOf(2, 3)
 
-    /** 輝度キーの標準 keyCode フォールバック（クラムシェル等で NX が消える環境・144/145）。 */
-    private const val RAW_KEY_BRIGHTNESS_UP = 144
-    private const val RAW_KEY_BRIGHTNESS_DOWN = 145
+    /** 輝度キーの標準 keyCode フォールバック（クラムシェル等で NX が消える環境・144/145）。
+     *  公開理由は [NX_BRIGHTNESS_KEY_CODES] と同じ（経路別間引きの正）。 */
+    val RAW_BRIGHTNESS_KEY_CODES: Set<Int> = setOf(144, 145)
 
     private var port: platform.CoreFoundation.CFMachPortRef? = null
     private var source: platform.CoreFoundation.CFRunLoopSourceRef? = null
@@ -158,7 +160,7 @@ object BindBrightnessKeys {
             // raw keyDown/Up・144/145。Crisp 実測の系譜）。位相は type そのものなので subType に
             // -type を載せて運ぶ（core `phaseFor` が負値として解釈）
             val kc = CGEventGetIntegerValueField(event, KEYCODE_FIELD).toInt()
-            if (kc != RAW_KEY_BRIGHTNESS_UP && kc != RAW_KEY_BRIGHTNESS_DOWN) return
+            if (kc !in RAW_BRIGHTNESS_KEY_CODES) return
             s(BrightnessKeyEvent(keyCode = kc, subType = -type.toInt(), deviceFlags = 0, raw = kc.toLong()))
             return
         }
@@ -170,7 +172,7 @@ object BindBrightnessKeys {
         if (ns.subtype.toInt() != SUBTYPE_AUX_CONTROL_BUTTONS) return
         val data1 = ns.data1.toLong()
         val keyCode = ((data1 shr 16) and 0xFFFF).toInt() // ev_keymap.h NX_KEYTYPE_*（2=輝度↑ 3=輝度↓）
-        if (keyCode != NX_KEY_BRIGHTNESS_UP && keyCode != NX_KEY_BRIGHTNESS_DOWN) return
+        if (keyCode !in NX_BRIGHTNESS_KEY_CODES) return
         val keyState = ((data1 shr 8) and 0xFF).toInt() // 0x0A=down / 0x0B=up
         val isRepeat = (data1 and 0x1).toInt() // bit0=autorepeat
         s(BrightnessKeyEvent(keyCode = keyCode, subType = keyState, deviceFlags = isRepeat, raw = data1))

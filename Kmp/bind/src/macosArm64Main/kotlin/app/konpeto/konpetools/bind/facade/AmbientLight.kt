@@ -36,7 +36,7 @@ class AmbientLightReader {
     private var copyEvent: CPointer<CopyEventFn>? = null
     private var getFloatValue: CPointer<GetFloatValueFn>? = null
     private var hidClient: IOHIDServiceClientRef? = null
-    private var warningLogged = false
+    private val warnLog = OneTimeWarn("ambient")
 
     /// センサーが使えるか（framework ロード + クライアント取得まで成立）。
     /// false は「この機械に ALS が無い / 非公開 API が消えた」— 機能 OFF の判断材料で、エラーではない。
@@ -64,7 +64,7 @@ class AmbientLightReader {
         if (lib == null) {
             lib = DlLibrary.open(BEZEL_SERVICES_PATH)
             if (lib == null) {
-                warnOnce("BezelServices を開けない（OS バージョンで消えた?）・周囲光機能 OFF")
+                warnLog.once("BezelServices を開けない（OS バージョンで消えた?）・周囲光機能 OFF")
                 return false
             }
         }
@@ -72,7 +72,7 @@ class AmbientLightReader {
         copyEvent = lib?.function("IOHIDServiceClientCopyEvent")
         getFloatValue = lib?.function("IOHIDEventGetFloatValue")
         if (copyAlscServiceClient == null || copyEvent == null || getFloatValue == null) {
-            warnOnce("BezelServices シンボル解決失敗・周囲光機能 OFF")
+            warnLog.once("BezelServices シンボル解決失敗・周囲光機能 OFF")
             return false
         }
         return true
@@ -84,14 +84,7 @@ class AmbientLightReader {
         return hidClient
     }
 
-    private fun warnOnce(message: String) {
-        if (warningLogged) return
-        warningLogged = true
-        println("$TAG $message")
-    }
-
     private companion object {
-        const val TAG = "ambient"
         const val BEZEL_SERVICES_PATH = "/System/Library/PrivateFrameworks/BezelServices.framework/BezelServices"
 
         /** IOHID ambient light sensor event type（元リポ実測値・field は `type shl 16`）。 */

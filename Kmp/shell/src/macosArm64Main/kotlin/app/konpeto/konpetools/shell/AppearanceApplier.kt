@@ -76,6 +76,11 @@ internal class AppearanceApplier(
         stopped = false
     }
 
+    /** 停止中のライブ行文言（M1/M2 ライブ行共有の単一ソース・重複調査 #2。
+     *  呼び出し側は `if (applier.stopped) return statusLineStopped()` の順で使う）。 */
+    fun statusLineStopped(): String =
+        "停止中: 切替失敗 $failures 連続（System Events 許可を確認して ON/OFF し直し）"
+
     /**
      * 外観切替を 1 回実行する。成功は `onCommit` → 切替行印字、失敗は FAIL 行印字、
      * [MAX_APPLY_FAILURES] 到達で [stopped] 設定 → `onGiveUp` → 停止行印字（順序は統合元と一致）。

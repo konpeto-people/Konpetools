@@ -34,3 +34,17 @@ internal class DlLibrary private constructor(private val handle: CPointer<out CP
         fun open(path: String): DlLibrary? = dlopen(path, RTLD_LAZY)?.let { DlLibrary(it) }
     }
 }
+
+/// facade の一回だけ警告（重複調査 #1・AmbientLight/DisplayBrightness 共有）: 開けない・
+/// シンボル解決失敗などの安全側 OFF 案内を**初回のみ**印字する（毎ポーリングのログ氾濫防止）。
+/// 印字形式は統合元 `warnOnce` と同じ `println("$prefix $message")`。
+internal class OneTimeWarn(private val prefix: String) {
+    private var logged = false
+
+    /** 未印字なら印字して 2 度と出さない。 */
+    fun once(message: String) {
+        if (logged) return
+        logged = true
+        println("$prefix $message")
+    }
+}

@@ -877,6 +877,25 @@ class SettingsFormWindow(
 
     // MARK: タブ 6「外観」（M30b・M2 で radio 3 態）
 
+    /** lux スライダー（対数位置 0..SLIDER_MAX_POS・**continuous=false で離したとき 1 回だけ保存**
+     *  （plist を引中に殴らない・値ラベルも確定表示）・幅 280・重複調査 #4 で Dark/Light 共有）。
+     *  @param selectorName 保存 selector 名（installTargetAction の再利用名）。
+     *  @param onCommit 保存コールバック（sender を受けて core setter へ渡す側）。 */
+    private fun luxSlider(selectorName: String, onCommit: (Any?) -> Unit): NSSlider =
+        NSSlider().apply {
+            minValue = 0.0
+            maxValue = AutoAppearance.SLIDER_MAX_POS
+            continuous = false
+            target = this@SettingsFormWindow
+            action = installTargetAction(this@SettingsFormWindow, selectorName, onCommit)
+            translatesAutoresizingMaskIntoConstraints = false
+            widthAnchor.constraintEqualToConstant(280.0).active = true
+        }
+
+    /** lux 実値ラベル（幅 64 固定・桁数変化で grid 列が揺れないため・重複調査 #4 共有）。 */
+    private fun luxValueLabel(): NSTextField =
+        NSTextField.labelWithString("-").apply { widthAnchor.constraintEqualToConstant(64.0).active = true }
+
     /**
      * 自動外観タブ: モード radio 3 態（オフ/周囲光センサー/画面輝度・M2 で排他裁定）+
      * Dark/Light 閾値 lux の対数スライダー（実値ラベル付き）+ ライブ行 + 注記。
@@ -919,37 +938,14 @@ class SettingsFormWindow(
             addArrangedSubview(radioSensor)
             addArrangedSubview(radioBright)
         }
-        val darkSlider = NSSlider().apply {
-            minValue = 0.0
-            maxValue = AutoAppearance.SLIDER_MAX_POS
-            // 連続発火 off: ドラッグ終了時に 1 回だけ保存する（plist を引中に殴らない・値ラベルも確定表示）
-            continuous = false
-            target = this@SettingsFormWindow
-            action = installTargetAction(this@SettingsFormWindow, "konpeSettingsDarkLuxSlider:") {
-                onAutoDarkLuxSlider(it)
-            }
-            translatesAutoresizingMaskIntoConstraints = false
-            widthAnchor.constraintEqualToConstant(280.0).active = true
-        }
+        val darkSlider = luxSlider("konpeSettingsDarkLuxSlider:") { onAutoDarkLuxSlider(it) }
         darkLuxSlider = darkSlider
-        val lightSlider = NSSlider().apply {
-            minValue = 0.0
-            maxValue = AutoAppearance.SLIDER_MAX_POS
-            continuous = false
-            target = this@SettingsFormWindow
-            action = installTargetAction(this@SettingsFormWindow, "konpeSettingsLightLuxSlider:") {
-                onAutoLightLuxSlider(it)
-            }
-            translatesAutoresizingMaskIntoConstraints = false
-            widthAnchor.constraintEqualToConstant(280.0).active = true
-        }
+        val lightSlider = luxSlider("konpeSettingsLightLuxSlider:") { onAutoLightLuxSlider(it) }
         lightLuxSlider = lightSlider
         // 値ラベルは幅固定: lux の桁数変化（44→19953）で列が揺れないようにする（grid 列ぞろえの約束）
-        val darkValue = NSTextField.labelWithString("-")
-        darkValue.widthAnchor.constraintEqualToConstant(64.0).active = true
+        val darkValue = luxValueLabel()
         darkLuxLabel = darkValue
-        val lightValue = NSTextField.labelWithString("-")
-        lightValue.widthAnchor.constraintEqualToConstant(64.0).active = true
+        val lightValue = luxValueLabel()
         lightLuxLabel = lightValue
         val live = NSTextField.labelWithString("現在の明るさ: —")
         live.font = NSFont.systemFontOfSize(11.0)

@@ -92,7 +92,7 @@ class AutoAppearanceModule(
      */
     fun statusLine(): String {
         if (!sensorReady) return "センサー利用不可（この機械は ALS 非搭載?）"
-        if (applier.stopped) return "停止中: 切替失敗 ${applier.failures} 連続（System Events 許可を確認して ON/OFF し直し）"
+        if (applier.stopped) return applier.statusLineStopped()
         val lux = readLux() ?: return "lux 読み取り中…"
         return "現在の明るさ ${lux.toLong()} lux・外観 ${state.appearance?.name ?: "未確定"}"
     }

@@ -103,7 +103,7 @@ class ManualBrightnessModule(
      */
     fun statusLine(): String {
         if (!brightnessAvailable()) return "輝度 reader 利用不可（内蔵ディスプレイ無し?）"
-        if (applier.stopped) return "停止中: 切替失敗 ${applier.failures} 連続（System Events 許可を確認して ON/OFF し直し）"
+        if (applier.stopped) return applier.statusLineStopped()
         if (!tapOk) return "キー tap 未許可（入力監視/アクセシビリティの設定を確認）"
         val b = readBrightness() ?: return "輝度 読み取り中…"
         val hold = if (state.isHolding) "（長押し検知中…）" else ""

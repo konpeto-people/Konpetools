@@ -22,6 +22,22 @@
   （M2 が M1 のコピー起点・コメントに「M1 と同一文」と自認が残っていた）
 - bind demo 検査台同士の末尾一致はテスト系譜 → 既定スコープ外として切り捨て
 
+## 第 2 ラウンド（同日・「今回追加したソース」限定・新番号 #1〜#5）
+
+第 1 ラウンドで新建/変更した 21 ファイルを再スキャン。解消先:
+
+- **bind 警告 1 回** → `DlLibrary.kt` 同ファイルの `OneTimeWarn(prefix)`（Ambient/Display 共有・
+  印字形式は統合元と同一 `println("$prefix $message")`）
+- **「停止中: 切替失敗…」ライブ行** → `AppearanceApplier.statusLineStopped()`（適用ロジックは
+  第 1 ラウンドで一本化したのに**文言だけ 2 箇所に残っていた**のが今回の主眼）
+- **輝度キー表の層跨ぎ二重定義（#3）** → **据え置き+公開+テストピン**（ユーザー裁定①）。
+  合算集合を両経路に使い回すと **raw 経路の keyCode 2/3 = D/E キーが輝度キー誤発火**する。
+  bind に `NX_BRIGHTNESS_KEY_CODES`(2/3) と `RAW_BRIGHTNESS_KEY_CODES`(144/145) を**経路別公開**し、
+  gui-selftest `brightnessKeyTable` が core 集合との一致をピン止め（実測 bind=core=[2,3,144,145]）
+- **lux スライダー/値ラベル** → `SettingsFormWindow.luxSlider(selectorName, onCommit)` + `luxValueLabel()`
+  （selector 名 `konpeSettingsDarkLuxSlider:` 等は installTargetAction の再利用名なので一字不変）
+- **偽 System Events（gui-selftest）** → ファイル末 `fakeSystemEvents(calls)` ファクトリ
+
 ## 同時に見つかった既存の罠（今回未修正・要対応）
 
 - **gui-selftest の `uimodsSelfTest`（排他检查）が輝度モード設定を refresh なしで OFF にする副作用**
@@ -29,7 +45,10 @@
   `manualBrightnessWiring idle=false` が必ず失敗する**（uimods 後に ManualBrightnessModule の
   pollTimer だけ残り、`isPolling == (before && inputsReady)` の不変条件が壊れる）。
   **変更前ビルドでも同一失敗を再現済み（=今回のリファクタ起因でない）**。対応案: uimods 排他检查を
-  外観タブ radio と同じ setter 経由（両モジュール refresh 付き）にする
+  外観タブ radio と同じ setter 経由（両モジュール refresh 付き）にする。**第 2 ラウンド実測追記:
+  この副作用は実 plist に永続する** — gui-selftest を走らせると `manualBrightnessEnabled` が
+  1→0 で残り、常駐再起動後に輝度モードが黙って OFF になる（第 1 ラウンド末 1 を確認済み、
+  第 2 ラウンド selftest 後 0 を実測）。selftest 後は必ず金庫を読み戻すこと
 - `batteryConsistent` は 100% 充電時に 1 回失敗→以降成功（visible=true・buttonText 空の起動競合の疑い）。要継続観察
 - **`:web:compileKotlinWasmJs` はこの機械で既存不通**: catalog は konpetolin 0.2.5 指定だが
   `~/.m2` に 0.6.0 のみ（0.2.5 の publish 忘れか、m2 掃除で消えた）。web の変更は

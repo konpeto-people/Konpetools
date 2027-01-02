@@ -37,7 +37,7 @@ class DisplayBrightnessReader {
     private var getBrightness: CPointer<GetBrightnessFn>? = null
     private var builtinDisplayId: UInt? = null
     private var builtinResolved = false
-    private var warningLogged = false
+    private val warnLog = OneTimeWarn("brightness")
 
     /// シンボルロードまで成立したか（demo 検査用・内蔵ディスプレイ実在と切り分けるため internal）。
     internal val symbolsOk: Boolean
@@ -64,13 +64,13 @@ class DisplayBrightnessReader {
         if (lib == null) {
             lib = DlLibrary.open(DISPLAY_SERVICES_PATH)
             if (lib == null) {
-                warnOnce("DisplayServices を開けない（OS バージョンで消えた?）・輝度機能 OFF")
+                warnLog.once("DisplayServices を開けない（OS バージョンで消えた?）・輝度機能 OFF")
                 return false
             }
         }
         getBrightness = lib?.function("DisplayServicesGetBrightness")
         if (getBrightness == null) {
-            warnOnce("DisplayServicesGetBrightness 解決失敗・輝度機能 OFF")
+            warnLog.once("DisplayServicesGetBrightness 解決失敗・輝度機能 OFF")
             return false
         }
         return true
@@ -99,14 +99,7 @@ class DisplayBrightnessReader {
         return builtinDisplayId
     }
 
-    private fun warnOnce(message: String) {
-        if (warningLogged) return
-        warningLogged = true
-        println("$TAG $message")
-    }
-
     private companion object {
-        const val TAG = "brightness"
         const val DISPLAY_SERVICES_PATH = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
     }
 }
