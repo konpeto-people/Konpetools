@@ -36,15 +36,7 @@ internal fun HostMount.startSse(): () -> Unit = subscribe(
                 renderAll()
             }
         } else if (Evt.isSharedFrame(name)) {
-            val frame: Any? =
-                when (name) {
-                    Evt.SHARE -> safeJson(raw)?.unsafeCast<WShare>().toContract()
-                    Evt.CONTROL -> safeJson(raw)?.unsafeCast<WControl>().toContract()
-                    Evt.ONAIR -> safeJson(raw)?.unsafeCast<WOnair>().toContract()
-                    Evt.THEME, Evt.IDLE_NOTE -> jsonStringScalar(raw)
-                    else -> null
-                }
-            setState(state.applySharedFrame(name, frame))
+            setState(state.applySharedFrame(name, decodeSharedFrame(name, raw)))
         } else if (name == Evt.SIGNAL) {
             val sig = safeJson(raw)?.unsafeCast<WSignal>()
             val type = sig?.type

@@ -192,6 +192,18 @@ class PresentationR3Tests {
     }
 
     @Test
+    fun realRunAcceptsAbsolutePathBinary() {
+        // M30 実測回帰: 自動外観の osascript 呼び出しが絶対パスのため全滅した（ENOENT 幽霊）。
+        // /bin/echo を絶対パスで直接実行できることが門
+        val res = presentationRun(listOf("/bin/echo", "abs", "ok"), 5_000)
+        assertEquals(0, res.code)
+        assertEquals("abs ok", res.out)
+        val missingAbs = presentationRun(listOf("/usr/bin/konpe-no-such-binary"), 5_000)
+        assertEquals(-1, missingAbs.code)
+        assertEquals("ENOENT: /usr/bin/konpe-no-such-binary", missingAbs.out)
+    }
+
+    @Test
     fun realRunTimeoutKillsHangingChild() {
         val res = presentationRun(listOf("sleep", "30"), 400)
         assertEquals(-2, res.code)
@@ -211,6 +223,19 @@ class PresentationR3Tests {
         val hit = presentationWhich("tailscale", "/a::/b:/c") { it == "/c/tailscale" }
         assertEquals("/c/tailscale", hit)
         assertNull(presentationWhich("tailscale", "/a:/b") { false })
+    }
+
+    @Test
+    fun whichTakesAbsolutePathWithoutPathScan() {
+        // M30 実測回帰: osascript を絶対パスで渡す運用（PATH dir と結合した幽霊パスで
+        // 実在コマンドが ENOENT になっていた）。走査候補すら作らせないことを記録で示す
+        val candidates = mutableListOf<String>()
+        val hit = presentationWhich("/usr/bin/osascript", "/a:/b") {
+            candidates.add(it); it == "/usr/bin/osascript"
+        }
+        assertEquals("/usr/bin/osascript", hit)
+        assertEquals(listOf("/usr/bin/osascript"), candidates)
+        assertNull(presentationWhich("/usr/bin/nope", "/a:/b") { false })
     }
 
     @Test

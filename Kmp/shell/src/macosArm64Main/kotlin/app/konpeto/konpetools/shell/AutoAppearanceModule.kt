@@ -1,0 +1,131 @@
+// 自動外観結線（M30・周囲光→Light/Dark 自動切替）。判定は core 純ロジック `AutoAppearance`、
+// センサー読みは bind `AmbientLightReader`、外観 read/set は osascript（System Events）を
+// core `presentationRun` 経由。KonpettoModule と同じ注入形（センサー/コマンドを偽物に
+// 差し替けて gui-selftest で決定的検証できる）。
+//
+// 注意（実装前の読み合わせで確定した事実・D-33）: 元リポ MacAutoDarkMode の「明るさキー
+// 長押し」は模擬実装だったため不採用。Manual 長押しは M2 として本物を別途実装する。
+// Automation TCC（System Events 制御）は初回実行時に許可ダイアログが出る（既存の
+// アクセシビリティとは別許可・実機確認項目）。
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package app.konpeto.konpetools.shell
+
+import app.konpeto.konpetools.core.api.AppSettings
+import app.konpeto.konpetools.core.api.AutoAppearance
+import app.konpeto.konpetools.core.api.PresentationCmdRun
+import app.konpeto.konpetools.core.api.presentationRun
+import platform.Foundation.NSTimer
+import platform.darwin.NSObject
+import platform.posix.fflush
+
+/// 自動外観切替の結線モジュール（Timer・外観実行の担当。出稿は設定窓「外観」タブ・M30b、
+/// メニュー項目は出さない）。
+///
+/// 稼働条件は `autoAppearanceEnabled`（設定）かつセンサー利用可能。センサー無し機では
+/// ON でもポーリングを張らない（安全側・バッテリー無し機のバッテリー行と同じ思想）。
+/// 外観の read/set は osascript 1 回ずつの軽量呼び出しで、失敗（権限拒否など）は
+/// 警告ログだけ出して常駐は落とさない。連続失敗で停止するまで再試行するが
+/// [MAX_APPLY_FAILURES] で打ち切る（権限拒否のたびに System Events を叩かない）。
+///
+/// @param settings 設定読み取り口（ON/OFF と lux 閾値。tick ごとに読むのでプリセット変更が即効く）
+/// @param sensorAvailable センサー利用可否の読み取り口（本番= bind reader・検証= 偽値注入）
+/// @param readLux lux 読み取り口（本番= bind reader・検証= 決定的値注入）
+/// @param runCmd コマンド実行口（本番= core `presentationRun`・検証= 偽 osascript 注入）
+class AutoAppearanceModule(
+    private val settings: AppSettings,
+    private val sensorAvailable: () -> Boolean,
+    private val readLux: () -> Double?,
+    private val runCmd: PresentationCmdRun = ::presentationRun,
+) : NSObject() {
+
+    /** ポーリング Timer（ON&&センサー有の間だけ .common に張る。selftest から読めるよう internal）。 */
+    internal var pollTimer: NSTimer? = null
+
+    private var state = AutoAppearance.State()
+
+    /** 外観適用実行者（重複調査 #1/#6・停止時は Timer も剥がす）。 */
+    private val applier = AppearanceApplier(runCmd, "auto-appearance", onGiveUp = { stopTimer() })
+
+    /** ポーリング中か（Timer 実在）。 */
+    val isPolling: Boolean get() = pollTimer != null
+
+    /** センサーが現在使えるか（selftest で「ON でも polling 不上がり」の理由を切り分ける）。 */
+    val sensorReady: Boolean get() = sensorAvailable()
+
+    /**
+     * 設定とセンサー実態から Timer を同期する（起動時・メニュートグル時）。
+     * ON&&センサー有: 外観未確定なら一度だけ実外観を read して種にし、Timer を張る。
+     * OFF/センサー無: Timer を剥がす（OFF は即停止。センサー無は ON のまま inactive になる）。
+     */
+    fun refresh() {
+        if (!settings.autoAppearanceEnabled) {
+            stopTimer()
+            return
+        }
+        if (!sensorAvailable()) {
+            println("$TAG auto-appearance: ON だがセンサー利用不可（本機非搭載/非公開 API 消失?）・polling 不上がり")
+            fflush(null)
+            stopTimer()
+            return
+        }
+        applier.reset()
+        if (state.appearance == null) state = state.copy(appearance = readCurrentAppearance(runCmd))
+        println("$TAG auto-appearance: 開始 lux=${settings.autoAppearanceDarkLux}/${settings.autoAppearanceLightLux} 外観=${state.appearance?.name ?: "未確定"} poll=${AutoAppearance.POLL_SEC}s")
+        fflush(null)
+        startTimer()
+    }
+
+    /** 終了片付け（Timer 剥がし）。 */
+    fun shutdown() {
+        stopTimer()
+    }
+
+    /**
+     * 設定窓「外観」タブのライブ行（M30b・**結線 Timer とは無関係に呼ばれたたび直読み**）。
+     * OFF 中でも効く — 閾値スライダーの較正には「今の明るさ」が OFF 状態でも必要だから。
+     *
+     * 停止中（[stoppedByFailure]）は lux を出さない — tick が止まった後の凍結値を
+     * 「センサー故障」と誤読した実測あり（M1 実機ラウンド・kb-auto-appearance §4）。
+     *
+     * @return 表示文言。センサー不可・停止中は理由の文言、正常時は `現在の明るさ N lux・外観 …`。
+     */
+    fun statusLine(): String {
+        if (!sensorReady) return "センサー利用不可（この機械は ALS 非搭載?）"
+        if (applier.stopped) return applier.statusLineStopped()
+        val lux = readLux() ?: return "lux 読み取り中…"
+        return "現在の明るさ ${lux.toLong()} lux・外観 ${state.appearance?.name ?: "未確定"}"
+    }
+
+    /** 自己検証・診断向けの実値レポート。 */
+    fun selfTestReport(): String =
+        "enabled=${settings.autoAppearanceEnabled} sensor=$sensorReady polling=$isPolling " +
+            "外観=${state.appearance?.name ?: "-"} pending=${state.pendingCount} failures=${applier.failures}"
+
+    /** 1 tick: lux 読み → core 判定 → 切替指示が出たときだけ osascript 実行（selftest も直接駆動）。 */
+    internal fun tick() {
+        if (!settings.autoAppearanceEnabled || applier.stopped) return
+        val lux = readLux() ?: return // 一時的な読み落としは無言（結線不能は refresh で既に案内済み）
+        val config = AutoAppearance.Config(
+            darkLux = settings.autoAppearanceDarkLux,
+            lightLux = settings.autoAppearanceLightLux,
+        )
+        val (next, target) = AutoAppearance.step(state, lux, monotonicSec(), config)
+        if (target == null) {
+            state = next
+            return
+        }
+        // 失敗時はクールダウン/pending を温存して再試行（コミットは applier が成功時だけ呼ぶ）
+        applier.apply(target, detail = { "${lux.toLong()} lux" }, onCommit = { state = next })
+    }
+
+    private fun startTimer() {
+        if (pollTimer != null) return
+        pollTimer = repeatingCommonTimer(AutoAppearance.POLL_SEC) { tick() }
+    }
+
+    private fun stopTimer() {
+        pollTimer?.invalidate()
+        pollTimer = null
+    }
+}

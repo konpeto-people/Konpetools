@@ -380,15 +380,7 @@ fun mountDisplay(
                 } else if (name == Evt.CLEAR) {
                     dm.clear()
                 } else if (Evt.isSharedFrame(name)) {
-                    val frame: Any? =
-                        when (name) {
-                            Evt.SHARE -> safeJson(raw)?.unsafeCast<WShare>().toContract()
-                            Evt.CONTROL -> safeJson(raw)?.unsafeCast<WControl>().toContract()
-                            Evt.ONAIR -> safeJson(raw)?.unsafeCast<WOnair>().toContract()
-                            Evt.THEME, Evt.IDLE_NOTE -> jsonStringScalar(raw)
-                            else -> null
-                        }
-                    setState(state.applySharedFrame(name, frame))
+                    setState(state.applySharedFrame(name, decodeSharedFrame(name, raw)))
                 } else if (name == Evt.SNAPSHOT) {
                     val snap = safeJson(raw)?.unsafeCast<WDisplayState>().toContract()
                     if (snap != null) {

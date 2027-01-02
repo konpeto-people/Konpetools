@@ -35,3 +35,8 @@ internal fun scheduleRepeatingCommonTimer(
 ): NSTimer = addCommonModeTimer(
     NSTimer.timerWithTimeInterval(intervalSec, target, sel_registerName(selectorName), null, repeats),
 )
+
+/** block 形レピーティングタイマーを生成して `.common` 登録（[addCommonModeTimer] の糖衣・重複調査 #8）。
+ *  モジュールが Timer を自分の field で保持する形（外観 M1/M2 の poll）はこれを使う。 */
+internal fun repeatingCommonTimer(intervalSec: Double, block: (NSTimer?) -> Unit): NSTimer =
+    addCommonModeTimer(NSTimer.timerWithTimeInterval(intervalSec, repeats = true, block = block))

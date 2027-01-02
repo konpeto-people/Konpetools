@@ -78,6 +78,16 @@ kotlin {
                 compilation = demoComp
                 entryPoint = "app.konpeto.konpetools.bind.updatedemo.main"
             }
+            // M30 周囲光センサー（BezelServices dlopen・cinterop 不要）。AmbientLightReader 検証台（demo-ambientlight.sh）
+            executable("bindAmbientDemo") {
+                compilation = demoComp
+                entryPoint = "app.konpeto.konpetools.bind.ambientdemo.main"
+            }
+            // M2 輝度 reader + 明るさキー tap（listen-only）。実機実測台（demo-brightness.sh・M2 plan 手順 1）
+            executable("bindBrightnessDemo") {
+                compilation = demoComp
+                entryPoint = "app.konpeto.konpetools.bind.brightnessdemo.main"
+            }
         }
     }
 }

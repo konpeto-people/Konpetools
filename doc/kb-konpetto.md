@@ -69,7 +69,7 @@ ignoresMouseEvents=true bgAlpha=0.0 level=3` — 実窓の仕様値がそのま�
 思ったのが罠だった:
 
 - `tabView.tabPosition = NSLeftTabsBezelBorder`（K/N klib に `NSTabViewLeftTabPosition` は
-  **未导出**。同じ値の旧 bezel 定数が唯一の export）をセットすると**getter は左を返す**のに、
+  **未エクスポート**。同じ値の旧 bezel 定数が唯一の export）をセットすると**getter は左を返す**のに、
   レイアウトは不変。selfTest の subviews プローブ実測:
   `subs=[NSView:(10,33 660x424); NSTabViewSegmentedControl:(11,4 658x24)]` —
   **幅イッパイの横 segmented control 1 本**（contentRect の左 inset は 10px だけ。縦リストなら
