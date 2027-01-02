@@ -13,10 +13,8 @@ package app.konpeto.konpetools.shell
 
 import app.konpeto.konpetools.core.api.AppSettings
 import app.konpeto.konpetools.core.api.AutoAppearance
-import app.konpeto.konpetools.core.api.AutoAppearance.Appearance
 import app.konpeto.konpetools.core.api.PresentationCmdRun
 import app.konpeto.konpetools.core.api.presentationRun
-import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSTimer
 import platform.darwin.NSObject
 import platform.posix.fflush
@@ -45,8 +43,9 @@ class AutoAppearanceModule(
     internal var pollTimer: NSTimer? = null
 
     private var state = AutoAppearance.State()
-    private var applyFailures = 0
-    private var stoppedByFailure = false
+
+    /** 外観適用実行者（重複調査 #1/#6・停止時は Timer も剥がす）。 */
+    private val applier = AppearanceApplier(runCmd, "auto-appearance", onGiveUp = { stopTimer() })
 
     /** ポーリング中か（Timer 実在）。 */
     val isPolling: Boolean get() = pollTimer != null
@@ -70,9 +69,8 @@ class AutoAppearanceModule(
             stopTimer()
             return
         }
-        stoppedByFailure = false
-        applyFailures = 0
-        if (state.appearance == null) state = state.copy(appearance = readCurrentAppearance())
+        applier.reset()
+        if (state.appearance == null) state = state.copy(appearance = readCurrentAppearance(runCmd))
         println("$TAG auto-appearance: 開始 lux=${settings.autoAppearanceDarkLux}/${settings.autoAppearanceLightLux} 外観=${state.appearance?.name ?: "未確定"} poll=${AutoAppearance.POLL_SEC}s")
         fflush(null)
         startTimer()
@@ -94,7 +92,7 @@ class AutoAppearanceModule(
      */
     fun statusLine(): String {
         if (!sensorReady) return "センサー利用不可（この機械は ALS 非搭載?）"
-        if (stoppedByFailure) return "停止中: 切替失敗 $applyFailures 連続（System Events 許可を確認して ON/OFF し直し）"
+        if (applier.stopped) return "停止中: 切替失敗 ${applier.failures} 連続（System Events 許可を確認して ON/OFF し直し）"
         val lux = readLux() ?: return "lux 読み取り中…"
         return "現在の明るさ ${lux.toLong()} lux・外観 ${state.appearance?.name ?: "未確定"}"
     }
@@ -102,70 +100,28 @@ class AutoAppearanceModule(
     /** 自己検証・診断向けの実値レポート。 */
     fun selfTestReport(): String =
         "enabled=${settings.autoAppearanceEnabled} sensor=$sensorReady polling=$isPolling " +
-            "外観=${state.appearance?.name ?: "-"} pending=${state.pendingCount} failures=$applyFailures"
+            "外観=${state.appearance?.name ?: "-"} pending=${state.pendingCount} failures=${applier.failures}"
 
     /** 1 tick: lux 読み → core 判定 → 切替指示が出たときだけ osascript 実行（selftest も直接駆動）。 */
     internal fun tick() {
-        if (!settings.autoAppearanceEnabled || stoppedByFailure) return
+        if (!settings.autoAppearanceEnabled || applier.stopped) return
         val lux = readLux() ?: return // 一時的な読み落としは無言（結線不能は refresh で既に案内済み）
         val config = AutoAppearance.Config(
             darkLux = settings.autoAppearanceDarkLux,
             lightLux = settings.autoAppearanceLightLux,
         )
-        val (next, target) = AutoAppearance.step(state, lux, uptimeSec(), config)
+        val (next, target) = AutoAppearance.step(state, lux, monotonicSec(), config)
         if (target == null) {
             state = next
             return
         }
-        val err = applyAppearance(target)
-        if (err == null) {
-            state = next // 成功時だけ状態をコミット（失敗時はクールダウン/pending を温存して再試行）
-            applyFailures = 0
-            println("$TAG auto-appearance: ${target.name} へ切替（${lux.toLong()} lux）")
-        } else {
-            applyFailures++
-            println("$TAG FAIL auto-appearance: ${target.name} 切替失敗（$applyFailures 回目）: $err")
-            if (applyFailures >= MAX_APPLY_FAILURES) {
-                stoppedByFailure = true
-                stopTimer()
-                println("$TAG auto-appearance: 切替失敗連続ため停止。System Events 許可を確認して ON/OFF し直してください")
-            }
-        }
-        fflush(null)
+        // 失敗時はクールダウン/pending を温存して再試行（コミットは applier が成功時だけ呼ぶ）
+        applier.apply(target, detail = { "${lux.toLong()} lux" }, onCommit = { state = next })
     }
-
-    /** System Events で外観を書き込む（成功 null / 失敗は説明文）。 */
-    private fun applyAppearance(target: Appearance): String? {
-        val r = runCmd(
-            osascript("tell application \"System Events\" to tell appearance preferences to set dark mode to ${target.darkMode}"),
-            AutoAppearance.SCRIPT_TIMEOUT_MS,
-        )
-        return if (r.code == 0) null else "code=${r.code} ${r.out.take(160)}"
-    }
-
-    /** 現在の実外観を読む（起動/ON 時の種。権限無し・失敗は null=未確定のまま安全側）。 */
-    private fun readCurrentAppearance(): Appearance? {
-        val r = runCmd(
-            osascript("tell application \"System Events\" to tell appearance preferences to get dark mode"),
-            AutoAppearance.SCRIPT_TIMEOUT_MS,
-        )
-        return when (r.out.trim()) {
-            "true" -> Appearance.Dark
-            "false" -> Appearance.Light
-            else -> null
-        }
-    }
-
-    private fun osascript(script: String): List<String> = listOf("/usr/bin/osascript", "-e", script)
-
-    /** 単調増加秒（Timer 間隔・クールダウンの時刻源）。 */
-    private fun uptimeSec(): Double = NSProcessInfo.processInfo.systemUptime()
 
     private fun startTimer() {
         if (pollTimer != null) return
-        val t = NSTimer.timerWithTimeInterval(AutoAppearance.POLL_SEC, repeats = true, block = { _ -> tick() })
-        addCommonModeTimer(t) // メニュー開閉中も止めない（こんぺっと/ドラッグ復帰と同じ sync 形）
-        pollTimer = t
+        pollTimer = repeatingCommonTimer(AutoAppearance.POLL_SEC) { tick() }
     }
 
     private fun stopTimer() {
@@ -173,7 +129,3 @@ class AutoAppearanceModule(
         pollTimer = null
     }
 }
-
-/** 外観書き込みの連続失敗で停止するまでの回数（権限拒否時の System Events 連発防止。
- *  NSObject 派生クラスの companion はフィールドを持てないためファイルスコープ・実測）。 */
-private const val MAX_APPLY_FAILURES = 3

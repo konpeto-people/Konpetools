@@ -7,12 +7,10 @@
 package app.konpeto.konpetools.shell
 
 import app.konpeto.konpetools.core.api.AppSettings
-import app.konpeto.konpetools.core.api.AutoAppearance
 import app.konpeto.konpetools.core.api.AutoAppearance.Appearance
 import app.konpeto.konpetools.core.api.ManualBrightness
 import app.konpeto.konpetools.core.api.PresentationCmdRun
 import app.konpeto.konpetools.core.api.presentationRun
-import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSTimer
 import platform.darwin.NSObject
 import platform.posix.fflush
@@ -39,7 +37,7 @@ class ManualBrightnessModule(
     private val startTap: ((keyCode: Int, subType: Int) -> Unit) -> Boolean,
     private val stopTap: () -> Unit,
     private val runCmd: PresentationCmdRun = ::presentationRun,
-    private val nowSec: () -> Double = { NSProcessInfo.processInfo.systemUptime() },
+    private val nowSec: () -> Double = { monotonicSec() },
 ) : NSObject() {
 
     /** 輝度ポーリング Timer（稼働中 .common に 1s・selftest から読めるよう internal）。 */
@@ -50,8 +48,9 @@ class ManualBrightnessModule(
 
     private var state = ManualBrightness.State()
     private var tapOk = false
-    private var applyFailures = 0
-    private var stoppedByFailure = false
+
+    /** 外観適用実行者（重複調査 #1/#6・停止時も Timer は syncHoldTimer/teardown 側で管理）。 */
+    private val applier = AppearanceApplier(runCmd, "manual-brightness")
 
     /** ポーリング中か（Timer 実在）。結線整合の不変条件 `polling == (enabled && inputsReady)` に使う。 */
     val isPolling: Boolean get() = pollTimer != null
@@ -83,9 +82,8 @@ class ManualBrightnessModule(
                 return
             }
         }
-        stoppedByFailure = false
-        applyFailures = 0
-        if (state.appearance == null) state = state.copy(appearance = readCurrentAppearance())
+        applier.reset()
+        if (state.appearance == null) state = state.copy(appearance = readCurrentAppearance(runCmd))
         println("$TAG manual-brightness: 開始 輝度=${readBrightness()} 外観=${state.appearance?.name ?: "未確定"} poll=${ManualBrightness.POLL_SEC}s hold=${ManualBrightness.HOLD_SEC}s")
         fflush(null)
         startPollTimer()
@@ -105,7 +103,7 @@ class ManualBrightnessModule(
      */
     fun statusLine(): String {
         if (!brightnessAvailable()) return "輝度 reader 利用不可（内蔵ディスプレイ無し?）"
-        if (stoppedByFailure) return "停止中: 切替失敗 $applyFailures 連続（System Events 許可を確認して ON/OFF し直し）"
+        if (applier.stopped) return "停止中: 切替失敗 ${applier.failures} 連続（System Events 許可を確認して ON/OFF し直し）"
         if (!tapOk) return "キー tap 未許可（入力監視/アクセシビリティの設定を確認）"
         val b = readBrightness() ?: return "輝度 読み取り中…"
         val hold = if (state.isHolding) "（長押し検知中…）" else ""
@@ -116,11 +114,11 @@ class ManualBrightnessModule(
     fun selfTestReport(): String =
         "enabled=${settings.manualBrightnessEnabled} reader=${brightnessAvailable()} tap=$tapOk " +
             "polling=$isPolling armed=${state.releasedAtMax} holding=${state.isHolding} " +
-            "last=${state.lastBrightness} failures=$applyFailures"
+            "last=${state.lastBrightness} failures=${applier.failures}"
 
     /** 1 poll: 輝度読み → core 判定 → 指示時だけ osascript（selftest も直接駆動）。 */
     internal fun pollTick() {
-        if (!settings.manualBrightnessEnabled || stoppedByFailure) return
+        if (!settings.manualBrightnessEnabled || applier.stopped) return
         val b = readBrightness() ?: return
         applyStep(ManualBrightness.onBrightness(state, b))
     }
@@ -128,7 +126,7 @@ class ManualBrightnessModule(
     /** tap 通知: まず輝度を再読して状態を刷新（Up 判定の near-max が 1s 古値でズレないため）、
      *  それから位相を状態機械へ。 */
     internal fun onKeyEvent(keyCode: Int, subType: Int) {
-        if (!settings.manualBrightnessEnabled || stoppedByFailure) return
+        if (!settings.manualBrightnessEnabled || applier.stopped) return
         val phase = ManualBrightness.phaseFor(keyCode, subType)
         // 上書きしない最小印字: Up / armed 中の Down / 未知 state のみ（実値確定済み 2027-01-03:
         // keyCode 0x2/0x3・subType 0x0A=down 0x0B=up・kb §5。通常長押しの autorepeat Down は無音）
@@ -143,7 +141,7 @@ class ManualBrightnessModule(
 
     /** hold 満了確認 tick。 */
     internal fun holdTick() {
-        if (!settings.manualBrightnessEnabled || stoppedByFailure) return
+        if (!settings.manualBrightnessEnabled || applier.stopped) return
         applyStep(ManualBrightness.onTick(state, uptimeSec()))
     }
 
@@ -155,26 +153,13 @@ class ManualBrightnessModule(
             syncHoldTimer()
             return
         }
-        val err = applyAppearance(target)
-        if (err == null) {
-            state = next
-            applyFailures = 0
-            println("$TAG manual-brightness: ${target.name} へ切替（輝度 ${state.lastBrightness}）")
-        } else {
-            applyFailures++
-            println("$TAG FAIL manual-brightness: ${target.name} 切替失敗（$applyFailures 回目）: $err")
-            if (applyFailures >= MAX_APPLY_FAILURES) {
-                stoppedByFailure = true
-                println("$TAG manual-brightness: 切替失敗連続ため停止。System Events 許可を確認して ON/OFF し直してください")
-            }
-        }
-        fflush(null)
+        applier.apply(target, detail = { "輝度 ${state.lastBrightness}" }, onCommit = { state = next })
         syncHoldTimer()
     }
 
     /** hold 実態に応じて満了確認 Timer を張り剥がし（isHolding の間だけ 0.1s）。 */
     private fun syncHoldTimer() {
-        if (state.isHolding && holdTimer == null && !stoppedByFailure) {
+        if (state.isHolding && holdTimer == null && !applier.stopped) {
             val t = NSTimer.timerWithTimeInterval(ManualBrightness.HOLD_TICK_SEC, repeats = true, block = { _ -> holdTick() })
             addCommonModeTimer(t)
             holdTimer = t
@@ -184,33 +169,9 @@ class ManualBrightnessModule(
         }
     }
 
-    /** System Events で外観を書き込む（M1 と同一文・成功 null / 失敗は説明文）。 */
-    private fun applyAppearance(target: Appearance): String? {
-        val r = runCmd(
-            listOf("/usr/bin/osascript", "-e", "tell application \"System Events\" to tell appearance preferences to set dark mode to ${target.darkMode}"),
-            AutoAppearance.SCRIPT_TIMEOUT_MS,
-        )
-        return if (r.code == 0) null else "code=${r.code} ${r.out.take(160)}"
-    }
-
-    /** 現在の実外観を読む（ON 時の種。失敗は null=未確定のまま安全側）。 */
-    private fun readCurrentAppearance(): Appearance? {
-        val r = runCmd(
-            listOf("/usr/bin/osascript", "-e", "tell application \"System Events\" to tell appearance preferences to get dark mode"),
-            AutoAppearance.SCRIPT_TIMEOUT_MS,
-        )
-        return when (r.out.trim()) {
-            "true" -> Appearance.Dark
-            "false" -> Appearance.Light
-            else -> null
-        }
-    }
-
     private fun startPollTimer() {
         if (pollTimer != null) return
-        val t = NSTimer.timerWithTimeInterval(ManualBrightness.POLL_SEC, repeats = true, block = { _ -> pollTick() })
-        addCommonModeTimer(t)
-        pollTimer = t
+        pollTimer = repeatingCommonTimer(ManualBrightness.POLL_SEC) { pollTick() }
     }
 
     /** Timer/tap の全剥がし（OFF・稼働不可の共通後始末）。tapOk 実績もリセット（再 ON で張り直し）。 */
@@ -228,7 +189,3 @@ class ManualBrightnessModule(
     /** 単調増加秒（注入された時刻源・検証は仮想時間）。 */
     private fun uptimeSec(): Double = nowSec()
 }
-
-/** 外観書き込みの連続失敗で停止するまでの回数（M1 `AutoAppearanceModule` と同数・
- *  private はファイルスコープなので同名を本地にも置く）。 */
-private const val MAX_APPLY_FAILURES = 3

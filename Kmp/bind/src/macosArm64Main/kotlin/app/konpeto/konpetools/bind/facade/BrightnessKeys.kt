@@ -21,13 +21,8 @@ import platform.CoreGraphics.kCGHeadInsertEventTap
 import platform.CoreGraphics.kCGSessionEventTap
 import kotlinx.cinterop.CFunction
 import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.CPointed
 import kotlinx.cinterop.invoke
-import kotlinx.cinterop.reinterpret
-import platform.posix.RTLD_LAZY
 import platform.posix.fflush
-import platform.posix.dlopen
-import platform.posix.dlsym
 
 /// 明るさキー（NX systemDefined）監視 facade（M2・CGEventTap **listen-only**）。
 ///
@@ -213,18 +208,18 @@ object BindBrightnessKeys {
 private typealias CheckAccessFn = CFunction<(UInt) -> Int>
 private typealias RequestAccessFn = CFunction<(UInt) -> UByte>
 
-private var iokitHandle: CPointer<out CPointed>? = null
+private var iokit: DlLibrary? = null
 private var checkAccessFn: CPointer<CheckAccessFn>? = null
 private var requestAccessFn: CPointer<RequestAccessFn>? = null
 
-/** IOKit を遅延開いて 2 シンボル解決（C enum は int ABI なので UInt 引数で呼ぶ）。 */
+/** IOKit を遅延開いて 2 シンボル解決（開き方は `DlLibrary` 集約・C enum は int ABI なので UInt 引数で呼ぶ）。 */
 private fun ensureIokit(): Boolean {
     if (checkAccessFn != null && requestAccessFn != null) return true
-    if (iokitHandle == null) {
-        iokitHandle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY) ?: return false
+    if (iokit == null) {
+        iokit = DlLibrary.open("/System/Library/Frameworks/IOKit.framework/IOKit") ?: return false
     }
-    checkAccessFn = dlsym(iokitHandle, "IOHIDCheckAccess")?.reinterpret<CheckAccessFn>()
-    requestAccessFn = dlsym(iokitHandle, "IOHIDRequestAccess")?.reinterpret<RequestAccessFn>()
+    checkAccessFn = iokit?.function("IOHIDCheckAccess")
+    requestAccessFn = iokit?.function("IOHIDRequestAccess")
     return checkAccessFn != null && requestAccessFn != null
 }
 

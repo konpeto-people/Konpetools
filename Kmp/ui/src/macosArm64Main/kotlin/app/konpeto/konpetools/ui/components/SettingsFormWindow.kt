@@ -830,21 +830,7 @@ class SettingsFormWindow(
         val note = NSTextField.labelWithString(
             "※ メニューバーにバッテリーアイコンと残り時間（不明時はパーセント）を出します",
         )
-        note.font = NSFont.systemFontOfSize(10.0)
-        note.textColor = NSColor.secondaryLabelColor
-
-        val grid = NSGridView()
-        grid.addRowWithViews(listOf(check, NSView(), NSView(), NSView()))
-        grid.addRowWithViews(listOf(note, NSView(), NSView(), NSView()))
-        grid.mergeCellsInHorizontalRange(
-            cValue<NSRange> { location = 0uL; length = 4uL },
-            cValue<NSRange> { location = 0uL; length = 1uL },
-        )
-        grid.mergeCellsInHorizontalRange(
-            cValue<NSRange> { location = 0uL; length = 4uL },
-            cValue<NSRange> { location = 1uL; length = 1uL },
-        )
-        grid.rowSpacing = 12.0 // 正 menuBarContent の stack spacing 12
+        val grid = checkNoteGrid(check, note)
         menuBarGrid = grid
         return gridTab(grid)
     }
@@ -865,9 +851,15 @@ class SettingsFormWindow(
         val note = NSTextField.labelWithString(
             "※ マウスカーソルの付近をマスコットが追尾します。クリックは素通しで操作の邪魔をしません",
         )
+        return gridTab(checkNoteGrid(check, note))
+    }
+
+    /** 「チェック+注記」2 行を全列マージした 4 列 grid（重複調査 #5・メニューバー tab と
+     *  こんぺっと tab 共有。注記は 10pt 二義色・行は全列マージで truncation 防止・rowSpacing 12 は
+     *  正 menuBarContent の stack spacing）。 */
+    private fun checkNoteGrid(check: NSButton, note: NSTextField): NSGridView {
         note.font = NSFont.systemFontOfSize(10.0)
         note.textColor = NSColor.secondaryLabelColor
-
         val grid = NSGridView()
         grid.addRowWithViews(listOf(check, NSView(), NSView(), NSView()))
         grid.addRowWithViews(listOf(note, NSView(), NSView(), NSView()))
@@ -879,8 +871,8 @@ class SettingsFormWindow(
             cValue<NSRange> { location = 0uL; length = 4uL },
             cValue<NSRange> { location = 1uL; length = 1uL },
         )
-        grid.rowSpacing = 12.0 // メニューバー tab と同じ余白
-        return gridTab(grid)
+        grid.rowSpacing = 12.0
+        return grid
     }
 
     // MARK: タブ 6「外観」（M30b・M2 で radio 3 態）

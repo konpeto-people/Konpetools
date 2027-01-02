@@ -217,7 +217,26 @@ object BindAccessibility {
 
     /// アプリのウィンドウ一覧（kAXWindowsAttribute）を列挙する。権限なしなら空 list。
     @OptIn(ExperimentalForeignApi::class)
-    fun windows(pid: Int): List<AxWindow> {
+    fun windows(pid: Int): List<AxWindow> = mapAxWindows(pid) { readWindow(it) }
+
+    /** アプリのウィンドウ要素ハンドル一覧（読み書き可）。権限なしなら空 list。 */
+    @OptIn(ExperimentalForeignApi::class)
+    fun windowHandles(pid: Int): List<AxWindowHandle> = mapAxWindows(pid) { win ->
+        CFRetain(win) // 要素は配列所有 → ハンドール保持用に自前 +1 を取る（M24-c）
+        AxWindowHandle(win)
+    }
+
+    /**
+     * kAXWindows 配列の共通走査（重複調査 #3・2027-01-04）: app ハンドル生成 → 配列 Copy →
+     * 各要素を [transform] → 全解放。**所有権契約（M24-c）が 1 箇所にしか無い**ようにする。
+     * 要素は配列所有の借用読み — 配列解放後も生きたい要素は [transform] 内で CFRetain すること
+     * （`windowHandles` が実例・windowsArray 解放後は retain 分だけで生きる）。
+     *
+     * @param pid 対象プロセス id。
+     * @param transform 各ウィンドウ要素から作る値（例外・CF 操作の保持責任は呼出側）。
+     * @return 列挙結果。権限なし・配列取得失敗は空 list。
+     */
+    private fun <T> mapAxWindows(pid: Int, transform: (AXUIElementRef) -> T): List<T> {
         val app = AXUIElementCreateApplication(pid) ?: return emptyList()
         val arrayRef = copyAttributeValue(app, kAXWindowsAttribute)
         CFRelease(app) // Create ルール（M24-c）
@@ -225,38 +244,15 @@ object BindAccessibility {
         @Suppress("UNCHECKED_CAST")
         val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef?
             ?: run { CFRelease(arrayRef); return emptyList() }
-        val out = mutableListOf<AxWindow>()
+        val out = mutableListOf<T>()
         val count = CFArrayGetCount(windowsArray)
         for (i in 0 until count) {
             val element = CFArrayGetValueAtIndex(windowsArray, i) ?: continue // Get ルール（配列所有を借用読み）
             @Suppress("UNCHECKED_CAST")
             val win = element as AXUIElementRef? ?: continue
-            out += readWindow(win)
+            out += transform(win)
         }
-        CFRelease(windowsArray) // Copy ルール。要素は配列所有分としてまとめて解放（M24-c）
-        return out
-    }
-
-    /** アプリのウィンドウ要素ハンドル一覧（読み書き可）。権限なしなら空 list。 */
-    @OptIn(ExperimentalForeignApi::class)
-    fun windowHandles(pid: Int): List<AxWindowHandle> {
-        val app = AXUIElementCreateApplication(pid) ?: return emptyList()
-        val arrayRef = copyAttributeValue(app, kAXWindowsAttribute)
-        CFRelease(app) // Create ルール（M24-c）
-        arrayRef ?: return emptyList()
-        @Suppress("UNCHECKED_CAST")
-        val windowsArray = arrayRef as platform.CoreFoundation.CFArrayRef?
-            ?: run { CFRelease(arrayRef); return emptyList() }
-        val out = mutableListOf<AxWindowHandle>()
-        val count = CFArrayGetCount(windowsArray)
-        for (i in 0 until count) {
-            val element = CFArrayGetValueAtIndex(windowsArray, i) ?: continue
-            @Suppress("UNCHECKED_CAST")
-            val win = element as AXUIElementRef? ?: continue
-            CFRetain(win) // 要素は配列所有 → ハンドール保持用に自前 +1 を取る（M24-c）
-            out += AxWindowHandle(win)
-        }
-        CFRelease(windowsArray) // Copy ルール（M24-c・retain 済み要素は生き残る）
+        CFRelease(windowsArray) // Copy ルール。要素は配列所有分としてまとめて解放（M24-c・retain 済みは生き残る）
         return out
     }
 

@@ -7,12 +7,8 @@ import kotlinx.cinterop.CPointed
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.invoke
-import kotlinx.cinterop.reinterpret
 import platform.CoreFoundation.CFRelease
 import platform.IOKit.IOHIDServiceClientRef
-import platform.posix.RTLD_LAZY
-import platform.posix.dlopen
-import platform.posix.dlsym
 
 /// 周囲光センサー（ALS）読み取り facade（M30・`../MacAutoDarkMode` の
 /// `NativeAmbientLightReader` 移植・D-33「明るさ取得のみ流用」の当事者）。
@@ -35,7 +31,7 @@ import platform.posix.dlsym
 ///
 /// 読み取り間隔・閾値の政策は core `AutoAppearance` / shell 結線の役目（D-7/D-11 境界）。
 class AmbientLightReader {
-    private var frameworkHandle: CPointer<out CPointed>? = null
+    private var lib: DlLibrary? = null
     private var copyAlscServiceClient: CPointer<CopyAlscServiceClientFn>? = null
     private var copyEvent: CPointer<CopyEventFn>? = null
     private var getFloatValue: CPointer<GetFloatValueFn>? = null
@@ -62,22 +58,19 @@ class AmbientLightReader {
         return if (lux < 0.0) null else lux
     }
 
-    /// BezelServices のシンボルを遅延ロード（1 度揃えば以後は即 true）。失敗は警告 1 回。
+    /// BezelServices のシンボルを遅延ロード（1 度揃えば以後は即 true。失敗は警告 1 回・開き方は `DlLibrary` 集約）。
     private fun ensureLoaded(): Boolean {
         if (copyAlscServiceClient != null && copyEvent != null && getFloatValue != null) return true
-        if (frameworkHandle == null) {
-            frameworkHandle = dlopen(BEZEL_SERVICES_PATH, RTLD_LAZY)
-            if (frameworkHandle == null) {
+        if (lib == null) {
+            lib = DlLibrary.open(BEZEL_SERVICES_PATH)
+            if (lib == null) {
                 warnOnce("BezelServices を開けない（OS バージョンで消えた?）・周囲光機能 OFF")
                 return false
             }
         }
-        copyAlscServiceClient = dlsym(frameworkHandle, "ALCALSCopyALSServiceClient")
-            ?.reinterpret<CopyAlscServiceClientFn>()
-        copyEvent = dlsym(frameworkHandle, "IOHIDServiceClientCopyEvent")
-            ?.reinterpret<CopyEventFn>()
-        getFloatValue = dlsym(frameworkHandle, "IOHIDEventGetFloatValue")
-            ?.reinterpret<GetFloatValueFn>()
+        copyAlscServiceClient = lib?.function("ALCALSCopyALSServiceClient")
+        copyEvent = lib?.function("IOHIDServiceClientCopyEvent")
+        getFloatValue = lib?.function("IOHIDEventGetFloatValue")
         if (copyAlscServiceClient == null || copyEvent == null || getFloatValue == null) {
             warnOnce("BezelServices シンボル解決失敗・周囲光機能 OFF")
             return false

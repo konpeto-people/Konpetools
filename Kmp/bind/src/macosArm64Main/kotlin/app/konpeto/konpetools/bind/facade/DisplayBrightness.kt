@@ -4,7 +4,6 @@ package app.konpeto.konpetools.bind.facade
 
 import kotlinx.cinterop.CFunction
 import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.CPointed
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.UIntVar
@@ -15,13 +14,9 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.plus
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.value
 import platform.CoreGraphics.CGDisplayIsBuiltin
 import platform.CoreGraphics.CGGetActiveDisplayList
-import platform.posix.RTLD_LAZY
-import platform.posix.dlopen
-import platform.posix.dlsym
 
 /// 内蔵ディスプレイの画面輝度 読み取り facade（M2・`DisplayServicesGetBrightness` dlopen）。
 ///
@@ -38,7 +33,7 @@ import platform.posix.dlsym
 ///
 /// 判定 policy（NEAR_MAX 等）は core `ManualBrightness`、結線は shell の役目（D-7/D-11 境界）。
 class DisplayBrightnessReader {
-    private var frameworkHandle: CPointer<out CPointed>? = null
+    private var lib: DlLibrary? = null
     private var getBrightness: CPointer<GetBrightnessFn>? = null
     private var builtinDisplayId: UInt? = null
     private var builtinResolved = false
@@ -63,18 +58,17 @@ class DisplayBrightnessReader {
         }
     }
 
-    /// DisplayServices を遅延ロード（シンボル 1 個だけ・失敗は警告 1 回）。
+    /// DisplayServices を遅延ロード（シンボル 1 個だけ・失敗は警告 1 回・開き方は `DlLibrary` 集約）。
     private fun ensureLoaded(): Boolean {
         if (getBrightness != null) return true
-        if (frameworkHandle == null) {
-            frameworkHandle = dlopen(DISPLAY_SERVICES_PATH, RTLD_LAZY)
-            if (frameworkHandle == null) {
+        if (lib == null) {
+            lib = DlLibrary.open(DISPLAY_SERVICES_PATH)
+            if (lib == null) {
                 warnOnce("DisplayServices を開けない（OS バージョンで消えた?）・輝度機能 OFF")
                 return false
             }
         }
-        getBrightness = dlsym(frameworkHandle, "DisplayServicesGetBrightness")
-            ?.reinterpret<GetBrightnessFn>()
+        getBrightness = lib?.function("DisplayServicesGetBrightness")
         if (getBrightness == null) {
             warnOnce("DisplayServicesGetBrightness 解決失敗・輝度機能 OFF")
             return false
