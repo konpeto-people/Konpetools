@@ -20,6 +20,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 KMP_DIR="$REPO/Kmp"
+source "$SCRIPT_DIR/kn-app-identity.sh"   # 表示名・アイコンの単一ソース読み出し（M31）
 
 BUNDLE_ID="app.konpeto.konpetools"          # 本番 ID（demo `…shell.demo` とは別物）
 TEAM_ID="5VYPKFVQYU"
@@ -96,6 +97,8 @@ chmod +x "$APP/Contents/MacOS/$APP_NAME"
 # こんぺっと素材（M29・無いとこんぺっとだけ黙って OFF・demo バンドルと同じ作法）
 [ -d "$REPO/Resources/Konpetto" ] && ditto "$REPO/Resources/Konpetto" "$APP/Contents/Resources/Konpetto"
 
+# 表示名・アイコンは gradle.properties 出し（M31・AppIcon.icns はここで組む）
+kn_bundle_identity "$APP"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -123,6 +126,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+${PLIST_IDENTITY_KEYS}
 </dict>
 </plist>
 PLIST

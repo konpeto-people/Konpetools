@@ -2,7 +2,7 @@
  * konpetolin 部品正書（P3）。クラス語彙の辞書と歴史: `doc/kb-css-vocabulary.md`。
  *
  * アートディレクション: マスコットの輪郭線に倣い **ink 2px 輪郭 + 角丸**（`doc/kb-theme-palette.md` §2）。
- * primary は**黄緑地 + 茶文字**（2026-12-29 変更3・文字は `--kl-on-accent`。ダークでも茶の约定。
+ * primary は**黄緑地 + 茶文字**（2026-12-29 変更3・文字は `--kl-on-accent`。ダークでも茶の約束。
  * 白文字は黄緑上でコントラスト不足）。
  *
  * ここは**肌だけ**。位置・サイズ・z-index・touch-action など画面構成はアプリ固有に任せる。
@@ -69,7 +69,7 @@
 /* ---- 下出しシート（P11 B2・2026-12-30）----
  * 幾何（暗幕・配置・420px・角丸 18・sticky 操作行・自然幅ボタン・キーボード inset）は
  * **konpetolin `overlays.css` の「bottom sheet 幾何正書」1 箇所**へ統一（基準=KM アルバム作成）。
- * ここに几何を持っていた時代（560px/82dvh/flex:1）は KM と見た目が分裂していた張本人のため、
+ * ここに幾何を持っていた時代（560px/82dvh/flex:1）は KM と見た目が分裂していた張本人のため、
  * 語彙だけ残して削除。クラス: `.sheet-backdrop`/`.sheet-scrim`（開閉は `is-open`）→ `.sheet`。
  * 読むアプリは `overlays.css` を本体 CSS の後ろで読むこと（KP index.html の link 順） */
 
@@ -97,7 +97,7 @@
    （P11 B2）。全幅 `flex:1` は撤廃——決定②で正書既定=自然幅（KM 基準）に統一 */
 
 /* ---- ダイアログ ----
-   中央配置の几何（overlay の flex 中央寄せ・card の角丸 20/全幅 360 等）は退役。
+   中央配置の幾何（overlay の flex 中央寄せ・card の角丸 20/全幅 360 等）は退役。
    下出し sheet 化（P11 B4・決定①）で `.dialog-overlay`/`.dialog-card` も
    `overlays.css` 幾何正書（シート族と同一形状）を読む。ここに残すのは見出し・本文の**肌**だけ */
 
@@ -156,7 +156,7 @@
 }
 
 .toggle.is-selected {
-    color: var(--kl-on-accent); /* ピル（黄緑地）の上は on-accent（ダークの星黄文字でも茶の约定） */
+    color: var(--kl-on-accent); /* ピル（黄緑地）の上は on-accent（ダークで星黄文字でも茶の約束） */
 }
 
 /* ---- リスト行（レイヤー等。選択は ink 縁 + 黄緑地） ---- */
@@ -204,7 +204,7 @@
 /* ---- キャンバス透明市松（KP プレビュー-pane 由来・P10 で共通化 2026-12-30）----
  * 「透明」を表す市松地。地は `--kl-surface`（ライト=薄紙の白 → ダーク=灰で自追随）。
  * 市松の目 = 空色 45% を**リテラル**で置く — mascot 6 色の空は白地でも灰地でも効くため、
- * テーマ分岐を作らず 1 値で両テーマ成立（ライトの見た目は KP 従来と字节一致）。
+ * テーマ分岐を作らず 1 値で両テーマ成立（ライトの見た目は KP 従来とバイト一致）。
  * セル 40px 固定（skiko 原版は画面短辺/10 だが CSS では固定で十分近い） */
 .checker {
     background-color: var(--kl-surface, #ffffff);
@@ -239,4 +239,75 @@
 
 .dot.down {
     background: var(--kl-danger);
+}
+
+/* ---- 色 UI（P15 色指定統一・doc/kb-color-ui.md） ----
+   KP の PAL-2 肌（`.palette-*`）とピッカー行（`.color-picker` 全幅 + ☆）を 1 本の正書へ昇格
+   （2027-01-01）。シート内プレビュー/live 帯（`.color-preview` / `.color-live`）は正書に**持たない**
+   — B3 部品化は中止、帯自体も KM 実機 FB で撤去着地（色が変わるフィードバックの役目は
+   live 適用の編集中の実物が担う） */
+
+/* ピッカー行: ネイティブ input が横幅いっぱい、☆ が同列右（D-P15e・ユーザー sketch） */
+.color-pick-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.color-pick-row .color-picker {
+    flex: 1 1 auto;
+    width: auto;
+}
+
+/* ネイティブカラーピッカー。**タップできる大きさのまま**置く（iOS は `showPicker()` が
+   color で効かず、要素をタップ/focus することで開く。隠してボタンから叩く手筋は効かない）。
+   色面はブラウザ既定の描画に任せる */
+.color-picker {
+    width: 100%;
+    height: 44px;
+    padding: 4px;
+    border: 1px solid var(--kl-ink);
+    border-radius: 10px;
+    background: transparent;
+}
+
+/* 現在色をお気に入りに登録 / 解除（☆ / ★） */
+.palette-fav {
+    min-width: 40px;
+    padding: 4px 10px;
+    font-size: 18px;
+    line-height: 1;
+}
+
+/* 色パレット chip 行（お気に入り → 最近）。chip は丸色見本、タップで現在色に */
+.palette-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.palette-chip {
+    position: relative;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid var(--kl-ink);
+    cursor: pointer;
+}
+
+.palette-chip.is-active {
+    border-color: var(--kl-accent);
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.2);
+}
+
+/* お気に入り chip の徽標（右下に小さな星） */
+.palette-chip.is-fav::after {
+    content: "★";
+    position: absolute;
+    right: -3px;
+    bottom: -5px;
+    font-size: 10px;
+    color: var(--kl-accent);
+    text-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
 }

@@ -4,6 +4,12 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ja</string>
+	<!-- 表示名・アイコン（M31）: 値の正は Kmp/gradle.properties（konpetolin.pwa.name / konpetolin.icon）。
+	     本番バンドルは kn-release.sh が同じ値を読み AppIcon.icns とともに焼き込む。ここはキー構成の正書 -->
+	<key>CFBundleDisplayName</key>
+	<string>こんぺツール</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>KonpeTools</string>
 	<key>CFBundleIdentifier</key>
