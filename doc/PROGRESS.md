@@ -66,7 +66,8 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 - `doc/plan-presentation-server.md` — プレゼンツールサーバ実装と同居統合（M21・D-17/D-18）。仕様は LT-System の P23（`plan-swift-menubar.md`）が正
 - `doc/plan-lt-review-fixes.md` — feature/lt-port 3並列レビュー指摘（Blocker1+Major10）の対処計画。1 指摘 1 コミット
 - `doc/plan-lt-bind-race.md` — R8。bind 失敗が 1 回あると以後の起動が silent no-op になる問題の対処（bind 失敗の同期化）
-- `doc/plan-app-name-icon-bake.md` — **アプリ名・アイコンの gradle プロパティ化計画（2027-01-02・承認待ち）**: konpetolin 0.8.0 と同じオプション名（`konpetolin.icon` / `konpetolin.pwa.name`）で「こんぺツール」+ icon.JPG を差し替え。第1段=プレゼン web（manifest 追加・icon link）・第2段=.app 本体（bash が同じプロパティを読み sips/iconutil で .icns 生成・CFBundleDisplayName 追加・bundle ID/署名/.app 名不変で TCC 安全）
+- `doc/plan-app-name-icon-bake.md` — **アプリ名・アイコンの gradle プロパティ化計画（M31・2027-01-02）**: konpetolin 0.8.0 と同じオプション名（`konpetolin.icon` / `konpetolin.pwa.name`）で「こんぺツール」+ icon.JPG を差し替え。第1段=プレゼン web（manifest 追加・icon link）・第2段=.app 本体（bash が同じプロパティを読み sips/iconutil で .icns 生成・CFBundleDisplayName 追加・bundle ID/署名/.app 名不変で TCC 安全）
+- `doc/kb-konpetolin-bake.md` — konpetolin 名前・アイコン焼き込みの落とし穴（**gradle.properties は root のみ読まる・ISO-8859-1 なので日本語は \u エスケープ**・sips は形式保持→`-s format png` 必須・finalizer を sync が待たない・dist⇔assets 正規化で link は `/assets/` 側）
 
 > 完了済み plan md は知見を `kb-*.md` へ移管して都度削除する（2026-12-19・12-20 バッチ実施、
 > 原本は git 履歴）。
@@ -123,7 +124,7 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 | M30 自動外観 M1（周囲光センサー→Light/Dark 自動切替・MacAutoDarkMode の reader のみ流用） | `doc/plan-auto-appearance.md` / D-33 / `doc/kb-auto-appearance.md` | ✅ 2027-01-03（**ユーザー実機確認 OK「自動切り替えOK」**・MacBook Pro 13" 2021 で Automation TCC 許可→ON→実切替確認。実機ラウンドで `presentationRun` の絶対パス ENOENT 幽霊バグを検出・修正（知見 kb-auto-appearance §4）。gui-selftest 29・テスト全緑） |
 | M30b 自動外観の UI 移設（メニュー項目ゼロ化→設定窓「外観」タブ・ON/OFF+lux 閾値スライダー+現在 lux ライブ行） | `doc/plan-auto-appearance-settings-tab.md` / `doc/kb-auto-appearance.md` | ✅ 2027-01-03（**ユーザー実機確認 OK**。対数スライダー=core 純写像・ライブ行=窓可視中 1s 直読み・7 タブ見切れ無し。同日要望で**ポーリング 5s→3s**（core POLL_SEC・切替体感約 9 秒）。gui-selftest 30 項目・テスト全緑） |
 | M30-M2 明るさキー長押しで手動外観（輝度＝スイッチ・D-34・M1 と排他） | `doc/plan-manual-brightness-appearance.md` / `doc/kb-auto-appearance.md` / `doc/plan-manual-dark-keypath-fix.md` | ✅ 2027-01-05（**ユーザー実機確認 OK**。Light=最大で離して再長押し 0.35s（2027-01-04 確認）／Down 不発の実機報告を受け **key event 経路が切替指示を捨てるバグを修正**後、輝度下げ→Dark 戻りも実機 OK（2027-01-05）。回帰ステップ込み gui-selftest 34 項目全緑・kb §5。TCC は**入力監視への手動追加が唯一の入れ口**と確定（request ダイアログは本機で不出・kb §5）。`kn-bundle-shell.sh` を identity 優先署名化し再ビルドで許可が消えなくした） |
-| M31 アプリ名・アイコンの gradle プロパティ化（konpetolin 0.8.0 と同じオプション名で「こんぺツール」+ icon.JPG） | `doc/plan-app-name-icon-bake.md` | 🚧 2027-01-02（第1段=プレゼン web に `konpetolin.icon`/`konpetolin.pwa.name` 焼き込み・第2段=.app 本体は bash が同じプロパティを読み .icns 生成+CFBundleDisplayName。残=実機確認（Finder 表示・本番 kn-release）） |
+| M31 アプリ名・アイコンの gradle プロパティ化（konpetolin 0.8.0 と同じオプション名で「こんぺツール」+ icon.JPG） | `doc/plan-app-name-icon-bake.md` / `doc/kb-konpetolin-bake.md` | 🚧 2027-01-02（自動検証緑: check-web-artifact 差分ゼロ・demo バンドル gui-selftest 29 項目・`kn-release --check` 緑（DisplayName+AppIcon.icns 確認）。**残=ユーザー実機確認**（Finder でアイコン・表示名「こんぺツール」、司会 URL でタブ名・favicon）と GUI セッションで本番 `kn-release.sh`） |
 
 > ✅ への更新はユーザーの実機確認 OK を受けてから行う（progress-flow / agents.md 実装フロー）。
 > 新しいフェーズは着手前に `doc/plan-*.md` を作り、この表の「詳細」列に plan を張る
