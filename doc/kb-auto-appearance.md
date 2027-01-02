@@ -71,8 +71,14 @@
     **LSUIElement + ad-hoc 署名のバンドルではダイアログが出せず request は即 false**
     （`tccutil reset ListenEvent` 後も同じ）。→ **運用は手動許可が必須**:
     「システム設定 > プライバシーとセキュリティ > 入力監視」で `KonpeShell.app` を + して ON → 再起動
-  - 合成 `CGEventPost` 自体も無許可プロセスからは tap に届かない可能性（本検証では区別できず）——
-    切り分けは「実キー実押し + 全受信件ログ印字」でやること
+  - 合成 `CGEventPost` 自体も無許可プロセスからは tap に届かない（送信側も許可制）——
+    配信断の切り分けは「実キー実押し + 全受信件ログ印字」でやること
+  - **ad-hoc バンドルの再ビルドで許可が消える**（TCC は ad-hoc では cdhash 照合 → `kn-bundle-shell.sh`
+    で積むたびに「入力監視」の再トグル/再追加が必要。本番の正式版署名は identity 照合で安定するはず）。
+    開発イテレーション中は「再ビルド → 入力監視 OFF/ON し直し → 常駐再起動」が既定の手順
+  - 輝度キーの press/repeat/release 実値（2027-01-03 確定・上記 NSEvent 方式で読めた）:
+    NX_KEYTYPE **2=up / 3=down**、state **0x0A=down / 0x0B=up**、bit0=autorepeat。
+    `0xA0/0xA1` という値は**別表（CGEvent 標準 keyCode 側）で NX ではない**——当初の想定は誤りだった
 - **輝度キーの press/repeat/release 実値は未確定**: 状態機械は UP キー（keyCode 0xA0/0xA1 両受容）の
   KeyDown/KeyUp のみ使う設計で、subType の位相エンコード（既定 release=2）は
   `Kmp/bind/scripts/demo-brightness.sh` の実押し実測で確定する想定。違う値でも
