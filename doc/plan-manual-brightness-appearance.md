@@ -69,8 +69,8 @@
     `manualBrightnessEnabled`（既定 OFF・`autoAppearanceEnabled` と**相互排他 setter**）
   - shell: `ManualBrightnessModule`（注入形・時刻源注入可。**tap 両輪揃わなければ張らない**安全側）
   - ui: 外観タブのチェック→**radio 3 態**（オフ/周囲光センサー/画面輝度・同一 selector でグループ化）
-- **TCC 実測**（kb §5）: dev shell kexe は tap 作成成功、**.app（demo バンドル）は作成失敗**
-  → 輝度モード実機稼働には「入力監視」許可が必要（未許可でも安全側 inactive・不変条件検査は緑）
+- **TCC 実測**（kb §5・訂正込）: dev shell kexe も **.app も tap 作成成功**（本機では追加許可なしで張れた）。
+  最初に「.app は拒否」と書いたのは selftest 細部が teardown 後レポートを読んでいた**誤読**だった
 - 残: ①`bash Kmp/bind/scripts/demo-brightness.sh 20` の実押し実測で subType 位相/ keyCode 実値確定
   ②入力監視許可後の実切替（ユーザー実機確認）
 

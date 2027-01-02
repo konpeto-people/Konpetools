@@ -131,6 +131,11 @@ class ManualBrightnessModule(
         if (!settings.manualBrightnessEnabled || stoppedByFailure) return
         val phase = ManualBrightness.phaseFor(keyCode, subType) ?: return // 輝度キー以外は即無視
         readBrightness()?.let { b -> state = ManualBrightness.onBrightness(state, b).first }
+        // arm 動作だけを印字（repeat は Down 連発なので無音・実機デバッグの鍵は Up と arm）
+        if (phase == ManualBrightness.KeyPhase.Up || (phase == ManualBrightness.KeyPhase.Down && state.releasedAtMax)) {
+            println("$TAG manual-brightness: key keyCode=0x${keyCode.toString(16)} subType=$subType → $phase 輝度=${state.lastBrightness} arm=${state.releasedAtMax}")
+            fflush(null)
+        }
         applyStep(ManualBrightness.onKey(state, phase, uptimeSec()))
     }
 

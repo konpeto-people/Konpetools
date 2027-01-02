@@ -346,7 +346,10 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         settings.manualBrightnessEnabled = true
         autoAppearance.refresh() // 実結線（窓ラッパ）と同じ順で相手側も同期
         manualBrightness.refresh()
-        val onOk = manualBrightness.isPolling == manualBrightness.inputsReady
+        // ON 実態の inputs/polling を**その場で**取る（teardown 後の selfTestReport を細部に出すと
+        // 「tap=false」を拒否と誤読する・実測の罠 kb §5）
+        val inputsOn = manualBrightness.inputsReady
+        val onOk = manualBrightness.isPolling == inputsOn
         settings.manualBrightnessEnabled = before
         settings.autoAppearanceEnabled = autoBefore
         manualBrightness.refresh()
@@ -355,7 +358,7 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
             settings.autoAppearanceEnabled == autoBefore && settings.manualBrightnessEnabled == before
         check(
             "manualBrightnessWiring", idleOk && onOk && restoredOk,
-            "idle=$idleOk on=$onOk restore=$restoredOk inputs=${manualBrightness.inputsReady} ${manualBrightness.selfTestReport()}",
+            "idle=$idleOk on=$onOk restore=$restoredOk inputsOn=$inputsOn ${manualBrightness.selfTestReport()}",
         )
     }
     // 手動外観②偽 tap/偽輝度/偽 osascript/仮想時刻の決定的駆動（M2 状態機械の結線through）:

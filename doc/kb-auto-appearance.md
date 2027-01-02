@@ -60,12 +60,13 @@
 - **DisplayServicesGetBrightness は dlopen で読める**: 非公開 framework を绝对路径 dlopen +
   1 シンボル解決で内蔵ディスプレイ（`CGGetActiveDisplayList`→`CGDisplayIsBuiltin`）の
   実輝度 0..1 が読めた（実測 0.539）。`DisplayServicesSetBrightness` も在るが**読み取り専用**運用（D-34）
-- **listen-only CGEventTap の TCC 実態（初実測・gui-selftest 33 項目）**: dev shell の kexe は
-  **作成成功**（`tap ok=true`・責任プロセス=Terminal の許可が効く）。一方 **KonpeShell.app
-  （demo バンドル）からは作成失敗**（`manualBrightnessWiring inputs=false tap=false`・
-  reader=true でも polling 不上がりの安全側が設計どおり働く）。実機で輝度モードを動かすには
-  「システム設定 > プライバシーとセキュリティ > **入力監視**」にバンドルを追加する必要がある
-  （アクセシビリティ許可があっても tap は別枠の可能性大・実機確認待ち）
+- **listen-only CGEventTap の TCC 実態（初実測・gui-selftest 33 項目）**: dev shell の kexe も
+  **KonpeShell.app（demo バンドル）も tap 作成成功**（実輝度 0.487 での `manual-brightness: 開始` 行が
+  実証）。この機械では追加許可なしに張れた＝既に効いている許可（Input Monitoring/Accesibility の
+  どれ）で通るかは**他機では未確認**。張れなければ安全側で ON でも inactive（不変条件検査が両機形）
+  - 【誤読の罠・自分の実測ミス】`manualBrightnessWiring` の細部 `tap=false` は **teardown 後**の
+    `selfTestReport()` を読んでいた値で、「拒否」ではなかった（ON 実値は `inputsOn=` として
+    取るよう修正）。restore 後レポートを gate 細部に混ぜるな
 - **輝度キーの press/repeat/release 実値は未確定**: 状態機械は UP キー（keyCode 0xA0/0xA1 両受容）の
   KeyDown/KeyUp のみ使う設計で、subType の位相エンコード（既定 release=2）は
   `Kmp/bind/scripts/demo-brightness.sh` の実押し実測で確定する想定。違う値でも
