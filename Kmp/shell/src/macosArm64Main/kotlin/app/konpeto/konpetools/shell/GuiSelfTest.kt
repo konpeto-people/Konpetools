@@ -295,16 +295,25 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
     // 自動外観（M30）①結線整合（実モジュール・実設定キーを一時的に書き戻しで確認）:
     // `polling == (enabled && sensor)` が不変条件。センサー無し機（Mac Studio）は ON でも
     // polling 不上がり、センサー有り機（MacBook）は ON で polling 上がる — 両機で成り立つ
-    // 同一 assertion にしている。OFF 復元後に Timer が剥がれるところまで見る
+    // 同一 assertion にしている。OFF 復元後に Timer が剥がれるところまで見る。
+    // 【罠修正 2027-01-04・plan-selftest-exclusive-restore】auto を ON にすると core 排他 setter が
+    // **実ストアの manual を消す**ため、manual キーも保存して戻し、両モジュール refresh する
+    // （片手復元だと金庫が 1→0 で壊れ、manual モジュールの Timer だけが残り次検査が idle=false になる。
+    // manualBrightnessWiring ブロックと同じ対称型）
     run {
+        val manualBefore = settings.manualBrightnessEnabled
         val before = settings.autoAppearanceEnabled
         val idleOk = autoAppearance.isPolling == (before && autoAppearance.sensorReady)
         settings.autoAppearanceEnabled = true
         autoAppearance.refresh()
+        manualBrightness.refresh() // 排他で消された相手側も実結線（窓ラッパ）と同じ順で同期
         val onOk = autoAppearance.isPolling == autoAppearance.sensorReady
         settings.autoAppearanceEnabled = before
+        settings.manualBrightnessEnabled = manualBefore
         autoAppearance.refresh()
-        val restoredOk = autoAppearance.isPolling == (before && autoAppearance.sensorReady)
+        manualBrightness.refresh()
+        val restoredOk = autoAppearance.isPolling == (before && autoAppearance.sensorReady) &&
+            settings.autoAppearanceEnabled == before && settings.manualBrightnessEnabled == manualBefore
         check(
             "autoAppearanceWiring", idleOk && onOk && restoredOk,
             "idle=$idleOk on=$onOk restore=$restoredOk sensor=${autoAppearance.sensorReady} ${autoAppearance.selfTestReport()}",

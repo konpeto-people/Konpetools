@@ -38,17 +38,15 @@
   （selector 名 `konpeSettingsDarkLuxSlider:` 等は installTargetAction の再利用名なので一字不変）
 - **偽 System Events（gui-selftest）** → ファイル末 `fakeSystemEvents(calls)` ファクトリ
 
-## 同時に見つかった既存の罠（今回未修正・要対応）
+## 同時に見つかったバグ（→ `doc/plan-selftest-exclusive-restore.md` で同日修正）
 
-- **gui-selftest の `uimodsSelfTest`（排他检查）が輝度モード設定を refresh なしで OFF にする副作用**
-  （「両 OFF 復元」が輝度 ON を復元しない）。そのため **manual ON + 入力監視許可済の機械では
-  `manualBrightnessWiring idle=false` が必ず失敗する**（uimods 後に ManualBrightnessModule の
-  pollTimer だけ残り、`isPolling == (before && inputsReady)` の不変条件が壊れる）。
-  **変更前ビルドでも同一失敗を再現済み（=今回のリファクタ起因でない）**。対応案: uimods 排他检查を
-  外観タブ radio と同じ setter 経由（両モジュール refresh 付き）にする。**第 2 ラウンド実測追記:
-  この副作用は実 plist に永続する** — gui-selftest を走らせると `manualBrightnessEnabled` が
-  1→0 で残り、常駐再起動後に輝度モードが黙って OFF になる（第 1 ラウンド末 1 を確認済み、
-  第 2 ラウンド selftest 後 0 を実測）。selftest 後は必ず金庫を読み戻すこと
+- **gui-selftest `autoAppearanceWiring` の片手復元が実金庫を壊す**（初見時 uimodsSelfTest と誤帰属、
+  訂正: uimods は MemoryKeyValueStore 基で無罪）。実ストアへ `autoAppearanceEnabled=true` を書くと
+  core 排他 setter が `manualBrightnessEnabled` を 1→0 に消すのに、戻しは auto キーのみ・
+  `manualBrightness.refresh()` なし。結果 ①**輝度モード設定が selftest ごとに実 plist で消失**
+  ②ManualBrightnessModule の Timer だけ残り次検査 `manualBrightnessWiring idle=false` が必ず失敗。
+  対の manualBrightnessWiring ブロック（両キー保存・restore 順・両 refresh）が既に正しかったので、
+  auto 側を同型に揃えて解決。**修正実測**: gui-selftest 34 項目全緑・selftest 後も金庫 manual=1 不変
 - `batteryConsistent` は 100% 充電時に 1 回失敗→以降成功（visible=true・buttonText 空の起動競合の疑い）。要継続観察
 - **`:web:compileKotlinWasmJs` はこの機械で既存不通**: catalog は konpetolin 0.2.5 指定だが
   `~/.m2` に 0.6.0 のみ（0.2.5 の publish 忘れか、m2 掃除で消えた）。web の変更は

@@ -55,7 +55,8 @@ macOS 常駐の自前ユーティリティ・スイーツアプリ（メニュ�
 - `doc/plan-auto-appearance.md` — **M30 自動外観 M1 計画（D-33・2027-01-02・✅ 実機 OK）**: 周囲光センサー→Light/Dark 自動切替。MacAutoDarkMode からは明るさ取得（BezelServices dlopen）のみ流用。明るさキー長押しは元リポが模擬実装と判明し M2 として本物新規実装へ切り出し
 - `doc/plan-auto-appearance-settings-tab.md` — **M30b 自動外観 UI 移設計画（2027-01-03・✅ 実機 OK）**: メニュー項目ゼロ化、設定窓「外観」タブ化（ON/OFF・lux 閾値スライダー=対数写像を core 集約・現在 lux ライブ行=窓可視中 1s 直読み）、プリセット廃止
 - `doc/plan-manual-brightness-appearance.md` — **M30-M2 明るさキー長押し計画（D-34・2027-01-03）**: 輝度＝スイッチ（元リポ Manual 踏襲・ユーザー裁定）。CGEventTap listen-only（bind）+ DisplayServices 実輝度（プレフライト済 0.539 実読）+ core 純状態機械 + 外観タブ radio 3 態で M1 と排他
-- `doc/kb-duplicate-cleanup-2027.md` — **重複調査 2027-01-04（duplicate-code-cleanup・#1〜#6/#8 解消）**: 外観 osascript/連続失敗停止→shell `AppearanceApplier`、dlopen 定型→bind `DlLibrary`、sharedFrame→`decodeSharedFrame` 等。付随発見: uimodsSelfTest の輝度モード副作用（manualBrightnessWiring 既存失敗）、`:web` wasm ビルド既存不通（konpetolin 0.2.5 が ~/.m2 に無い）
+- `doc/kb-duplicate-cleanup-2027.md` — **重複調査 2027-01-04（duplicate-code-cleanup・#1〜#6/#8 + 第 2 ラウンド #1〜#5 解消）**: 外観 osascript/連続失敗停止→shell `AppearanceApplier`、dlopen 定型→bind `DlLibrary`、sharedFrame→`decodeSharedFrame`、輝度キー表は経路別公開+テストピン 等。付随発見の selftest 金庫破りは `doc/plan-selftest-exclusive-restore.md` へ
+- `doc/plan-selftest-exclusive-restore.md` — **gui-selftest 排他設定復元バグ修正（2027-01-04）**: `autoAppearanceWiring` の片手復元が core 排他 setter 経由で `manualBrightnessEnabled` を実 plist から消していた（＋`manualBrightnessWiring idle=false` の原因）。manual 側ブロックの対称型に揃えて解決・selftest 34 項目全緑・金庫非破壊実測
 - `doc/kb-auto-appearance.md` — 自動外観の落とし穴（**本機 Mac Studio に ALS 無し**・「シンボル生存・クライアント取れず」=センサー無しの signature・BezelServices の CF 参照契約・Automation TCC・NSObject companion フィールド禁止）
 - `doc/feasibility-self-update.md` — GitHub Release zip 感知の自己アップデート調査（**可能・障害は repo private のみ**。PAT か public 化が分岐）
 - `doc/kb-presentation.md` — プレゼンツール（LT-System 移植）で Swift 実装に効く知見の集約（認可/SSE/funnel/終了/env）
