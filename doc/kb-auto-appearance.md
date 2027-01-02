@@ -67,21 +67,23 @@
   （Input Monitoring・`kIOHIDServiceListenEvent`）が正で、アクセシビリティとは別枠
   - `IOHIDCheckAccess/IOHIDRequestAccess` は klib の型导出が不安定（IOHIDRequestType が列挙のまま
     渡せない）なので **dlopen/dlsym で呼ぶ**（IOKit.framework・C enum=int ABI）
-  - `start` は「許可済みでなければ request → 応答なし/拒否なら false」ゲートを実装。ただし
-    **LSUIElement + ad-hoc 署名のバンドルではダイアログが出せず request は即 false**
-    （`tccutil reset ListenEvent` 後も同じ）。→ **運用は手動許可が必須**:
-    「システム設定 > プライバシーとセキュリティ > 入力監視」で `KonpeShell.app` を + して ON → 再起動
+  - `start` のゲート方針（最終形）: **許可済み=張る／拒否=張らず機能 OFF／未決定=guidance 印字付きで張る**、
+    status 実値（0=許可 1=拒否 2=未決定）を常時ログ。**本機では `IOHIDRequestAccess` はダイアログを
+    出さず、tccd に「拒否(1)」を自動記録するだけ**（常駐・単独 kexe とも実測。LSUIElement 由来の
+    帰属不能が原因と推定）。→ **許可の入れ口は「システム設定 > 入力監視」への手動 `+` のみ**
+    （手動追加は拒否記録を上書きできる）。**`tccutil reset ListenEvent` は許可済エントリごと消す
+    ので安易に打つな**（実測ミス・2027-01-03。reset 後の request=即拒否記録に落ちる）
   - 合成 `CGEventPost` 自体も無許可プロセスからは tap に届かない（送信側も許可制）——
     配信断の切り分けは「実キー実押し + 全受信件ログ印字」でやること
-  - **ad-hoc バンドルの再ビルドで許可が消える**（TCC は ad-hoc では cdhash 照合 → `kn-bundle-shell.sh`
-    で積むたびに「入力監視」の再トグル/再追加が必要。本番の正式版署名は identity 照合で安定するはず）。
-    開発イテレーション中は「再ビルド → 入力監視 OFF/ON し直し → 常駐再起動」が既定の手順
-  - 輝度キーの press/repeat/release 実値（2027-01-03 確定・上記 NSEvent 方式で読めた）:
-    NX_KEYTYPE **2=up / 3=down**、state **0x0A=down / 0x0B=up**、bit0=autorepeat。
+  - **ad-hoc バンドルの再ビルドで許可が消える**（TCC は ad-hoc では cdhash 照合）。→ 対策投入済:
+    `kn-bundle-shell.sh` は **Apple Development identity 優先署名**（開発シェルから codesign 使用可を
+    実測・TeamIdentifier 付与）。identity 照合なら再ビルドでも許可不変（ad-hoc はフォールバック）
+  - 輝度キー実値（**2027-01-03 実機ジェスチャ完走で最終確定**）: NX_KEYTYPE **2=up / 3=down**、
+    state **0x0A=押 / 0x0B=離**、bit0=autorepeat。実ログ `keyCode=0x2 subType=10/11` →
+    arm → 再長押し 0.35s → `Light へ切替` まで一気通貫実証（外観 Light 確認済）。
     `0xA0/0xA1` という値は**別表（CGEvent 標準 keyCode 側）で NX ではない**——当初の想定は誤りだった
-- **輝度キーの press/repeat/release 実値は未確定**: 状態機械は UP キー（keyCode 0xA0/0xA1 両受容）の
-  KeyDown/KeyUp のみ使う設計で、subType の位相エンコード（既定 release=2）は
-  `Kmp/bind/scripts/demo-brightness.sh` の実押し実測で確定する想定。違う値でも
-  `ManualBrightness.phaseFor(releaseSubTypes=…)` 注入で寄せられる（結線 1 箇所の修正で済む形）
+- **NSEvent 変換が必須**: CGEvent の `kCGEventSourceUserData`（field 66）は systemDefined でも
+  **実測 0**（Chromium/VLC 同款の手順どおり `NSEvent.eventWithCGEvent` 変換 → `subtype==8`
+  （AUX_CONTROL_BUTTONS）確認 → `data1` から keyCode/state を読む。type 14 限定なので変換は安全）
 - **システムの「明るさを自動調整」が干渉する**: 本機は実測 ON（Yes）。自動補正が輝度を動かすと
   「輝度=外観」の対応が崩れるため、外観タブの注記で OFF を案内（アプリ側では制御しない）
