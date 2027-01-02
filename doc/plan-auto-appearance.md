@@ -62,7 +62,7 @@
 2. **MacBook で起動**: `open KonpeShell.app` → メニューバーにこんぺ。ログは `~/Library/Logs/KonpeShell/konpeShell.log`
 3. **既定 OFF 確認**: メニュー「自動外観…」が「自動切替: OFF」
 4. **ON**: 「自動切替」押下 → **Automation ダイアログ**（KonpeShell が System Events を制御）→「許可」。
-   拒否した場合は连续 3 失敗で停止する安全側 → 系统设置 > プライバシーとセキュリティ > オートメーションで許可后 ON/OFF し直し
+   拒否した場合は連続 3 失敗で停止する安全側 → システム設定 > プライバシーとセキュリティ > オートメーションで許可後 ON/OFF し直し
 5. **lux 実測**: submenu を開き直す → ライブ行 `sensor NN lux・外観 Dark/Light`（MacBook の ALS 実在確認。
    机上前・ライト下・夜の各実 lux を**コピーして kb-auto-appearance へ記録**）
 6. **実切替（既定閾値 180/420）**:

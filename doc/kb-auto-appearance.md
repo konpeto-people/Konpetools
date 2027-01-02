@@ -57,7 +57,7 @@
 
 ## 5. M2 輝度＝スイッチの実測（2027-01-03・MacBook Pro 13" 2021）
 
-- **DisplayServicesGetBrightness は dlopen で読める**: 非公開 framework を绝对路径 dlopen +
+- **DisplayServicesGetBrightness は dlopen で読める**: 非公開 framework を絶対パス dlopen +
   1 シンボル解決で内蔵ディスプレイ（`CGGetActiveDisplayList`→`CGDisplayIsBuiltin`）の
   実輝度 0..1 が読めた（実測 0.539）。`DisplayServicesSetBrightness` も在るが**読み取り専用**運用（D-34）
 - **listen-only CGEventTap と入力監視 TCC（最終実測 2027-01-03・2 時間かけ確定）**:
@@ -65,7 +65,7 @@
   合成 `CGEventPost`（keyUp/systemDefined）を **常駐 .app と dev shell demo の両 tap** に交差検証して
   全 0 本＝経路・keyCode の問題ではなく配信側の許可ゲート。イベント tap は **入力監視**
   （Input Monitoring・`kIOHIDServiceListenEvent`）が正で、アクセシビリティとは別枠
-  - `IOHIDCheckAccess/IOHIDRequestAccess` は klib の型导出が不安定（IOHIDRequestType が列挙のまま
+  - `IOHIDCheckAccess/IOHIDRequestAccess` は klib の型エクスポートが不安定（IOHIDRequestType が列挙のまま
     渡せない）なので **dlopen/dlsym で呼ぶ**（IOKit.framework・C enum=int ABI）
   - `start` のゲート方針（最終形）: **許可済み=張る／拒否=張らず機能 OFF／未決定=guidance 印字付きで張る**、
     status 実値（0=許可 1=拒否 2=未決定）を常時ログ。**本機では `IOHIDRequestAccess` はダイアログを

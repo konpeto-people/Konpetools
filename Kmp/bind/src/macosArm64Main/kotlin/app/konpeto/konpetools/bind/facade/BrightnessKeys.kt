@@ -205,7 +205,7 @@ object BindBrightnessKeys {
     }
 }
 
-// ---- IOKit 入力監視アクセス（dlopen・klib の型导出不安定を回避する確定経路） ----
+// ---- IOKit 入力監視アクセス（dlopen・klib の型エクスポート不安定を回避する確定経路） ----
 
 private typealias CheckAccessFn = CFunction<(UInt) -> Int>
 private typealias RequestAccessFn = CFunction<(UInt) -> UByte>
