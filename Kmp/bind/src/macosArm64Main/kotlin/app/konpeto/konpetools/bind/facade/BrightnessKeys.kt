@@ -15,7 +15,7 @@ import platform.CoreGraphics.CGEventGetIntegerValueField
 import platform.CoreGraphics.CGEventTapCreate
 import platform.CoreGraphics.CGEventTapEnable
 import platform.CoreGraphics.CGEventType
-import platform.CoreGraphics.kCGEventSourceUserData
+import platform.AppKit.NSEvent
 import platform.CoreGraphics.kCGEventTapOptionListenOnly
 import platform.CoreGraphics.kCGHeadInsertEventTap
 import platform.CoreGraphics.kCGSessionEventTap
@@ -35,10 +35,12 @@ import platform.posix.dlsym
 /// （吞み込み禁止・入力は素通し）。コールバックは張ったスレッド（メイン）の runloop で走る
 /// （`HotKeys` と同じ `staticCFunction` トランポリン + トップレベル dispatch の形状）。
 ///
-/// payload: systemDefined イベントの 64bit userData（`kCGEventSourceUserData`）の
-/// 上位 32bit が NSEvent の data1相当 = `(keyCode << 16) | (subType << 8) | deviceFlags`
-/// （keyType の press/repeat/release 実値は demo で実測確定・M2 plan）。
-/// 明るさ UP キーは keyCode 0xA0（NX_KEYTYPE_BRIGHTNESS_UP）。
+/// payload: **`NSEvent.eventWithCGEvent` で変換してから** subtype==8（AUX_CONTROL_BUTTONS）を
+/// 確認し、`data1` から読む（CGEvent のフィールド 66 は実測 0・kb §5。Chromium/VLC 同等手順）。
+/// data1 = `(NX_KEYTYPE << 16) | (state << 8) | autorepeat`で、輝度は NX_KEYTYPE **2/3**、
+/// state は **0x0A=down / 0x0B=up**（ev_keymap.h・2027-01-03 実機実測で確定）。
+/// クラムシェル等で NX が消える環境向けに標準 keyCode 144/145 のフォールバックも受容する
+/// （subType に -CGEventType を載せて運ぶ）。
 ///
 /// 安全側契約: tap 作成失敗（TCC 拒否/制約）は `start` が false を返すだけで落とさない。
 /// 許可が取れない機械では機能 OFF（M1 のセンサー無しと同じ思想）。
@@ -57,6 +59,17 @@ object BindBrightnessKeys {
 
     /** `kCGKeyboardEventKeycode` フィールド番号（同上・10）。 */
     private const val KEYCODE_FIELD: UInt = 10u
+
+    /** `NX_SUBTYPE_AUX_CONTROL_BUTTONS`（NSEvent subtype・メディア/輝度キーの載る束）。 */
+    private const val SUBTYPE_AUX_CONTROL_BUTTONS = 8
+
+    /** `NX_KEYTYPE_CONTRAST_UP/DOWN`（ev_keymap.h の輝度キー実値 2/3。0xA0 説は別表で誤り）。 */
+    private const val NX_KEY_BRIGHTNESS_UP = 2
+    private const val NX_KEY_BRIGHTNESS_DOWN = 3
+
+    /** 輝度キーの標準 keyCode フォールバック（クラムシェル等で NX が消える環境・144/145）。 */
+    private const val RAW_KEY_BRIGHTNESS_UP = 144
+    private const val RAW_KEY_BRIGHTNESS_DOWN = 145
 
     private var port: platform.CoreFoundation.CFMachPortRef? = null
     private var source: platform.CoreFoundation.CFRunLoopSourceRef? = null
@@ -139,24 +152,26 @@ object BindBrightnessKeys {
         if (event == null) return
         val s = sink ?: return
         if (type == KEY_DOWN || type == KEY_UP) {
-            // 標準 keyCode 経路: 輝度キー（0xA0/0xA1）だけ通す。位相は type そのものなので
-            // subType に -type を載せて運ぶ（core `phaseFor` が負値として解釈）
-            val kc = CGEventGetIntegerValueField(event, KEYCODE_FIELD)
-            if (kc.toInt() != 0xA0 && kc.toInt() != 0xA1) return
-            s(BrightnessKeyEvent(keyCode = kc.toInt(), subType = -type.toInt(), deviceFlags = 0, raw = kc))
+            // 標準 keyCode フォールバック経路（クラムシェル等で NX がSuppress されるときに生える
+            // raw keyDown/Up・144/145。Crisp 実測の系譜）。位相は type そのものなので subType に
+            // -type を載せて運ぶ（core `phaseFor` が負値として解釈）
+            val kc = CGEventGetIntegerValueField(event, KEYCODE_FIELD).toInt()
+            if (kc != RAW_KEY_BRIGHTNESS_UP && kc != RAW_KEY_BRIGHTNESS_DOWN) return
+            s(BrightnessKeyEvent(keyCode = kc, subType = -type.toInt(), deviceFlags = 0, raw = kc.toLong()))
             return
         }
         if (type != SYSTEM_DEFINED) return
-        val raw = CGEventGetIntegerValueField(event, kCGEventSourceUserData)
-        val data1 = (raw.toULong() shr 32)
-        s(
-            BrightnessKeyEvent(
-                keyCode = ((data1 shr 16) and 0xFFFFu).toInt(),
-                subType = ((data1 shr 8) and 0xFFu).toInt(),
-                deviceFlags = (data1 and 0xFFu).toInt(),
-                raw = raw,
-            ),
-        )
+        // **NSEvent 変換してから data1/subtype を読む**（CGEvent フィールド 66 は実測 0・kb §5。
+        // Chromium/VLC/OpenDisplay 等も同一手順 `[NSEvent eventWithCGEvent:]`）。type 14 限定なので
+        // 変換は安全（通常の key イベントから作ると例外）。subtype 8=NX_SUBTYPE_AUX_CONTROL_BUTTONS
+        val ns = NSEvent.eventWithCGEvent(event) ?: return
+        if (ns.subtype.toInt() != SUBTYPE_AUX_CONTROL_BUTTONS) return
+        val data1 = ns.data1.toLong()
+        val keyCode = ((data1 shr 16) and 0xFFFF).toInt() // ev_keymap.h NX_KEYTYPE_*（2=輝度↑ 3=輝度↓）
+        if (keyCode != NX_KEY_BRIGHTNESS_UP && keyCode != NX_KEY_BRIGHTNESS_DOWN) return
+        val keyState = ((data1 shr 8) and 0xFF).toInt() // 0x0A=down / 0x0B=up
+        val isRepeat = (data1 and 0x1).toInt() // bit0=autorepeat
+        s(BrightnessKeyEvent(keyCode = keyCode, subType = keyState, deviceFlags = isRepeat, raw = data1))
     }
 
     /** `kIOHIDRequestTypeListenEvent`（IOKit.hid の列挙実値 1）。 */

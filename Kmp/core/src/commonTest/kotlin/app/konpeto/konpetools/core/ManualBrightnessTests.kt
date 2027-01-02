@@ -92,14 +92,14 @@ class ManualBrightnessTests {
 
     @Test
     fun testPhaseForFiltersBrightnessKeys() {
-        assertEquals(KeyPhase.Down, ManualBrightness.phaseFor(keyCode = 0xA0, subType = 1))
-        assertEquals(KeyPhase.Up, ManualBrightness.phaseFor(keyCode = 0xA1, subType = 2))
-        // releaseSubTypes は注入可能（demo 実測で位相エンコードが違っても結線側が寄せる）
-        assertEquals(KeyPhase.Up, ManualBrightness.phaseFor(keyCode = 0xA0, subType = 1, releaseSubTypes = setOf(1)))
-        assertNull(ManualBrightness.phaseFor(keyCode = 0xB0, subType = 1), "音量キー等は無視")
-        // 負値 subType = 標準 keyCode 経路（-13=KeyUp / -10=KeyDown）
-        assertEquals(KeyPhase.Up, ManualBrightness.phaseFor(keyCode = 0xA0, subType = -13))
-        assertEquals(KeyPhase.Down, ManualBrightness.phaseFor(keyCode = 0xA0, subType = -10))
+        // 実測値（ev_keymap.h・2027-01-03）: NX 輝度=2/3、state 0x0A=down / 0x0B=up
+        assertEquals(KeyPhase.Down, ManualBrightness.phaseFor(keyCode = 2, subType = 0x0A))
+        assertEquals(KeyPhase.Up, ManualBrightness.phaseFor(keyCode = 3, subType = 0x0B))
+        assertNull(ManualBrightness.phaseFor(keyCode = 2, subType = 0x0C), "未知 state は無視")
+        assertNull(ManualBrightness.phaseFor(keyCode = 7, subType = 0x0A), "ミュート等は無視")
+        // 負値 subType = 標準 keyCode フォールバック（-13=KeyUp / -10=KeyDown）
+        assertEquals(KeyPhase.Up, ManualBrightness.phaseFor(keyCode = 144, subType = -13))
+        assertEquals(KeyPhase.Down, ManualBrightness.phaseFor(keyCode = 145, subType = -10))
     }
 
     @Test

@@ -388,10 +388,10 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         )
         fake.refresh() // 種読み（get 1 回）+ 即 poll（輝度 1.0=最大付近・指示なし）+ tap 張り
         val seeded = fake.isPolling && keySink != null && calls.size == 1 && calls[0].last().contains("get dark mode")
-        keySink?.invoke(0xA0, 2) // 最大のまま離す（Up）→ arm
+        keySink?.invoke(2, 0x0B) // 最大のまま離す（up=0x0B）→ arm
         val armed = fake.selfTestReport().contains("armed=true")
         now = 1.0
-        keySink?.invoke(0xA0, 1) // 再長押し開始（Down）→ hold
+        keySink?.invoke(2, 0x0A) // 再長押し開始（down=0x0A）→ hold
         now = 1.4 // 仮想 0.4s > HOLD_SEC
         fake.holdTick() // 満了 → Light 指示 → set false
         val firedLight = calls.count { it.last().contains("set dark mode to false") } == 1 &&

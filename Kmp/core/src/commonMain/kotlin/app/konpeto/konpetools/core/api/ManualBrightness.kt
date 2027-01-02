@@ -30,9 +30,9 @@ object ManualBrightness {
     /** hold 中の満了確認 tick 間隔（秒）。[HOLD_SEC] より細かい解像度で見る。 */
     const val HOLD_TICK_SEC: Double = 0.1
 
-    /** 輝度 systemDefined キーの keyCode 候補（up/down 双方受容・plan 手順 1 の demo 実測で確定）。
-     *  CGEvent の keyUp 側は [KeyPhase.Up] として解釈する（subType 実値も demo 確定）。 */
-    val BRIGHTNESS_KEY_CODES: Set<Int> = setOf(0xA0, 0xA1)
+    /** 輝度キー識別子集合: NX_KEYTYPE 2/3（systemDefined・主経路）+ 標準 keyCode 144/145
+     *  （クラムシェル等のフォールバック・bind が間引いてから負 subType で運ぶ）。 */
+    val BRIGHTNESS_KEY_CODES: Set<Int> = setOf(2, 3, 144, 145)
 
     /** 判定状態。[appearance]=直近で適用した外観（未確定 null）、[lastBrightness]=直近実測値。 */
     data class State(
@@ -126,18 +126,19 @@ object ManualBrightness {
      * [releaseSubTypes] 以外を down 扱い）。
      *
      * @param keyCode 抽出 keyCode。
-     * @param subType 抽出 subType（位相エンコード想定）。**負値は標準 keyCode 経路**で
-     *   -CGEventType（-13=KeyUp、その他負値=KeyDown）。
-     * @param releaseSubTypes release と確定した subType 集合（demo 実測で shell 結線が注入）。
+     * @param subType 抽出 subType。**実測値（ev_keymap.h）: 0x0A=down / 0x0B=up**。
+     *   **負値は標準 keyCode 経路**で -CGEventType（-13=KeyUp、その他負値=KeyDown）。
+     * @param releaseSubTypes release の subType 集合（既定 0x0B・実測確定）。
      * @return 状態機械へ渡す位相。輝度キーでなければ null（無視）。
      */
     fun phaseFor(
         keyCode: Int,
         subType: Int,
-        releaseSubTypes: Set<Int> = setOf(2),
+        releaseSubTypes: Set<Int> = setOf(0x0B),
     ): KeyPhase? {
         if (keyCode !in BRIGHTNESS_KEY_CODES) return null
         if (subType < 0) return if (subType == -13) KeyPhase.Up else KeyPhase.Down
-        return if (subType in releaseSubTypes) KeyPhase.Up else KeyPhase.Down
+        if (subType == 0x0A) return KeyPhase.Down
+        return if (subType in releaseSubTypes) KeyPhase.Up else null
     }
 }
