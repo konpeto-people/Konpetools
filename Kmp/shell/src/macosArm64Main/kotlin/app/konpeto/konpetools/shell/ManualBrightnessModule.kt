@@ -135,7 +135,10 @@ class ManualBrightnessModule(
             fflush(null)
         }
         if (phase == null) return
-        readBrightness()?.let { b -> state = ManualBrightness.onBrightness(state, b).first }
+        // 輝度再読も applyStep を通す（バグ修正 2027-01-05・plan-manual-dark-keypath-fix:
+        // `.first` で状態だけ採ると、輝度下げキーが**状態のみ** Dark にして osascript を走らせず、
+        // 以後 pollTick も「済」と沈黙 → Light から戻らない実機不具合になっていた）
+        readBrightness()?.let { b -> applyStep(ManualBrightness.onBrightness(state, b)) }
         applyStep(ManualBrightness.onKey(state, phase, uptimeSec()))
     }
 

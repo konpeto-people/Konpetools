@@ -87,3 +87,10 @@
   （AUX_CONTROL_BUTTONS）確認 → `data1` から keyCode/state を読む。type 14 限定なので変換は安全）
 - **システムの「明るさを自動調整」が干渉する**: 本機は実測 ON（Yes）。自動補正が輝度を動かすと
   「輝度=外観」の対応が崩れるため、外観タブの注記で OFF を案内（アプリ側では制御しない）
+- **key event 経路の輝度再読で切替指示を捨てるバグ（2027-01-05 実機報告・修正済）**:
+  `ManualBrightnessModule.onKeyEvent` が `onBrightness(...).first`（状態のみ採録）としていたため、
+  輝度下げキーが**状態だけ Dark** にして osascript を実行せず、以後 pollTick も「済」と沈黙した
+  （実ログ: `Light へ切替` のみで `Dark へ切替` も失敗印字もゼロ）。selftest の偽駆動は
+  輝度低下を `pollTick()` で入れており key event 経路が検査盲区だった → 再読を `applyStep` 通しに
+  修正し、gui-selftest に「再 Light → 下げキー Down で set true 2 回目」回帰ステップを追加。
+  **教訓: 注入形の偽駆動テストは「実機で通る経路」と「通らない経路」を揃えないと盲区が残る**

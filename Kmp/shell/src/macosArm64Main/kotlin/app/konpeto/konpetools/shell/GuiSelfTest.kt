@@ -397,11 +397,27 @@ internal fun ShellApplication.runGuiSelfTestAndQuit() {
         brightness = 0.5
         fake.pollTick() // 最大未満 → Dark 指示 → set true
         val firedDark = calls.count { it.last().contains("set dark mode to true") } == 1
+        // 回帰 2027-01-05（plan-manual-dark-keypath-fix・実機バグ）: Light→Dark を
+        // **key event 経由**で発火させる — 再読の指示を捨てている旧実装では here で set true が
+        // 増えず、状態だけ Dark になって以降ずっと黙る（実機で「Light にはなるが戻らない」の再現）
+        brightness = 1.0
+        fake.pollTick() // lastBrightness を最大へ更新（appearance=Dark・指示なし）
+        keySink?.invoke(2, 0x0B) // 最大で離す → arm
+        now = 2.0
+        keySink?.invoke(2, 0x0A) // 再長押し → hold
+        now = 2.4
+        fake.holdTick() // 満了 → Light 再発火（set false 2 回目・状態は Light に戻る）
+        val reFiredLight = calls.count { it.last().contains("set dark mode to false") } == 2
+        brightness = 0.25
+        keySink?.invoke(3, 0x0A) // 輝度下げキー Down → onKeyEvent 内再読が Dark 指示 → set true 2 回目
+        val firedDarkKey = calls.count { it.last().contains("set dark mode to true") } == 2
         fake.shutdown()
         val cleanStop = !fake.isPolling && keySink == null && fake.holdTimer == null
         check(
-            "manualBrightnessFake", seeded && armed && firedLight && firedDark && cleanStop,
-            "seed=$seeded arm=$armed Light発火=$firedLight Dark発火=$firedDark 停止=$cleanStop calls=${calls.size}",
+            "manualBrightnessFake",
+            seeded && armed && firedLight && firedDark && reFiredLight && firedDarkKey && cleanStop,
+            "seed=$seeded arm=$armed Light発火=$firedLight Dark発火=$firedDark " +
+                "Light再発火=$reFiredLight Dark鍵経由=$firedDarkKey 停止=$cleanStop calls=${calls.size}",
         )
     }
     // 輝度キー表の一致ピン（重複調査 #3①）: 値の正は bind（経路別集合）、core の集合は受け入れ側。
