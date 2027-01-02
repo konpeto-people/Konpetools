@@ -11,7 +11,7 @@ kn_gradle_prop() { # $1=properties ファイル $2=key
 }
 
 # `\uXXXX` エスケープを復号する。gradle.properties は ISO-8859-1 読み（java.util.Properties 仕様）で
-# 日本語値はエスケープ保存が正のため（生字は文字化けして焼かれる実測・M31）。
+# 日本語値はエスケープで書くのが正のため（そのままの生文字で書くと文字化けして焼かれる実測・M31）。
 kn_unescape_unicode() {
   printf '%s' "$1" | perl -CSD -pe 's/\\u([0-9a-fA-F]{4})/chr hex $1/ge'
 }

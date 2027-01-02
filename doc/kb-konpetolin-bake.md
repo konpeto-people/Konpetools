@@ -15,13 +15,13 @@ user home）だけ。パス値（`../../Resources/icon.JPG` 等）は宣言場�
 
 ## 2. gradle.properties は ISO-8859-1 読み・日本語は `\uXXXX`
 
-`konpetolin.pwa.name=こんぺツール` を生字で書くと焼き込み結果が `ããºãä¼ã` に
+`konpetolin.pwa.name=こんぺツール` をそのままの生文字で書くと焼き込み結果が `ããºãä¼ã` に
 （UTF-8 バイトを ISO-8859-1 でデコードした姿・java.util.Properties 仕様）。
 正は `konpetolin.pwa.name=\u3053\u3093\u307A\u30C4\u30FC\u30EB` + 可読性コメント。
 bash 側で同じ値を復号するときは `perl -CSD -pe 's/\\u([0-9a-fA-F]{4})/chr hex $1/ge'`
 （`-CSD` が無いと "Wide character in print" 警告）。
 
-## 3. sips は元画像の形式を保持する（iconutil 前的罠）
+## 3. sips は元画像の形式を保持する（iconutil 前の罠）
 
 `icon.JPG` から `sips -z … --out icon_16x16.png` とやっても**中身は JPEG のまま**
 （「Output file suffix should be jpg」警告 → `iconutil -c icns` が Failed to generate ICNS）。

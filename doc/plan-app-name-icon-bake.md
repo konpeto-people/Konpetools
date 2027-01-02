@@ -76,6 +76,6 @@
   0.8.0 機能の仕様どおり。残したいなら konpetolin 側議論（今回はやらない）
 - `manifest.webmanifest` 追加を忘れると pwa プラグインの check で落ちる（黙らない・仕様）
 - `check-web-artifact.sh` / `:web` ビルドは隣接 `../konpetolin`（0.8.0 以上）の checkout に依存
-  （既存の隣接ビルド運用そのまま。konpetolin klib 版本 `libs.versions.toml=0.2.5` は別物で不変）
+  （既存の隣接ビルド運用そのまま。konpetolin klib の版数 `libs.versions.toml=0.2.5` は別物で不変）
 - 採番: 変更は chore/patch 級。ブランチはセッション運用に従いユーザー指示で（main 直 push は
   採番に数えられるため PR に乗せるのが正・kb-release-drafter）
